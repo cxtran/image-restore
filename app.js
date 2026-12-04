@@ -64,7 +64,9 @@ function getAssetVersion() {
     'slideshow-builder.js',
     'slideshow-player.js',
     'slideshow-player-offline.js',
-    'styles.css'
+    'styles.css',
+    'restoration.js',
+    'restoration.css'
   ];
   const latestMs = files.reduce((max, file) => {
     try {

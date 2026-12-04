@@ -6,6 +6,7 @@
     <title>Image Restore Studio</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cropperjs@1.6.2/dist/cropper.min.css" />
     <link rel="stylesheet" href="/styles.css?v=__ASSET_VERSION__" />
+    <link rel="stylesheet" href="/restoration.css?v=__ASSET_VERSION__">
   </head>
   <body>
     <main class="app-shell">
@@ -268,6 +269,300 @@
 
     <script src="https://cdn.jsdelivr.net/npm/cropperjs@1.6.2/dist/cropper.min.js"></script>
     <script src="/socket.io/socket.io.js"></script>
+  <div id="restoreModal" class="modal restore-modal" data-mode="basic" role="dialog" aria-modal="true" aria-labelledby="restoreTitle" aria-describedby="restoreDescription" style="display:none;">
+    <div class="modal-content">
+      <header class="rm-header">
+        <div>
+          <h2 id="restoreTitle" class="rm-title" data-i18n-ui>Image Enhancement</h2>
+          <p id="restoreDescription" class="rm-help" data-i18n-ui>Bring out the details. Preview your changes before saving.</p>
+        </div>
+        <button type="button" id="restoreClose" class="rm-close" aria-label="Close image enhancement" onclick="closeRestoreModal()">×</button>
+      </header>
+      <div class="rm-workspace">
+        <section class="rm-preview-pane" aria-label="Image comparison">
+          <div class="rm-previews">
+            <figure class="rm-card">
+              <figcaption class="rm-subtitle" data-i18n-ui>Original</figcaption>
+              <div class="rm-frame">
+                <div id="restoreOriginalSurface" class="rm-original-surface">
+                <button type="button" class="rm-preview-button" aria-label="View original image" onclick="openImageView(document.getElementById('restoreBefore').src, 'before')"><img id="restoreBefore" class="rm-img" src="" alt="Original image"></button>
+                <canvas id="restoreMaskCanvas" class="rm-mask-canvas" tabindex="0" aria-label="Mark damaged areas on the original photo" hidden></canvas>
+                </div>
+                <div id="restoreBeforeFooter" class="rm-res">
+                  <span id="restoreBeforeRes" class="rm-res-text">–</span>
+                </div>
+              </div>
+            </figure>
+            <figure class="rm-card">
+              <figcaption class="rm-subtitle" data-i18n-ui>Enhanced</figcaption>
+              <div class="rm-frame">
+                <button type="button" id="restoreAfterOpen" class="rm-preview-button" aria-label="View enhanced image" disabled onclick="openImageView(document.getElementById('restoreAfter').src, 'after')"><img id="restoreAfter" class="rm-img" src="" alt="Enhanced image"></button>
+                <img id="restoreCompareImage" class="rm-compare-overlay" alt="Original comparison" hidden>
+                <div id="restoreAfterPlaceholder" class="rm-empty"><span class="rm-empty-icon" aria-hidden="true">✧</span><span data-i18n-ui>Your enhanced preview will appear here.</span></div>
+                <div id="restoreAfterFooter" class="rm-res" hidden>
+                  <span id="restoreAfterRes" class="rm-res-text" data-i18n-ui>–</span>
+                  <div id="restoreAfterOptions" class="rm-footer-options" role="group" aria-label="AI variations"></div>
+                </div>
+
+              </div>
+            </figure>
+          </div>
+          <div class="rm-compare-toolbar">
+            <button type="button" id="restoreCompare" class="btn" aria-pressed="false" disabled data-i18n-ui>Hold to compare</button>
+            <span id="restoreCompareStatus" class="rm-help" role="status" aria-live="polite" data-i18n-ui></span>
+            <div id="restoreProgressRow" class="rm-progress" style="visibility:hidden;" role="status" aria-live="polite">
+              <div class="rm-progress-wrap">
+                <div id="restoreProgressStage" class="rm-progress-stage" data-i18n-ui></div>
+                <div class="rm-progress-bar"><div id="restoreProgressBar" class="rm-progress-fill"></div></div>
+                <span id="restoreProgressPct" class="rm-progress-end">0%</span>
+                <div class="rm-job-actions">
+                  <button type="button" id="restoreCancel" class="btn" hidden data-i18n-ui>Cancel</button>
+                  <button type="button" id="restoreRetry" class="btn" hidden data-i18n-ui>Retry</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p id="restorePreviewNote" class="rm-help rm-preview-note" data-i18n-ui>Preview only. Saving processes the full-size photo with these settings.</p>
+
+        </section>
+        <fieldset id="restoreSettings" class="rm-settings" aria-label="Enhancement settings">
+          <div class="rm-section" id="restoreMethodSection" hidden>
+            <label for="restoreBackend" class="rm-help" data-i18n-ui>Restoration method</label>
+            <select id="restoreBackend" class="rm-select">
+              <option value="jetson" data-i18n-ui>Standard restoration</option>
+            </select>
+            <div id="restoreSessionRecovery" class="rm-recovery" hidden>
+              <p class="rm-help" data-i18n-ui>A previous AI session is available.</p>
+              <button type="button" id="restoreResumeSession" class="btn" data-i18n-ui>Resume session</button>
+              <button type="button" id="restoreDiscardSession" class="btn" data-i18n-ui>Discard session</button>
+            </div>
+            <button type="button" id="restoreUseStandardInput" class="btn" hidden data-i18n-ui>Use standard preview as AI input</button>
+            <div id="restoreAiSettings" hidden>
+              <div id="restoreStandardInputNotice" hidden>
+                <p class="rm-help" data-i18n-ui>AI input: standard preview.</p>
+                <button type="button" id="restoreUseOriginalInput" class="btn" data-i18n-ui>Use original input</button>
+              </div>
+              <p class="rm-help" data-i18n-ui>Restore the photo and damaged clothing with AI. The original outfit, colors and composition guide the result.</p>
+              <label for="restoreAiModel" class="rm-help" data-i18n-ui>AI model</label>
+              <select id="restoreAiModel" class="rm-select">
+                <option value="klein" selected>Klein</option>
+                <option value="qwen">Qwen</option>
+              </select>
+              <p class="rm-help" data-i18n-ui>Klein is faster. Qwen uses Natural color finishing. For old portraits, describe age, hairstyle and headwear in the instructions.</p>
+              <p class="rm-help" data-i18n-ui>Preview always restores the photo. Black-and-white stays black-and-white; color stays color. To restore and add color, request it in the instructions.</p>
+              <label for="restoreAiPrompt" class="rm-help" data-i18n-ui>Additional instructions (optional)</label>
+              <textarea id="restoreAiPrompt" class="rm-ai-prompt" rows="4" maxlength="2000" aria-describedby="restoreAiHelp"></textarea>
+              <p id="restoreAiHelp" class="rm-help" data-i18n-ui>Leave blank for natural photo and clothing restoration. Preserve ethnicity, facial features and natural skin tone. AI can still alter details; compare before applying.</p>
+              <label class="rm-toggle">
+                <input type="checkbox" id="restoreAiHighQuality" aria-describedby="restoreAiQualityHelp">
+                <span><strong data-i18n-ui>High quality</strong><span id="restoreAiQualityHelp" class="rm-help" data-i18n-ui>Generate at the saved image size first. The preview takes longer; the final uses the same image without extra AI processing.</span></span>
+              </label>
+              <label for="restoreAiOutputSize" class="rm-help" data-i18n-ui>Saved image size (long edge)</label>
+              <select id="restoreAiOutputSize" class="rm-select">
+                <option value="1024" data-i18n-ui>1024 px</option>
+                <option value="1536" selected data-i18n-ui>1536 px</option>
+              </select>
+              <p class="rm-help" data-i18n-ui>PNG output. Preview displays up to 768 px. High quality retains the full-resolution image for saving.</p>
+              <div id="restoreAiCountLabel" class="rm-help" data-i18n-ui>Images to generate</div>
+              <div id="restoreAiCount" class="rm-ai-count" role="radiogroup" aria-labelledby="restoreAiCountLabel">
+                <label><input type="radio" name="restoreAiCount" value="1" checked> 1</label>
+                <label><input type="radio" name="restoreAiCount" value="2"> 2</label>
+                <label><input type="radio" name="restoreAiCount" value="3"> 3</label>
+              </div>
+              <p class="rm-help" data-i18n-ui>Click Preview to generate the selected number of images, one at a time. More images take longer. Select the closest match, then compare with the original.</p>
+              <div id="restoreAiOptions" class="rm-ai-options" role="group" aria-label="AI variations" hidden></div>
+              <div class="rm-choice-actions">
+                <button type="button" id="restoreRegenerateChoice" class="btn" hidden data-i18n-ui>Regenerate selected</button>
+                <button type="button" id="restoreFullCompare" class="btn" hidden data-i18n-ui>Full-resolution comparison</button>
+              </div>
+              <p class="rm-help" data-i18n-ui>AI choices are kept for 24 hours. Close to resume later; Cancel stops generation.</p>
+              <label id="restoreKeepPreviewControl" class="rm-toggle" hidden>
+                <input type="checkbox" id="restoreKeepPreview">
+                <span><strong data-i18n-ui>Keep preview as final</strong><span class="rm-help" data-i18n-ui>Save the exact preview PNG at its displayed resolution, up to 768 px. No new AI generation.</span></span>
+              </label>
+            </div>
+          </div>
+          <div class="rm-mode-switch" role="group" aria-label="Enhancement mode" data-rm-standard>
+            <button type="button" id="restoreBasicMode" class="btn" aria-pressed="true" data-i18n-ui>Basic</button>
+            <button type="button" id="restoreAdvancedMode" class="btn" aria-pressed="false" data-i18n-ui>Advanced</button>
+          </div>
+          <div id="restoreAdvancedNotice" class="rm-mode-notice" role="status" hidden>
+            <span data-i18n-ui>Advanced adjustments are active.</span>
+            <button type="button" id="restoreReviewAdvanced" class="btn" data-i18n-ui>Review settings</button>
+          </div>
+          <details class="rm-section rm-presets" data-rm-advanced>
+            <summary data-i18n-ui>Saved presets</summary>
+            <label for="restorePreset" class="rm-help" data-i18n-ui>Saved in this browser</label>
+            <select id="restorePreset" aria-label="Saved preset"><option value="" data-i18n-ui>Choose a saved preset</option></select>
+            <div class="rm-preset-actions">
+              <button type="button" id="restoreSavePreset" class="btn" data-i18n-ui>Save preset</button>
+              <button type="button" id="restoreDeletePreset" class="btn" disabled data-i18n-ui>Delete preset</button>
+            </div>
+            <div id="restorePresetEditor" hidden>
+              <label for="restorePresetName" class="rm-help" data-i18n-ui>Preset name</label>
+              <input id="restorePresetName" type="text" maxlength="48" autocomplete="off">
+              <div class="rm-preset-actions">
+                <button type="button" id="restoreConfirmPreset" class="btn" data-i18n-ui>Save</button>
+                <button type="button" id="restoreCancelPreset" class="btn" data-i18n-ui>Cancel</button>
+              </div>
+            </div>
+          </details>
+          <div class="rm-section rm-basic-restoration" data-rm-standard>
+            <h3 class="rm-section-title" data-i18n-ui>Restoration</h3>
+            <div data-rm-advanced>
+            <div class="rm-slider">
+              <label for="restoreDeblurStrength"><span data-i18n-ui>Motion deblur (NAFNet)</span><span id="restoreDeblurStrengthValue" class="rm-value">0%</span></label>
+              <input type="range" id="restoreDeblurStrength" min="0" max="100" step="5" value="0">
+            </div>
+            <p class="rm-help" data-i18n-ui>0 keeps deblurring off. Start gently and compare facial details.</p>
+            <label class="rm-toggle" for="restoreRepair"><input type="checkbox" id="restoreRepair"><span><strong data-i18n-ui>Repair damaged areas (LaMa)</strong><span class="rm-help" data-i18n-ui>Paint scratches or missing areas. Replacement details are synthesized.</span></span></label>
+            <div id="restoreRepairTools" hidden>
+              <div class="rm-repair-tools">
+                <button type="button" id="restoreEditMask" class="btn" aria-pressed="false" data-i18n-ui>Mark damage</button>
+                <button type="button" id="restoreEraseMask" class="btn" aria-pressed="false" data-i18n-ui>Erase marks</button>
+                <button type="button" id="restoreClearMask" class="btn" data-i18n-ui>Clear marks</button>
+                <button type="button" id="restoreUndoMask" class="btn" disabled data-i18n-ui>Undo stroke</button>
+                <button type="button" id="restoreRedoMask" class="btn" disabled data-i18n-ui>Redo stroke</button>
+              </div>
+              <div class="rm-slider"><label for="restoreMaskZoom"><span data-i18n-ui>Zoom</span><span id="restoreZoomValue" class="rm-value">100%</span></label><input type="range" id="restoreMaskZoom" min="1" max="6" step=".25" value="1"></div>
+              <button type="button" id="restoreFitMask" class="btn" data-i18n-ui>Fit photo</button>
+              <div class="rm-slider"><label for="restoreBrushSize" data-i18n-ui>Brush size</label><input type="range" id="restoreBrushSize" min="4" max="80" step="2" value="20"></div>
+              <div class="rm-slider"><label for="restoreFeather"><span data-i18n-ui>Feather edges</span><span id="restoreFeatherValue" class="rm-value">0</span></label><input type="range" id="restoreFeather" min="0" max="20" step="1" value="0"></div>
+              <p class="rm-help" data-i18n-ui>Softens repair boundaries inside the marked area. Unmarked pixels stay outside the repair.</p>
+              <div class="rm-slider"><label for="restoreScratchSensitivity"><span data-i18n-ui>Detection sensitivity</span><span id="restoreScratchSensitivityValue" class="rm-value">50%</span></label><input type="range" id="restoreScratchSensitivity" min="0" max="100" step="5" value="50"></div>
+              <p class="rm-help" data-i18n-ui>Higher sensitivity finds fainter marks but may include grain and image detail.</p>
+              <button type="button" id="restoreSuggestMask" class="btn" data-i18n-ui>Suggest scratches and dust</button>
+              <div id="restoreSuggestionActions" hidden>
+                <p id="restoreSuggestionSummary" class="rm-help" role="status" aria-live="polite" data-i18n-ui></p>
+                <p class="rm-help" data-i18n-ui>Review blue suggestions. Hair and edges may be included. Only accepted marks will be repaired.</p>
+                <div class="rm-repair-tools"><button type="button" id="restoreAcceptSuggestions" class="btn" data-i18n-ui>Use suggestions</button><button type="button" id="restoreDiscardSuggestions" class="btn" data-i18n-ui>Discard suggestions</button></div>
+              </div>
+              <p class="rm-help" data-i18n-ui>Drag to mark. Pan with right/middle drag, Space-drag, or two fingers. Shift+arrows pan; arrows move the brush and Enter marks. Large repairs use up to 1024 pixels of model resolution.</p>
+              <p id="restoreMaskStatus" class="rm-help" role="status" aria-live="polite" data-i18n-ui>No areas marked</p>
+            </div>
+            </div>
+            <label for="restoreStartingPreset" class="rm-help" data-i18n-ui>Starting preset</label>
+            <select id="restoreStartingPreset" class="rm-select">
+              <option value="" data-i18n-ui>Custom adjustments</option>
+              <option value="portrait" data-i18n-ui>Natural portrait</option>
+              <option value="scan" data-i18n-ui>Faded scan</option>
+              <option value="vivid" data-i18n-ui>Vivid</option>
+              <option value="antique" data-i18n-ui>Antique</option>
+              <option value="deband" data-i18n-ui>Noisy photo</option>
+            </select>
+            <label class="rm-toggle" for="restoreAutoCorrect"><input type="checkbox" id="restoreAutoCorrect" checked><span><strong data-i18n-ui>Auto Correct</strong><span class="rm-help" data-i18n-ui>Balance lighting while keeping natural skin tones.</span></span></label>
+            <div class="rm-slider">
+              <label for="restoreAutoStrength"><span data-i18n-ui>Auto Correct strength</span><span id="restoreAutoStrengthValue" class="rm-value">20%</span></label>
+              <input type="range" id="restoreAutoStrength" min="0" max="100" step="5" value="20">
+            </div>
+            <label class="rm-toggle" for="restoreColorize"><input type="checkbox" id="restoreColorize"><span><strong data-i18n-ui>Colorize</strong><span class="rm-help" data-i18n-ui>Add color to a black-and-white photo.</span></span></label>
+            <div class="rm-slider">
+              <label for="restoreFaceStrength"><span data-i18n-ui>Face Strength</span><span id="restoreFaceStrengthValue" class="rm-value">0</span></label>
+              <input type="range" id="restoreFaceStrength" min="0" max="1" step=".1" value="0" oninput="document.getElementById('restoreFaceStrengthValue').textContent = this.value">
+              <p class="rm-help" data-i18n-ui>0 keeps the original face. Higher values reconstruct facial detail.</p>
+            </div>
+          </div>
+          <div class="rm-section" data-rm-advanced data-rm-standard>
+            <label class="rm-toggle" for="restoreResizeEnabled"><input type="checkbox" id="restoreResizeEnabled" onchange="toggleResizeInputs()"><span><strong data-i18n-ui>Resize</strong><span class="rm-help" data-i18n-ui>Off keeps the original dimensions.</span></span></label>
+            <div class="rm-dimensions">
+              <div><label for="targetWidth" data-i18n-ui>Width</label><input type="number" id="targetWidth" min="1" max="8192" value="1200" disabled></div>
+              <div><label for="targetHeight" data-i18n-ui>Height</label><input type="number" id="targetHeight" min="1" max="8192" placeholder="auto" disabled></div>
+            </div>
+          </div>
+          <details class="rm-section" data-rm-advanced data-rm-standard><summary data-i18n-ui>Fine-tune adjustments</summary>
+              <div class="rm-slider">
+                <label for="sharpen"><span data-i18n-ui>Sharpen</span><span id="sharpenValue" class="rm-value">1.0</span></label>
+                <input type="range" id="sharpen" min="1" max="2" step=".05" value="1.0" oninput="document.getElementById('sharpenValue').textContent = this.value">
+              </div>
+              <div class="rm-slider">
+                <label for="contrast"><span data-i18n-ui>Contrast</span><span id="contrastValue" class="rm-value">1.0</span></label>
+                <input type="range" id="contrast" min=".5" max="2" step=".05" value="1.0" oninput="document.getElementById('contrastValue').textContent = this.value">
+              </div>
+              <div class="rm-slider">
+                <label for="saturation"><span data-i18n-ui>Saturation</span><span id="saturationValue" class="rm-value">1.0</span></label>
+                <input type="range" id="saturation" min=".5" max="2" step=".01" value="1" oninput="document.getElementById('saturationValue').textContent = this.value">
+              </div>
+              <div class="rm-slider">
+                <label for="brightness"><span data-i18n-ui>Brightness</span><span id="brightnessValue" class="rm-value">1.0</span></label>
+                <input type="range" id="brightness" min=".5" max="1.5" step=".05" value="1.0" oninput="document.getElementById('brightnessValue').textContent = this.value">
+              </div>
+              <div class="rm-slider">
+                <label for="shadows"><span data-i18n-ui>Shadows</span><span id="shadowsValue" class="rm-value">0%</span></label>
+                <input type="range" id="shadows" min="-100" max="100" step="5" value="0">
+              </div>
+              <div class="rm-slider">
+                <label for="highlights"><span data-i18n-ui>Highlights</span><span id="highlightsValue" class="rm-value">0%</span></label>
+                <input type="range" id="highlights" min="-100" max="100" step="5" value="0">
+              </div>
+              <div class="rm-slider">
+                <label for="denoise"><span data-i18n-ui>Denoise</span><span id="denoiseValue" class="rm-value">0</span></label>
+                <input type="range" id="denoise" min="0" max="15" step="1" value="0" oninput="document.getElementById('denoiseValue').textContent = this.value">
+              </div>
+          </details>
+          <details class="rm-section" data-rm-advanced data-rm-standard>
+            <summary data-i18n-ui>Finishing and output</summary>
+            <label for="restorePostFilter" class="rm-help" data-i18n-ui>Finishing filter</label>
+            <select id="restorePostFilter" class="rm-select">
+              <option value="none" data-i18n-ui>None</option>
+              <option value="bilateral" data-i18n-ui>Edge-preserving smoothing</option>
+              <option value="unsharp" data-i18n-ui>Unsharp finishing</option>
+            </select>
+            <p class="rm-help" data-i18n-ui>Smoothing can soften skin texture. Unsharp finishing adds to the Sharpen adjustment.</p>
+            <label for="restoreFormat" class="rm-help" data-i18n-ui>Output format</label>
+            <select id="restoreFormat" class="rm-select">
+              <option value="jpg" data-i18n-ui>JPEG (smaller files)</option>
+              <option value="png" data-i18n-ui>PNG (lossless, larger files)</option>
+            </select>
+          </details>
+          <details class="rm-section" data-rm-advanced>
+            <summary data-i18n-ui>Processing details</summary>
+            <label class="rm-toggle" for="restoreSaveStages" data-rm-standard><input type="checkbox" id="restoreSaveStages"><span class="rm-help" data-i18n-ui>Keep stage previews for download</span></label>
+            <p class="rm-help" data-i18n-ui>Stage previews use preview resolution. Keeping them adds processing and download time.</p>
+            <p id="restoreStageHint" class="rm-help" hidden data-i18n-ui>No model stages ran. Enable face restoration, colorization, or upscaling to compare stages.</p>
+            <div id="restoreStageLinks"></div>
+            <p id="restoreTiming" class="rm-help" role="status" aria-live="polite"></p>
+            <p id="restoreEstimate" class="rm-help" role="status" aria-live="polite"></p>
+          </details>
+          <details class="rm-section" id="restoreHistorySection">
+            <summary data-i18n-ui>Restoration history</summary>
+            <button type="button" id="restoreLoadHistory" class="btn" data-i18n-ui>Refresh history</button>
+            <label for="restoreHistoryVersion" class="rm-help" data-i18n-ui>Saved version</label>
+            <select id="restoreHistoryVersion" class="rm-select"></select>
+            <button type="button" id="restoreMoreHistory" class="btn" hidden data-i18n-ui>Load older versions</button>
+            <div class="rm-history-images" id="restoreHistoryImages" hidden>
+              <div><span class="rm-help" data-i18n-ui>Current photo</span><a id="restoreHistoryCurrentLink" target="_blank" rel="noopener" aria-label="Open current photo"><img id="restoreHistoryCurrent" alt="Current photo"></a></div>
+              <div><span class="rm-help" data-i18n-ui>Selected version</span><a id="restoreHistorySelectedLink" target="_blank" rel="noopener" aria-label="Open selected saved version"><img id="restoreHistorySelected" alt="Selected saved version"></a></div>
+            </div>
+            <button type="button" id="restoreUseVersion" class="btn" disabled data-i18n-ui>Restore selected version</button>
+            <p id="restoreHistoryStatus" class="rm-help" role="status" aria-live="polite"></p>
+          </details>
+        </fieldset>
+      </div>
+      <footer class="rm-actions">
+        <button type="button" id="restoreReset" class="btn rm-reset" onclick="resetRestoreDefaults()" data-i18n-ui>Reset Adjustments</button>
+        <button type="button" id="restoreDiscard" class="btn" title="Restore the photo you opened and keep editing" data-i18n-ui>Restore Original</button>
+        <button type="button" id="applyRestoreBtn" class="btn btn-accent" onclick="applyRestore()" style="visibility:hidden;" data-i18n-ui>Use Enhanced Image</button>
+        <button type="button" id="restoreSubmit" class="btn btn-primary" onclick="submitRestore()" data-i18n-ui>Preview</button>
+      </footer>
+    </div>
+  </div>
+
+  <div id="restoreFullView" class="rm-full-view" role="dialog" aria-modal="true" aria-labelledby="restoreFullTitle" hidden>
+    <div class="rm-full-toolbar">
+      <strong id="restoreFullTitle" data-i18n-ui>Full-resolution comparison</strong>
+      <button type="button" id="restoreFullFit" class="btn" aria-pressed="true" data-i18n-ui>Fit</button>
+      <button type="button" id="restoreFullActual" class="btn" aria-pressed="false">100%</button>
+      <button type="button" id="restoreFullClose" class="btn" data-i18n-ui>Close comparison</button>
+    </div>
+    <p class="rm-help" id="restoreFullStatus" role="status"></p>
+    <div class="rm-full-panes">
+      <div class="rm-full-pane"><strong data-i18n-ui>Original</strong><div id="restoreFullBeforePane" class="rm-full-scroll" tabindex="0" aria-label="Original full-resolution photo"><img id="restoreFullBefore" alt="Original photo" draggable="false"></div></div>
+      <div class="rm-full-pane"><strong data-i18n-ui>Enhanced</strong><div id="restoreFullAfterPane" class="rm-full-scroll" tabindex="0" aria-label="Enhanced full-resolution photo"><img id="restoreFullAfter" alt="Enhanced photo" draggable="false"></div></div>
+    </div>
+  </div>
+
+
+    <script src="/restoration.js?v=__ASSET_VERSION__"></script>
     <script src="/app.js?v=__ASSET_VERSION__"></script>
   </body>
 </html>

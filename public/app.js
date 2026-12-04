@@ -910,6 +910,11 @@ function resetEnhanceAdjustments() {
 }
 
 function openEnhanceModal() {
+  const image = state.images.find(row => Number(row.id) === Number(state.selectedImageId));
+  if (image && window.ImageEnhancement) {
+    window.ImageEnhancement.open({ id: image.id, photo: (image.current_path || image.original_path).split('/').pop() });
+    return;
+  }
   if (!state.selectedImageId) return;
   resetEnhanceAdjustments();
   syncResizeInputs();
@@ -2510,3 +2515,13 @@ if (forcePasswordLogoutEl) {
   });
 }
 
+
+// Integrate the full restoration editor with this site's library and viewer.
+window.refreshRestorationImages = refreshImages;
+window.restorationNotice = (message) => log(message);
+window.closeRestoreModal = () => window.ImageEnhancement.close();
+window.toggleResizeInputs = () => window.ImageEnhancement.resize();
+window.resetRestoreDefaults = () => window.ImageEnhancement.reset();
+window.applyRestore = () => window.ImageEnhancement.apply();
+window.submitRestore = () => window.ImageEnhancement.preview();
+window.openImageView = (src) => window.open(src, '_blank', 'noopener,noreferrer');

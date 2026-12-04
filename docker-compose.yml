@@ -16,6 +16,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       DB_NAME: ${DB_NAME:-image_restore}
       ESRGAN_URL: ${ESRGAN_URL:-}
+      COMFYUI_URL: ${COMFYUI_URL:-https://comfyui.photokia.com}
       REALESRGAN_CMD: ${REALESRGAN_CMD:-}
       GFPGAN_CMD: ${GFPGAN_CMD:-}
       DEOLDIFY_CMD: ${DEOLDIFY_CMD:-}
@@ -23,6 +24,8 @@ services:
 
     volumes:
       - uploads_data:/app/uploads
+      - restoration_data:/app/data
 
 volumes:
   uploads_data:
+  restoration_data:
