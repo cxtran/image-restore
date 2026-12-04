@@ -21,6 +21,11 @@ source has not changed, inserts a numbered `image_versions` row and updates the
 current path in one database transaction. The original path and saved versions
 remain intact. No schema change is required.
 
+Opening Enhance always displays and processes `original_path`, even when a newer
+enhanced version is selected in the library. A change to the original or current
+version invalidates pending previews to prevent stale saves. Explicitly choosing
+a Standard preview as Generative AI input remains supported within the editor.
+
 Set `ESRGAN_URL` to the existing Standard restoration API and `COMFYUI_URL` to the
 existing ComfyUI service. The Docker configuration persists uploads and
 restoration history/session data in separate named volumes. Do not remove these

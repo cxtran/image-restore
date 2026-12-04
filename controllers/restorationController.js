@@ -61,14 +61,14 @@ function createRestorationController(deps = {}) {
   }
   async function source(req, previous) {
     if (!Number.isInteger(Number(req.params.id)) || Number(req.params.id) < 1) throw fail(400, 'Invalid image');
-    const [[row]] = await db.query('SELECT current_path AS photo FROM images WHERE id=? AND user_id=?', [Number(req.params.id), req.user.id]);
+    const [[row]] = await db.query('SELECT original_path AS photo, current_path FROM images WHERE id=? AND user_id=?', [Number(req.params.id), req.user.id]);
     if (!row?.photo) throw fail(404, 'Photo not found');
     row.photo = path.basename(row.photo);
     const file = filename(row.photo);
     const stat = await fsp.stat(file);
-    const stamp = `${row.photo}:${stat.size}:${stat.mtimeMs}`;
+    const stamp = `${row.photo}:${stat.size}:${stat.mtimeMs}:${row.current_path}`;
     if (previous && previous.sourceStamp !== stamp) throw fail(409, 'The original photo changed. Generate a new preview.');
-    return { photo: row.photo, file, stamp };
+    return { photo: row.photo, file, stamp, currentPhoto: row.current_path };
   }
   async function options(body, file) {
     const meta = await sharp(await fsp.readFile(file)).metadata();
@@ -509,7 +509,7 @@ function createRestorationController(deps = {}) {
         await preserved.publish();
         if (original.isOriginal) originalId = preserved.entry.id;
       }
-      await (await history.prepare(req.user.id, req.params.id, input.file, 'Current photo')).publish();
+      await (await history.prepare(req.user.id, req.params.id, filename(path.basename(input.currentPhoto)), 'Current photo')).publish();
       const entries = await history.list(req.user.id, req.params.id);
       await source(req, { sourceStamp: input.stamp });
       const offset = number(req.query?.offset, 0, 0, 1000000, true);
@@ -534,21 +534,22 @@ function createRestorationController(deps = {}) {
         bytes = await sharp(bytes).rotate().toFormat(meta.format === 'jpeg' ? 'jpeg' : 'png').toBuffer();
         meta = await sharp(bytes).metadata();
       }
+      const currentFile = filename(path.basename(input.currentPhoto));
+      const currentHash = crypto.createHash('sha256').update(await fsp.readFile(currentFile)).digest('hex');
+      const targetHash = crypto.createHash('sha256').update(bytes).digest('hex');
+      if (currentHash === targetHash) return res.json({ photo: path.basename(input.currentPhoto), message: 'Earlier version restored' });
       if (req.body.source_photo !== input.photo) {
-        const currentHash = crypto.createHash('sha256').update(await fsp.readFile(input.file)).digest('hex');
-        const targetHash = crypto.createHash('sha256').update(bytes).digest('hex');
-        if (currentHash === targetHash) return res.json({ photo: input.photo, message: 'Earlier version restored' });
         throw fail(409, 'The original photo changed. Reopen image enhancement.');
       }
       const name = `restored-${crypto.randomUUID()}.${meta.format === 'png' ? 'png' : 'jpg'}`;
       let changed = false;
       try {
         await fsp.writeFile(filename(name), bytes, { flag: 'wx' });
-        const before = await history.prepare(req.user.id, req.params.id, input.file, 'Before history restore');
+        const before = await history.prepare(req.user.id, req.params.id, currentFile, 'Before history restore');
         await before.publish();
         await originals.preserve(name, null, input.photo);
         await sharp(bytes).resize(324, 432, { fit: 'cover' }).toFormat(meta.format === 'png' ? 'png' : 'jpeg').toFile(filename(`thumb-${name}`));
-        const [result] = await persistVersion(name, Number(req.params.id), req.user.id, input.photo, { history_restore: req.body.versionId });
+        const [result] = await persistVersion(name, Number(req.params.id), req.user.id, input.photo, { history_restore: req.body.versionId }, input.currentPhoto);
         if (result.affectedRows !== 1) throw fail(409, 'The original photo changed. Reload history.');
         changed = true;
         try {
@@ -643,7 +644,7 @@ function createRestorationController(deps = {}) {
           .toFormat(job.settings.format === 'png' ? 'png' : 'jpeg', { quality: 80 }).toFile(filename(`thumb-${name}`));
         await (await history.prepare(job.userId, job.memorialId, input.file, 'Before enhancement')).publish();
         job.historyPending = await history.prepare(job.userId, job.memorialId, file, keepPreview ? 'Enhanced (AI preview)' : 'Enhanced');
-        const [result] = await persistVersion(name, job.memorialId, job.userId, input.photo, job.settings);
+        const [result] = await persistVersion(name, job.memorialId, job.userId, input.photo, job.settings, input.currentPhoto);
         if (result.affectedRows !== 1) throw fail(409, 'The original photo changed. Generate a new preview.');
         job.committed = true;
         await save(job);

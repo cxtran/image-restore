@@ -17,14 +17,14 @@ async function fixture(t, comfy, protectOriginal = false) {
   t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const image = await sharp({ create: { width: 1200, height: 1600, channels: 3, background: '#a38164' } }).png().toBuffer();
   await fs.writeFile(path.join(uploads, 'source.png'), image);
-  const row = { photo: 'source.png' };
+  const row = { photo: 'source.png', originalPhoto: 'source.png' };
   const remote = new Map();
   const submissions = [];
   const multiparts = [];
   let writes = 0, failDownload = false, references = 0;
   const db = { query: async (sql, args) => {
-    if (sql.includes('AS count')) return [[{ count: references || (args[0] === row.photo ? 1 : 0) }]];
-    if (sql.startsWith('SELECT')) return [args[1] === 42 ? [{ ...row }] : []];
+    if (sql.includes('AS count')) return [[{ count: references || ([row.photo, row.originalPhoto].includes(args[0]) ? 1 : 0) }]];
+    if (sql.startsWith('SELECT')) return [args[1] === 42 ? [{ photo: row.originalPhoto, current_path: row.photo }] : []];
     if (args[5] !== row.photo) return [{ affectedRows: 0 }];
     row.photo = args[0]; writes += 1;
     return [{ affectedRows: 1 }];
@@ -77,7 +77,7 @@ async function fixture(t, comfy, protectOriginal = false) {
     download: job => upscaleImages.has(job.id) ? { status: 200, data: Readable.from(upscaleImages.get(job.id)) } : comfy.download(job)
   } : undefined;
   const dependencies = { db, client, comfy: ai, uploads, historyRoot: path.join(uploads, 'history'), originals,
-    persistVersion: (name, imageId, userId, photo) => db.query('UPDATE test_image', [name, 0, 0, imageId, userId, photo]) };
+    persistVersion: (name, imageId, userId, photo, settings, currentPhoto) => db.query('UPDATE test_image', [name, 0, 0, imageId, userId, currentPhoto]) };
   let controller = createRestorationController(dependencies);
   async function call(name, body = {}, userId = 42, jobId, stage, versionId) {
     const req = { user: { id: userId }, params: { id: '7', jobId, stage, versionId }, body };
@@ -106,6 +106,20 @@ test('history labels a deduplicated source as Original after it was archived bef
   const history = await f.call('history');
   assert.equal(history.statusCode, 200);
   assert.equal(history.body.entries.filter(entry => entry.label === 'Original').length, 1);
+});
+
+test('enhancement after a save submits original bytes instead of the latest enhanced version', async t => {
+  const f = await fixture(t);
+  const original = await fs.readFile(path.join(f.uploads, 'source.png'));
+  const preview = await f.call('start', f.settings);
+  await f.call('finalize', { jobId: preview.body.jobId });
+  const full = await f.call('render', { jobId: preview.body.jobId });
+  await f.call('commit', { jobId: full.body.jobId });
+  assert.notEqual(f.row.photo, 'source.png');
+  const next = await f.call('start', { ...f.settings, request_key: 'next-original-preview', source_photo: 'source.png' });
+  assert.equal(next.statusCode, 200);
+  assert.equal(next.body.original, 'source.png');
+  assert.ok(f.multiparts.at(-1).includes(original.toString('latin1')));
 });
 
 test('preview and full-size saving use frozen settings; only full renders can be committed', async t => {
@@ -606,11 +620,11 @@ test('private history survives restart, compares versions and restores earlier b
   assert.equal(compared.statusCode, 200); assert.deepEqual(compared.body, original);
   assert.equal((await f.call('historyImage', {}, 99, undefined, undefined, before.id)).statusCode, 404);
   assert.equal((await f.call('historyImage', {}, 42, undefined, undefined, '../bad')).statusCode, 404);
-  const restored = await f.call('restoreVersion', { versionId: before.id, source_photo: enhanced });
+  const restored = await f.call('restoreVersion', { versionId: before.id, source_photo: 'source.png' });
   assert.equal(restored.statusCode, 200, JSON.stringify(restored.body));
   assert.deepEqual(await fs.readFile(path.join(f.uploads, restored.body.photo)), original);
   assert.equal(f.writes(), 2);
-  const duplicate = await f.call('restoreVersion', { versionId: before.id, source_photo: enhanced });
+  const duplicate = await f.call('restoreVersion', { versionId: before.id, source_photo: 'source.png' });
   assert.equal(duplicate.statusCode, 200); assert.equal(f.writes(), 2);
   assert.equal((await f.call('history')).body.entries.length, 2);
 });
@@ -620,8 +634,10 @@ test('restoring an EXIF-oriented archive normalizes dimensions and can safely re
   const image = await sharp({ create: { width: 16, height: 24, channels: 3, background: '#a38164' } }).jpeg().withMetadata({ orientation: 6 }).toBuffer();
   await fs.writeFile(path.join(f.uploads, 'rotated.jpg'), image);
   f.row.photo = 'rotated.jpg';
+  f.row.originalPhoto = 'rotated.jpg';
   const entry = (await f.call('history')).body.entries[0];
   f.row.photo = 'source.png';
+  f.row.originalPhoto = 'source.png';
   const body = { versionId: entry.id, source_photo: 'source.png' };
   const result = await f.call('restoreVersion', body);
   assert.equal(result.statusCode, 200);

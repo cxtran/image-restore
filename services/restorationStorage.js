@@ -4,7 +4,7 @@ const path = require('path');
 function createOriginals(db, uploads = path.resolve(process.env.UPLOAD_DIR || './uploads')) {
   return {
     async find(photo) {
-      const [[row]] = await db.query('SELECT original_path FROM images WHERE current_path = ? LIMIT 1', [`/uploads/${photo}`]);
+      const [[row]] = await db.query('SELECT original_path FROM images WHERE original_path = ? LIMIT 1', [`/uploads/${photo}`]);
       return row ? { path: path.join(uploads, path.basename(row.original_path)), isOriginal: true } : null;
     },
     async preserve() {},
@@ -12,12 +12,12 @@ function createOriginals(db, uploads = path.resolve(process.env.UPLOAD_DIR || '.
   };
 }
 
-async function persistVersion(db, name, imageId, userId, sourcePhoto, settings) {
+async function persistVersion(db, name, imageId, userId, sourcePhoto, settings, currentPhoto) {
   const connection = await db.getConnection();
   try {
     await connection.beginTransaction();
-    const [[image]] = await connection.query('SELECT current_path FROM images WHERE id = ? AND user_id = ? FOR UPDATE', [imageId, userId]);
-    if (!image || path.basename(image.current_path) !== sourcePhoto) {
+    const [[image]] = await connection.query('SELECT original_path, current_path FROM images WHERE id = ? AND user_id = ? FOR UPDATE', [imageId, userId]);
+    if (!image || path.basename(image.original_path) !== sourcePhoto || image.current_path !== currentPhoto) {
       await connection.rollback();
       return [{ affectedRows: 0 }];
     }
