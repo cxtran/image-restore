@@ -96,6 +96,18 @@ async function fixture(t, comfy, protectOriginal = false) {
     shareSource: () => { references = 1; }, writes: () => writes, interrupt: () => { failDownload = true; } };
 }
 
+test('history labels a deduplicated source as Original after it was archived before enhancement', async t => {
+  const f = await fixture(t, undefined, true);
+  await f.originals.preserve('source.png');
+  const preview = await f.call('start', f.settings);
+  await f.call('finalize', { jobId: preview.body.jobId });
+  const full = await f.call('render', { jobId: preview.body.jobId });
+  await f.call('commit', { jobId: full.body.jobId });
+  const history = await f.call('history');
+  assert.equal(history.statusCode, 200);
+  assert.equal(history.body.entries.filter(entry => entry.label === 'Original').length, 1);
+});
+
 test('preview and full-size saving use frozen settings; only full renders can be committed', async t => {
   const f = await fixture(t);
   const start = await f.call('start', f.settings);

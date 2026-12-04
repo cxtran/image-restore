@@ -138,7 +138,7 @@
     .restore-modal .rm-repair-tools [aria-pressed="true"] { background:#dbeafe; border-color:#2563eb; }
     .restore-modal #restorePresetEditor { margin-top:12px; }
     @media (prefers-reduced-motion:reduce) { .restore-modal .rm-progress-fill { transition:none; } }
-  
+
 .restore-modal [hidden] { display:none !important; }
 .restore-modal button { cursor:pointer; }
 .restore-modal .rm-notice { margin:8px 0 0; font-size:.85rem; color:#b91c1c; }
