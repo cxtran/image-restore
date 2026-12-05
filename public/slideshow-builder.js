@@ -78,21 +78,48 @@ function buildRuntimeConfig() {
   };
 }
 
+function createSlideCard(row, selected, index = 0) {
+  const card = document.createElement('div');
+  card.className = `slideshow-card${selected ? ' selected' : ''}`;
+  card.tabIndex = 0;
+  card.setAttribute('role', 'button');
+  card.setAttribute('aria-label', `${selected ? 'Remove' : 'Add'} ${row.name || 'photo'}, version ${row.version_num || 1}`);
+  const frame = document.createElement('div');
+  frame.className = 'slideshow-film-frame';
+  const image = document.createElement('img');
+  image.src = row.path;
+  image.alt = '';
+  image.loading = 'lazy';
+  frame.appendChild(image);
+  const copy = document.createElement('div');
+  copy.className = 'slideshow-card-copy';
+  const title = document.createElement('strong');
+  title.textContent = row.caption || row.name || 'Untitled photo';
+  title.title = title.textContent;
+  const detail = document.createElement('span');
+  detail.textContent = `${selected ? `Slide ${index + 1} · ` : ''}Version ${row.version_num || 1}${row.owner ? ` · ${row.owner}` : ''}`;
+  copy.append(title, detail);
+  const action = document.createElement('span');
+  action.className = 'slideshow-card-indicator';
+  action.textContent = selected ? '×' : '+';
+  action.setAttribute('aria-hidden', 'true');
+  card.append(frame, copy, action);
+  card.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); card.click(); }
+  });
+  return card;
+}
+
 function renderSelected() {
   if (!selectedGridEl) return;
   selectedGridEl.innerHTML = '';
   if (selectedCountEl) selectedCountEl.textContent = `Slides: ${state.selected.length}`;
 
-  state.selected.forEach((row) => {
-    const card = document.createElement('div');
-    card.className = 'slideshow-card selected';
+  if (!state.selected.length) selectedGridEl.textContent = 'Your selected slides will appear here.';
+  state.selected.forEach((row, index) => {
+    const card = createSlideCard(row, true, index);
     card.draggable = true;
     card.dataset.key = row.key;
-    card.innerHTML = `
-      <div class="slideshow-film-frame">
-        <img src="${row.path}" alt="${row.name || 'slide'}" loading="lazy" />
-      </div>
-    `;
     card.addEventListener('click', () => {
       if (state.suppressCardClick) return;
       const selectedIndex = state.selected.findIndex((x) => x.key === row.key);
@@ -171,13 +198,7 @@ function renderAvailable() {
       return hay.includes(q);
     })
     .forEach((row) => {
-      const card = document.createElement('div');
-      card.className = 'slideshow-card';
-      card.innerHTML = `
-        <div class="slideshow-film-frame">
-          <img src="${row.path}" alt="${row.name || 'slide'}" loading="lazy" />
-        </div>
-      `;
+      const card = createSlideCard(row, false);
       card.addEventListener('click', () => {
         if (state.suppressCardClick) return;
         state.selected.push({ ...row });
@@ -186,6 +207,7 @@ function renderAvailable() {
       });
       availableGridEl.appendChild(card);
     });
+  if (!availableGridEl.children.length) availableGridEl.textContent = 'No matching photos available.';
 }
 
 function renderMusic() {

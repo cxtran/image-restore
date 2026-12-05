@@ -49,7 +49,8 @@
             </div>
           </section>
 
-          <section class="panel">
+          <div class="slideshow-selection-layout">
+          <section class="panel slideshow-music-panel">
             <div class="panel-head">
               <h2>Music</h2>
               <button id="refreshMusic" class="ghost subtle-btn" type="button">Refresh</button>
@@ -61,7 +62,7 @@
             <div id="musicGrid" class="music-grid"></div>
           </section>
 
-          <section class="panel">
+          <section class="panel slideshow-available-panel">
             <div class="panel-head">
               <h2>Available Photos</h2>
               <select id="sourceMode" aria-label="Photo Source">
@@ -73,15 +74,19 @@
               </select>
               <input id="searchShared" type="text" placeholder="Search by name, owner, caption..." />
             </div>
+            <p class="slideshow-panel-help">Click a photo to add it to your slideshow.</p>
             <div id="availableGrid" class="slideshow-card-grid"></div>
           </section>
 
-          <section class="panel">
+          <section class="panel slideshow-selected-panel">
             <div class="panel-head">
               <h2>Selected Slides</h2>
               <span id="selectedCount" class="section-count">Slides: 0</span>
             </div>
+            <p class="slideshow-panel-help">Drag to reorder. Click a slide to remove it.</p>
             <div id="selectedGrid" class="slideshow-card-grid"></div>
+          </section>
+          </div>
             <div class="slideshow-controls">
               <button id="savePrivate" type="button">Save</button>
               <button id="playSlideshow" type="button">Play</button>
@@ -89,7 +94,6 @@
               <button id="downloadOffline" class="ghost" type="button">Download Offline HTML</button>
               <button id="clearSlides" class="ghost danger" type="button">Clear</button>
             </div>
-          </section>
         </div>
       </div>
 

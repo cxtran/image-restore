@@ -1086,6 +1086,47 @@ button.image-icon {
   overflow: auto;
 }
 
+/* Create/edit slideshow: vertical photo lists, like Lotus Memories. */
+#createSlideshowModal .slideshow-selection-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(210px,.65fr); gap:16px; align-items:stretch; }
+#createSlideshowModal .slideshow-selection-layout > .panel { min-width:0; margin:0; padding:16px; display:flex; flex-direction:column; height:540px; box-sizing:border-box; border-radius:12px; }
+#createSlideshowModal .slideshow-available-panel { order:1; border-top:3px solid #3b82f6; }
+#createSlideshowModal .slideshow-selected-panel { order:2; border-top:3px solid #22c55e; }
+#createSlideshowModal .slideshow-music-panel { order:3; border-top:3px solid #a78bfa; }
+#createSlideshowModal .panel-head h2 { font-size:1rem; }
+#createSlideshowModal .slideshow-available-panel .panel-head { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px; }
+#createSlideshowModal .slideshow-available-panel h2,
+#createSlideshowModal #searchShared { grid-column:1 / -1; }
+#createSlideshowModal .slideshow-available-panel input,
+#createSlideshowModal .slideshow-available-panel select { min-width:0; width:100%; box-sizing:border-box; font-size:.8rem; padding:8px; }
+#createSlideshowModal .slideshow-panel-help { color:#64748b; font-size:.76rem; line-height:1.4; margin:0 0 12px; }
+#createSlideshowModal .slideshow-card-grid { display:flex; flex-direction:column; gap:8px; flex:1; min-height:0; overflow-x:hidden; overflow-y:auto; scroll-snap-type:none; scrollbar-gutter:stable; padding:8px; background:#f5f8fc; border:1px solid #e2e8f0; border-radius:9px; color:#64748b; font-size:.8rem; }
+#createSlideshowModal .slideshow-card { display:grid; grid-template-columns:54px minmax(0,1fr) 20px; align-items:center; gap:10px; flex:0 0 auto; padding:7px; border:1px solid #e2e8f0; border-radius:9px; background:#fff; text-align:left; box-shadow:none; }
+#createSlideshowModal .slideshow-card:hover { transform:none; background:#eff6ff; border-color:#93c5fd; box-shadow:0 2px 6px rgba(15,23,42,.05); }
+#createSlideshowModal .slideshow-card.selected { border-left:3px solid #86efac; cursor:grab; }
+#createSlideshowModal .slideshow-card:focus-visible { outline:3px solid #93c5fd; outline-offset:1px; }
+#createSlideshowModal .slideshow-film-frame { width:54px; height:58px; background:#f1f5f9; border-radius:6px; }
+#createSlideshowModal .slideshow-film-frame img { width:100%; height:100%; aspect-ratio:auto; object-fit:contain; transform:none; filter:none; }
+#createSlideshowModal .slideshow-card-copy { min-width:0; display:grid; gap:5px; }
+#createSlideshowModal .slideshow-card-copy strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#1e293b; font-size:.8rem; font-weight:600; }
+#createSlideshowModal .slideshow-card-copy span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.68rem; color:#64748b; }
+#createSlideshowModal .slideshow-card-indicator { text-align:center; font-size:1.3rem; color:#2563eb; }
+#createSlideshowModal .selected .slideshow-card-indicator { color:#dc2626; }
+#createSlideshowModal .slideshow-card-grid::-webkit-scrollbar { width:7px; height:0; }
+#createSlideshowModal .slideshow-music-upload { display:grid; }
+#createSlideshowModal #musicUpload { width:100%; min-width:0; box-sizing:border-box; font-size:.75rem; }
+#createSlideshowModal .music-grid { display:flex; flex-direction:column; min-height:0; overflow:auto; gap:8px; }
+#createSlideshowModal .slideshow-controls { position:sticky; bottom:-14px; background:#fff; padding:14px 0 0; margin-top:16px; border-top:1px solid #e2e8f0; z-index:2; }
+@media (max-width:1000px) {
+  #createSlideshowModal .slideshow-selection-layout { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #createSlideshowModal .slideshow-music-panel { grid-column:1 / -1; height:auto; max-height:260px; }
+}
+@media (max-width:600px) {
+  #createSlideshowModal .slideshow-selection-layout { grid-template-columns:minmax(0,1fr); gap:12px; }
+  #createSlideshowModal .slideshow-selection-layout > .panel { height:400px; padding:12px; }
+  #createSlideshowModal .slideshow-selection-layout > .slideshow-music-panel { height:auto; }
+  #createSlideshowModal .slideshow-controls button { flex:1 1 130px; font-size:.8rem; }
+}
+
 .notice-dialog h3 {
   margin: 0 0 8px;
   color: #1f3e51;
