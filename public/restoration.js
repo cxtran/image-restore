@@ -31,6 +31,19 @@
   sourceSelect.className = 'rm-select rm-source-select';
   sourceSelect.setAttribute('aria-label', 'Source version');
   modal.querySelector('.rm-card .rm-subtitle').appendChild(sourceSelect);
+  // Keep headers and metadata outside the photo so both comparison areas align.
+  for (const card of modal.querySelectorAll('.rm-card')) {
+    const frame = card.querySelector('.rm-frame');
+    const stage = document.createElement('div');
+    stage.className = 'rm-photo-stage';
+    frame.before(stage);
+    stage.appendChild(frame);
+    card.appendChild(frame.querySelector('.rm-res'));
+  }
+  const previewHint = document.createElement('span');
+  previewHint.className = 'rm-panel-hint';
+  previewHint.textContent = 'Preview & compare';
+  modal.querySelectorAll('.rm-card .rm-subtitle')[1].appendChild(previewHint);
   sourceSelect.addEventListener('change', () => {
     if (!memorial || active) return;
     const item = { ...memorial };
@@ -60,6 +73,7 @@
   };
   let memorial = null, session = 0, operationId = 0, active = null, failed = null, preview = null;
   let returnFocus = null, comparing = false, previewDirty = true, presets = [];
+  let pageOverflow;
   let loadingHistory = false;
   let standardInput = null;
   let aiPreview = null;
@@ -496,19 +510,16 @@
       const image = card.querySelector('.rm-img');
       return image.naturalWidth / image.naturalHeight || originalRatio;
     });
-    const captions = cards.map(card => {
-      const caption = card.querySelector('.rm-subtitle');
-      return caption.getBoundingClientRect().height + parseFloat(getComputedStyle(caption).marginBottom || 0);
-    });
+    const stages = cards.map(card => card.querySelector('.rm-photo-stage'));
     const imageHeight = Math.max(1, Math.floor(Math.min(
-      grid.clientHeight - Math.max(...captions) - 2,
-      ...cards.map((card, index) => (card.clientWidth - 2) / ratios[index])
+      ...stages.map(stage => stage.clientHeight - 24),
+      ...stages.map((stage, index) => (stage.clientWidth - 24) / ratios[index])
     )));
     cards.forEach((card, index) => {
-      const width = imageHeight * ratios[index] + 2;
+      const width = imageHeight * ratios[index];
       const frame = card.querySelector('.rm-frame');
       frame.style.width = `${width}px`;
-      frame.style.height = `${imageHeight + 2}px`;
+      frame.style.height = `${imageHeight}px`;
       card.style.setProperty('--rm-frame-width', `${width}px`);
     });
     applyMaskView();
@@ -1041,6 +1052,10 @@
     clearMask();
     memorial = null; active = null; failed = null; preview = null;
     modal.style.display = 'none';
+    if (pageOverflow !== undefined) {
+      document.body.style.overflow = pageOverflow;
+      pageOverflow = undefined;
+    }
     window.lastRestorePreview = null;
     if (returnFocus?.isConnected) returnFocus.focus();
   }
@@ -1049,6 +1064,8 @@
     if (active?.phase === 'commit') return;
     if (memorial) close();
     returnFocus = document.activeElement;
+    pageOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     memorial = { ...item, uploadedPhoto: item.uploadedPhoto || item.photo };
     memorial.photo = selectedSource || memorial.uploadedPhoto;
     sourceSelect.replaceChildren(new Option('Uploaded (v1)', memorial.uploadedPhoto));
