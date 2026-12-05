@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/styles.css?v=__ASSET_VERSION__" />
     <link rel="stylesheet" href="/restoration.css?v=__ASSET_VERSION__">
     <link rel="stylesheet" href="/studio-theme.css?v=__ASSET_VERSION__" />
+    <link rel="stylesheet" href="/library.css?v=__ASSET_VERSION__" />
     <script src="/studio-theme.js?v=__ASSET_VERSION__"></script>
   </head>
   <body class="page-your">
@@ -74,19 +75,16 @@
         </div>
       </section>
 
-      <section id="panelAlbums" class="panel auth-only">
-        <div class="panel-head">
-          <h2 id="albumsTitle">Albums</h2>
+      <details id="panelAlbums" class="panel auth-only library-albums">
+        <summary>
+          <span id="albumsTitle">Albums</span>
           <span id="albumsCount" class="section-count">Total Albums: 0</span>
-        </div>
+        </summary>
         <div class="album-controls">
           <input id="albumName" type="text" placeholder="Album name" maxlength="100" />
           <button id="createAlbum" type="button">Create Album</button>
-          <select id="albumFilter" aria-label="Album Filter">
-            <option value="all">All Albums</option>
-          </select>
         </div>
-      </section>
+      </details>
 
       <section id="panelImages" class="panel auth-only">
         <div class="panel-head">
@@ -100,6 +98,16 @@
             </button>
           </div>
         </div>
+        <div class="library-toolbar">
+          <input id="librarySearch" type="search" placeholder="Search your photos..." aria-label="Search your photos" />
+          <select id="albumFilter" aria-label="Album Filter"><option value="all">All Albums</option></select>
+          <select id="librarySort" aria-label="Sort photos">
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="name">Name A–Z</option>
+          </select>
+        </div>
+        <p id="libraryResults" class="library-results" aria-live="polite"></p>
         <ul id="images" class="image-list"></ul>
       </section>
 
