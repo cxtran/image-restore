@@ -1271,6 +1271,16 @@ function browseVersionInModal(direction) {
 
 function openVersionViewModal(filePath, originalPath = '', imageId = null) {
   if (!filePath) return;
+  const libraryRow = getImageRowById(imageId);
+  if (document.body.classList.contains('page-your') && window.LibraryPhotoViewer && libraryRow) {
+    hideVersionMenu();
+    window.LibraryPhotoViewer.open({
+      filePath, row:libraryRow, photos:getVisibleImages(),
+      download:(id, version) => downloadImage(id, version ? [version] : []),
+      enhance:row => { state.suppressExistingEnhancedPreview = true; setSelectedImage(row, {showCurrentAsEnhanced:false}); openEnhanceModal(); }
+    });
+    return;
+  }
   versionViewState.enhancedPath = filePath;
   versionViewState.originalPath = originalPath;
   versionViewState.imageId = Number.isFinite(Number(imageId)) ? Number(imageId) : null;

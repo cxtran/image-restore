@@ -1,0 +1,179 @@
+(function () {
+  'use strict';
+  const dialog = document.createElement('dialog');
+  dialog.className = 'library-viewer';
+  dialog.setAttribute('aria-labelledby', 'libraryViewerTitle');
+  dialog.innerHTML = `
+    <header class="lv-header">
+      <div class="lv-heading"><strong id="libraryViewerTitle"></strong><span class="lv-info" role="status"></span></div>
+      <button type="button" class="lv-close ghost" aria-label="Close photo viewer" autofocus>×</button>
+    </header>
+    <div class="lv-toolbar">
+      <select class="lv-versions" aria-label="Photo version"></select>
+      <button type="button" class="lv-compare ghost" aria-pressed="false">Compare original</button>
+      <div class="lv-zoom"><button type="button" class="lv-fit ghost" aria-pressed="true">Fit</button><button type="button" class="lv-actual ghost" aria-pressed="false">100%</button><button type="button" class="lv-minus ghost" aria-label="Zoom out">−</button><span class="lv-scale"></span><button type="button" class="lv-plus ghost" aria-label="Zoom in">+</button></div>
+      <div class="lv-actions"><button type="button" class="lv-download ghost">Download</button><button type="button" class="lv-enhance">Enhance</button></div>
+    </div>
+    <div class="lv-stage">
+      <button type="button" class="lv-prev ghost" aria-label="Previous photo">‹</button>
+      <div class="lv-viewport" tabindex="0" aria-label="Photo canvas. Scroll or drag to pan when zoomed."><div class="lv-canvas"><img class="lv-image" alt="" draggable="false"></div></div>
+      <div class="lv-loading" role="status"></div>
+      <button type="button" class="lv-next ghost" aria-label="Next photo">›</button>
+    </div>
+    <footer class="lv-footer"><span class="lv-count"></span><span class="lv-caption"></span><span class="lv-shortcuts">← → Browse · + − Zoom · Esc Close</span></footer>
+    <div class="lv-filmstrip" aria-label="Photo navigation"></div>`;
+  document.body.appendChild(dialog);
+  const el = name => dialog.querySelector('.lv-' + name);
+  const image = el('image'), viewport = el('viewport'), canvas = el('canvas');
+  let options, photos = [], index = 0, row, selected, comparing = false;
+  let zoom = 'fit', dimensions, generation = 0, previousOverflow, returnFocus, drag, restored = true;
+  const vi = () => document.documentElement.lang === 'vi';
+  const text = (en, vn) => vi() ? vn : en;
+  const original = () => row.original_path || row.versions?.find(v => Number(v.version_num) === 1)?.file_path;
+  const latest = item => item.current_path || [...(item.versions || [])].sort((a,b) => b.version_num-a.version_num)[0]?.file_path || item.original_path;
+  function fitScale() {
+    return dimensions ? Math.max(.01, Math.min(1, (viewport.clientWidth - 32) / dimensions.width, (viewport.clientHeight - 32) / dimensions.height)) : 1;
+  }
+  function size() {
+    if (!dimensions || !dialog.open) return;
+    const scale = zoom === 'fit' ? fitScale() : zoom;
+    image.style.width = `${dimensions.width * scale}px`;
+    image.style.height = `${dimensions.height * scale}px`;
+    canvas.style.width = `${Math.max(viewport.clientWidth, dimensions.width * scale + 32)}px`;
+    canvas.style.height = `${Math.max(viewport.clientHeight, dimensions.height * scale + 32)}px`;
+    el('scale').textContent = `${Math.round(scale * 100)}%`;
+    el('fit').setAttribute('aria-pressed', String(zoom === 'fit'));
+    el('actual').setAttribute('aria-pressed', String(zoom === 1));
+    viewport.classList.toggle('lv-can-pan', scale > fitScale());
+  }
+  function changeZoom(value) {
+    if (!dimensions) return;
+    const oldWidth = canvas.offsetWidth, oldHeight = canvas.offsetHeight;
+    const x = (viewport.scrollLeft + viewport.clientWidth / 2) / oldWidth;
+    const y = (viewport.scrollTop + viewport.clientHeight / 2) / oldHeight;
+    zoom = value; size();
+    viewport.scrollLeft = x * canvas.offsetWidth - viewport.clientWidth / 2;
+    viewport.scrollTop = y * canvas.offsetHeight - viewport.clientHeight / 2;
+  }
+  function stepZoom(direction) { changeZoom(Math.max(.1, Math.min(8, (zoom === 'fit' ? fitScale() : zoom) * (direction > 0 ? 1.25 : .8)))); }
+  function load() {
+    const token = ++generation;
+    dimensions = null; image.hidden = true;
+    el('loading').hidden = false;
+    el('loading').textContent = text('Loading photo…', 'Đang tải ảnh…');
+    el('compare').setAttribute('aria-pressed', String(comparing));
+    el('compare').textContent = comparing ? text('Back to version', 'Trở lại phiên bản') : text('Compare original', 'So sánh ảnh gốc');
+    el('compare').disabled = !original() || selected === original();
+    const path = comparing ? original() : selected;
+    const version = (row.versions || []).find(v => v.file_path === path);
+    el('download').disabled = path !== original() && !version;
+    const resource = new Image();
+    resource.onload = () => {
+      if (token !== generation || !dialog.open) return;
+      dimensions = { width:resource.naturalWidth, height:resource.naturalHeight };
+      image.src = path; image.alt = row.caption || row.original_name || text('Photo', 'Ảnh');
+      image.hidden = false; el('loading').hidden = true;
+      el('info').textContent = `${dimensions.width} × ${dimensions.height} px · ${path === original() ? text('Uploaded original', 'Ảnh gốc') : version ? `${text('Version', 'Phiên bản')} ${version.version_num}` : text('Preview', 'Xem trước')}`;
+      size(); viewport.scrollTo(0,0);
+    };
+    resource.onerror = () => {
+      if (token !== generation) return;
+      el('loading').textContent = text('Unable to load photo. Select another version or reopen the viewer.', 'Không thể tải ảnh. Hãy chọn phiên bản khác hoặc mở lại.');
+      el('info').textContent = text('Photo unavailable', 'Ảnh không khả dụng');
+    };
+    resource.src = path;
+  }
+  function show(item, path) {
+    row = item; selected = path || latest(row); comparing = false; zoom = 'fit';
+    el('heading').querySelector('strong').textContent = row.original_name || text('Photo', 'Ảnh');
+    el('heading').querySelector('strong').title = row.original_name || '';
+    el('caption').textContent = row.caption || '';
+    el('caption').title = row.caption || '';
+    el('count').textContent = `${index + 1} / ${photos.length}`;
+    el('versions').replaceChildren();
+    const seen = new Set();
+    const add = (name, value) => { if (value && !seen.has(value)) { el('versions').add(new Option(name, value)); seen.add(value); } };
+    add(text('Uploaded (v1)', 'Ảnh gốc (v1)'), original());
+    for (const version of [...(row.versions || [])].sort((a,b) => a.version_num-b.version_num)) add(`${text('Version', 'Phiên bản')} ${version.version_num}`, version.file_path);
+    add(text('Preview', 'Xem trước'), selected);
+    el('versions').value = selected;
+    el('prev').disabled = photos.length < 2; el('next').disabled = photos.length < 2;
+    el('prev').hidden = photos.length < 2; el('next').hidden = photos.length < 2;
+    el('filmstrip').hidden = photos.length < 2;
+    for (const [i, button] of [...el('filmstrip').children].entries()) button.setAttribute('aria-pressed', String(i === index));
+    el('filmstrip').children[index]?.scrollIntoView({block:'nearest', inline:'nearest'});
+    load();
+  }
+  function browse(delta) { index = (index + delta + photos.length) % photos.length; show(photos[index]); }
+  function open(input) {
+    const wasOpen = dialog.open;
+    options = input;
+    photos = input.photos?.length ? [...input.photos] : [input.row];
+    index = photos.findIndex(item => Number(item.id) === Number(input.row.id));
+    if (index < 0) { photos.push(input.row); index = photos.length - 1; }
+    if (!wasOpen) {
+      returnFocus = document.activeElement; previousOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden'; restored = false;
+    }
+    el('enhance').textContent = text('Enhance', 'Nâng cấp'); el('download').textContent = text('Download', 'Tải xuống');
+    el('filmstrip').replaceChildren();
+    for (const [i,item] of photos.entries()) {
+      const button = document.createElement('button'); button.type = 'button';
+      button.setAttribute('aria-label', `${i+1}: ${item.original_name || text('Photo', 'Ảnh')}`);
+      const thumb = document.createElement('img'); thumb.src = item.icon_path || latest(item); thumb.alt = ''; thumb.loading = 'lazy';
+      button.appendChild(thumb); button.onclick = () => { index = i; show(item); };
+      el('filmstrip').appendChild(button);
+    }
+    if (!wasOpen) dialog.showModal();
+    show(input.row, input.filePath);
+  }
+  el('close').onclick = () => dialog.close();
+  dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+  function finishClose() {
+    if (restored) return;
+    restored = true;
+    generation++; image.removeAttribute('src');
+    document.body.style.overflow = previousOverflow;
+    if (returnFocus?.isConnected) returnFocus.focus();
+  }
+  dialog.addEventListener('close', finishClose);
+  el('prev').onclick = () => browse(-1); el('next').onclick = () => browse(1);
+  el('versions').onchange = () => { selected = el('versions').value; comparing = false; zoom = 'fit'; load(); };
+  el('compare').onclick = () => { comparing = !comparing; load(); };
+  el('fit').onclick = () => changeZoom('fit'); el('actual').onclick = () => changeZoom(1);
+  el('plus').onclick = () => stepZoom(1); el('minus').onclick = () => stepZoom(-1);
+  image.ondblclick = () => changeZoom(zoom === 'fit' ? 1 : 'fit');
+  el('download').onclick = () => {
+    const path = comparing ? original() : selected;
+    const version = row.versions?.find(v => v.file_path === path);
+    options.download(row.id, path === original() ? 1 : version?.version_num);
+  };
+  el('enhance').onclick = () => { const current = row; dialog.close(); finishClose(); options.enhance(current); };
+  dialog.addEventListener('keydown', event => {
+    event.stopPropagation();
+    if (event.target.matches('select,input,textarea')) return;
+    if (event.key === 'ArrowLeft') { event.preventDefault(); browse(-1); }
+    if (event.key === 'ArrowRight') { event.preventDefault(); browse(1); }
+    if (event.key === '+' || event.key === '=') { event.preventDefault(); stepZoom(1); }
+    if (event.key === '-') { event.preventDefault(); stepZoom(-1); }
+    if (event.key === '0') changeZoom('fit');
+    if (event.key === '1') changeZoom(1);
+  });
+  viewport.addEventListener('wheel', event => {
+    if (!event.ctrlKey && !event.metaKey) return;
+    event.preventDefault(); stepZoom(event.deltaY < 0 ? 1 : -1);
+  }, {passive:false});
+  viewport.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || event.pointerType === 'touch' || !viewport.classList.contains('lv-can-pan')) return;
+    drag = { x:event.clientX, y:event.clientY, left:viewport.scrollLeft, top:viewport.scrollTop };
+    viewport.setPointerCapture(event.pointerId); viewport.classList.add('lv-dragging'); event.preventDefault();
+  });
+  viewport.addEventListener('pointermove', event => {
+    if (!drag) return;
+    viewport.scrollLeft = drag.left - event.clientX + drag.x; viewport.scrollTop = drag.top - event.clientY + drag.y;
+  });
+  for (const name of ['pointerup','pointercancel','lostpointercapture']) viewport.addEventListener(name, () => { drag = null; viewport.classList.remove('lv-dragging'); });
+  if (window.ResizeObserver) new ResizeObserver(size).observe(viewport);
+  window.addEventListener('resize', size);
+  window.LibraryPhotoViewer = { open };
+})();
