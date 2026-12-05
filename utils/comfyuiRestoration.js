@@ -104,7 +104,7 @@ function createComfyuiRestoration(deps = {}) {
     const colorMode = await resolveColorMode(normalized.data, settings.ai_prompt, prepared.sourceHasColor);
     const frameGuard = 'Edit the entire original photograph in place. Preserve the full uncropped photograph, including its existing paper border and margins. Keep every person, head, foot, object and background feature at the same pixel position and scale. Keep the original camera framing and spacing. Do not zoom, crop, straighten, recompose or remove the photograph border. Restoration must stay inside the original frame.';
     const basePrompt = qwen ? `${frameGuard}\n\n${defaultPrompt}\n\n${frameGuard}` : defaultPrompt;
-    const colorInstruction = colorMode === 'colorize' ? 'Restore the photograph AND add natural photographic color in the same pass. Repair damage and improve clarity while keeping the same people and full composition.' :
+    const colorInstruction = colorMode === 'colorize' ? 'Restore the photograph AND add natural photographic color in the same pass. Repair damage and improve clarity while keeping the same people and full composition. Match the original photographic brightness and tonal detail. Use neutral daylight white balance, believable restrained colors and natural skin tones. Keep neutral objects neutral. Avoid sepia, amber or orange casts, warm vintage filters, cinematic grading, underexposure and crushed shadows. Preserve the original lighting and natural complexion; do not lighten skin.' :
       colorMode === 'monochrome' ? 'Restore this photograph in black and white. Keep the entire restored output monochrome. Do not add color.' :
         'Restore this color photograph while preserving its existing colors and natural skin tones. Keep the output in color; do not convert it to black and white.';
     const prompt = `${basePrompt}\n\n${settings.ai_prompt ? `Additional instructions: ${settings.ai_prompt}\n\n` : ''}${colorInstruction}`;
@@ -232,7 +232,7 @@ function createComfyuiRestoration(deps = {}) {
         .resize(job.remote.imageSize[0], job.remote.imageSize[1]).png().toBuffer();
     }
     if (job.settings.ai_model === 'qwen' && !job.remote.finalUpscale) {
-      const finished = await naturalColor(image);
+      const finished = await naturalColor(image, { colorize: job.remote.colorMode === 'colorize', reference: job.remote.reference });
       if (job.remote.reference && await compositionSimilarity(job.remote.reference, finished) < 0.8) {
         throw Object.assign(new Error('Qwen changed the composition. Generate a new preview or choose Klein.'), { status: 422 });
       }
