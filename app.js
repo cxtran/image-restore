@@ -67,7 +67,8 @@ function getAssetVersion() {
     'styles.css',
     'restoration.js',
     'restoration.css',
-    'studio-theme.css'
+    'studio-theme.css',
+    'studio-theme.js'
   ];
   const latestMs = files.reduce((max, file) => {
     try {
