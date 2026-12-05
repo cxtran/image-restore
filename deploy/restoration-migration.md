@@ -21,9 +21,11 @@ source has not changed, inserts a numbered `image_versions` row and updates the
 current path in one database transaction. The original path and saved versions
 remain intact. No schema change is required.
 
-Opening Enhance always displays and processes `original_path`, even when a newer
-enhanced version is selected in the library. A change to the original or current
-version invalidates pending previews to prevent stale saves. Explicitly choosing
+Opening Enhance defaults to the uploaded `original_path`. The source-version
+dropdown in the Original panel can instead select any saved version belonging to
+that image. Switching sources discards the previous preview and damage mask.
+A change to the original or current version invalidates pending previews to
+prevent stale saves. Explicitly choosing
 a Standard preview as Generative AI input remains supported within the editor.
 
 Set `ESRGAN_URL` to the existing Standard restoration API and `COMFYUI_URL` to the

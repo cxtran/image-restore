@@ -4,6 +4,18 @@
   const modal = el('restoreModal');
   if (!modal) return;
   modal.appendChild(el('restoreFullView'));
+  const sourceSelect = document.createElement('select');
+  sourceSelect.id = 'restoreSourceVersion';
+  sourceSelect.className = 'rm-select rm-source-select';
+  sourceSelect.setAttribute('aria-label', 'Source version');
+  modal.querySelector('.rm-card .rm-subtitle').appendChild(sourceSelect);
+  sourceSelect.addEventListener('change', () => {
+    if (!memorial || active) return;
+    const item = { ...memorial };
+    const selected = sourceSelect.value;
+    close(true);
+    open(item, selected);
+  });
   const defaults = {
     restoreAutoCorrect: true, restoreAutoStrength: 20, restoreColorize: false,
     restoreFaceStrength: 0, restoreResizeEnabled: false, targetWidth: 1200,
@@ -486,6 +498,11 @@
   el('restoreAfter').addEventListener('load', schedulePreviewFit);
 
   async function request(url, body, method = 'POST') {
+    if (memorial) {
+      const selected = memorial.photo;
+      if (body === undefined) url += `${url.includes('?') ? '&' : '?'}source_photo=${encodeURIComponent(selected)}`;
+      else body = { source_photo: selected, ...body };
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 65000);
     try {
@@ -521,6 +538,7 @@
     schedulePreviewFit();
   }
   function busy(value) {
+    sourceSelect.disabled = value;
     if (value) stopMaskEditing();
     el('restoreSettings').disabled = value;
     el('restoreSubmit').disabled = value || !el('restoreBefore').naturalWidth;
@@ -1003,12 +1021,22 @@
     window.lastRestorePreview = null;
     if (returnFocus?.isConnected) returnFocus.focus();
   }
-  function open(item) {
+  function open(item, selectedSource) {
     noticeElement.hidden = true;
     if (active?.phase === 'commit') return;
     if (memorial) close();
     returnFocus = document.activeElement;
-    memorial = item;
+    memorial = { ...item, uploadedPhoto: item.uploadedPhoto || item.photo };
+    memorial.photo = selectedSource || memorial.uploadedPhoto;
+    sourceSelect.replaceChildren(new Option('Uploaded (v1)', memorial.uploadedPhoto));
+    const sources = new Set([memorial.uploadedPhoto]);
+    for (const version of [...(item.versions || [])].sort((a, b) => Number(a.version_num) - Number(b.version_num))) {
+      const photo = String(version.file_path || '').split('/').pop();
+      if (!photo || sources.has(photo)) continue;
+      sources.add(photo);
+      sourceSelect.add(new Option(`Version ${version.version_num}`, photo));
+    }
+    sourceSelect.value = memorial.photo;
     recoverableSession = null; recoveryChecked = false; el('restoreSessionRecovery').hidden = true;
     generativeAvailable = false;
     generativeOption.remove();
@@ -1044,7 +1072,7 @@
     };
     image.onerror = () => { if (token === session) notice('Unable to load original photo.'); };
     image.removeAttribute('src');
-    image.src = item.photo ? `/uploads/${item.photo}` : '/media/placeholder.jpg';
+    image.src = `/uploads/${encodeURIComponent(memorial.photo)}`;
     busy(false);
     el('restoreClose').focus();
     schedulePreviewFit();

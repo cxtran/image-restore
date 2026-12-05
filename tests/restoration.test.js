@@ -18,12 +18,14 @@ async function fixture(t, comfy, protectOriginal = false) {
   const image = await sharp({ create: { width: 1200, height: 1600, channels: 3, background: '#a38164' } }).png().toBuffer();
   await fs.writeFile(path.join(uploads, 'source.png'), image);
   const row = { photo: 'source.png', originalPhoto: 'source.png' };
+  const versions = new Set();
   const remote = new Map();
   const submissions = [];
   const multiparts = [];
   let writes = 0, failDownload = false, references = 0;
   const db = { query: async (sql, args) => {
-    if (sql.includes('AS count')) return [[{ count: references || ([row.photo, row.originalPhoto].includes(args[0]) ? 1 : 0) }]];
+    if (sql.includes('AS count')) return [[{ count: references || ([row.photo, row.originalPhoto, ...versions].includes(args[0]) ? 1 : 0) }]];
+    if (sql.startsWith('SELECT file_path')) return [[...versions].filter(photo => `/uploads/${photo}` === args[1]).map(photo => ({ file_path: `/uploads/${photo}` }))];
     if (sql.startsWith('SELECT')) return [args[1] === 42 ? [{ photo: row.originalPhoto, current_path: row.photo }] : []];
     if (args[5] !== row.photo) return [{ affectedRows: 0 }];
     row.photo = args[0]; writes += 1;
@@ -91,7 +93,7 @@ async function fixture(t, comfy, protectOriginal = false) {
   }
   const settings = { mode: 'preview', request_key: 'preview-request', resize_enabled: false,
     face_strength: 0, cv_auto: true, cv_auto_strength: 0.35, cv_shadows: 0.2, cv_highlights: -0.15 };
-  return { call, settings, submissions, multiparts, uploads, row, remote, preserved, originals, upscales,
+  return { call, settings, submissions, multiparts, uploads, row, versions, remote, preserved, originals, upscales,
     restart: () => { controller = createRestorationController(dependencies); },
     shareSource: () => { references = 1; }, writes: () => writes, interrupt: () => { failDownload = true; } };
 }
@@ -120,6 +122,26 @@ test('enhancement after a save submits original bytes instead of the latest enha
   assert.equal(next.statusCode, 200);
   assert.equal(next.body.original, 'source.png');
   assert.ok(f.multiparts.at(-1).includes(original.toString('latin1')));
+});
+
+test('a selected saved version supplies preview and final input, while unowned sources are rejected', async t => {
+  const f = await fixture(t);
+  const bytes = await sharp({ create: { width: 640, height: 864, channels: 3, background: '#2255cc' } }).png().toBuffer();
+  await fs.writeFile(path.join(f.uploads, 'version-two.png'), bytes);
+  f.versions.add('version-two.png');
+  const preview = await f.call('start', { ...f.settings, source_photo: 'version-two.png' });
+  assert.equal(preview.statusCode, 200);
+  assert.equal(preview.body.original, 'version-two.png');
+  assert.ok(f.multiparts.at(-1).includes(bytes.toString('latin1')));
+  await f.call('finalize', { jobId: preview.body.jobId });
+  const full = await f.call('render', { jobId: preview.body.jobId });
+  assert.equal(full.statusCode, 200);
+  assert.ok(f.multiparts.at(-1).includes(bytes.toString('latin1')));
+  assert.equal((await f.call('commit', { jobId: full.body.jobId })).statusCode, 200);
+  assert.equal((await f.call('start', { ...f.settings, request_key: 'foreign-source', source_photo: 'foreign.png' })).statusCode, 404);
+  assert.equal((await f.call('start', { ...f.settings, request_key: 'path-source', source_photo: '../source.png' })).statusCode, 400);
+  const original = await f.call('start', { ...f.settings, request_key: 'default-source' });
+  assert.equal(original.body.original, 'source.png');
 });
 
 test('preview and full-size saving use frozen settings; only full renders can be committed', async t => {
@@ -528,7 +550,7 @@ test('scratch sensitivity is validated and forwarded with source identity checks
   assert.equal(result.statusCode, 200);
   assert.equal(f.submissions[0].sensitivity, '0.75');
   assert.equal(result.body.source, 'source.png');
-  assert.equal((await f.call('suggestMask', { source_photo: 'old.png', sensitivity: .75 })).statusCode, 409);
+  assert.equal((await f.call('suggestMask', { source_photo: 'old.png', sensitivity: .75 })).statusCode, 404);
 });
 
 test('standard preview feeds AI without a save; final enlarges the reviewed AI result', async t => {
@@ -665,7 +687,7 @@ test('repair masks and deblur strength are validated, sent as multipart and froz
   assert.equal(f.submissions[1].deblur_strength, '0.35');
   const masks = f.multiparts.map(body => body.match(/name="mask"; filename="mask.png"\r\nContent-Type: image\/png\r\n\r\n([\s\S]*?)\r\n--/)[1]);
   assert.equal(masks[0], masks[1]);
-  assert.equal((await f.call('start', { ...f.settings, source_photo: 'stale.png' })).statusCode, 409);
+  assert.equal((await f.call('start', { ...f.settings, source_photo: 'stale.png' })).statusCode, 404);
   const wrongMask = await sharp({ create: { width: 100, height: 10, channels: 3, background: 'white' } }).png().toBuffer();
   assert.equal((await f.call('start', { ...f.settings, repair_enabled: true, repair_mask: `data:image/png;base64,${wrongMask.toString('base64')}` })).statusCode, 422);
 });

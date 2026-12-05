@@ -141,6 +141,8 @@
 
 .restore-modal [hidden] { display:none !important; }
 .restore-modal button { cursor:pointer; }
+.restore-modal .rm-source-select { display:block; width:100%; margin-top:6px; font-size:.8rem; }
+.restore-modal .rm-card .rm-subtitle { min-height:62px; box-sizing:border-box; }
 .restore-modal .rm-notice { margin:8px 0 0; font-size:.85rem; color:#b91c1c; }
 .restore-modal .rm-notice[data-type="success"] { color:#166534; }
 .restore-modal .rm-notice[data-type="info"] { color:#334155; }

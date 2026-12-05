@@ -63,10 +63,18 @@ function createRestorationController(deps = {}) {
     if (!Number.isInteger(Number(req.params.id)) || Number(req.params.id) < 1) throw fail(400, 'Invalid image');
     const [[row]] = await db.query('SELECT original_path AS photo, current_path FROM images WHERE id=? AND user_id=?', [Number(req.params.id), req.user.id]);
     if (!row?.photo) throw fail(404, 'Photo not found');
+    const originalPath = row.photo;
+    const selected = previous?.sourcePhoto || req.body?.source_photo || req.query?.source_photo;
+    if (selected && selected !== path.basename(originalPath)) {
+      filename(selected);
+      const [[version]] = await db.query('SELECT file_path FROM image_versions WHERE image_id=? AND file_path=? LIMIT 1', [Number(req.params.id), `/uploads/${selected}`]);
+      if (!version) throw fail(404, 'Source version not found');
+      row.photo = version.file_path;
+    }
     row.photo = path.basename(row.photo);
     const file = filename(row.photo);
     const stat = await fsp.stat(file);
-    const stamp = `${row.photo}:${stat.size}:${stat.mtimeMs}:${row.current_path}`;
+    const stamp = `${row.photo}:${stat.size}:${stat.mtimeMs}:${row.current_path}:${originalPath}`;
     if (previous && previous.sourceStamp !== stamp) throw fail(409, 'The original photo changed. Generate a new preview.');
     return { photo: row.photo, file, stamp, currentPhoto: row.current_path };
   }
@@ -496,7 +504,7 @@ function createRestorationController(deps = {}) {
       const sensitivity = number(req.body.sensitivity, 0.5, 0, 1);
       const form = new FormData(); form.append('file', fs.createReadStream(input.file));
       const result = await client.post(`/api/suggest-mask?sensitivity=${sensitivity}`, form, { headers: form.getHeaders() });
-      await source(req, { sourceStamp: input.stamp });
+      await source(req, { sourceStamp: input.stamp, sourcePhoto: input.photo });
       return res.json({ mask: result.data.mask, candidates: result.data.candidates, source: input.photo });
     }),
     history: handler(async (req, res) => {
@@ -511,7 +519,7 @@ function createRestorationController(deps = {}) {
       }
       await (await history.prepare(req.user.id, req.params.id, filename(path.basename(input.currentPhoto)), 'Current photo')).publish();
       const entries = await history.list(req.user.id, req.params.id);
-      await source(req, { sourceStamp: input.stamp });
+      await source(req, { sourceStamp: input.stamp, sourcePhoto: input.photo });
       const offset = number(req.query?.offset, 0, 0, 1000000, true);
       return res.json({ photo: input.photo, hasMore: entries.length > offset + 50,
         entries: entries.slice(offset, offset + 50).map(({ id, created, label }) => ({ id, created, label: id === originalId ? 'Original' : label })) });

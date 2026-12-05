@@ -912,7 +912,7 @@ function resetEnhanceAdjustments() {
 function openEnhanceModal() {
   const image = state.images.find(row => Number(row.id) === Number(state.selectedImageId));
   if (image && window.ImageEnhancement) {
-    window.ImageEnhancement.open({ id: image.id, photo: image.original_path.split('/').pop() });
+    window.ImageEnhancement.open({ id: image.id, photo: image.original_path.split('/').pop(), versions: image.versions || [] });
     return;
   }
   if (!state.selectedImageId) return;
