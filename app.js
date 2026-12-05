@@ -66,7 +66,8 @@ function getAssetVersion() {
     'slideshow-player-offline.js',
     'styles.css',
     'restoration.js',
-    'restoration.css'
+    'restoration.css',
+    'studio-theme.css'
   ];
   const latestMs = files.reduce((max, file) => {
     try {
