@@ -83,9 +83,18 @@ function createRestorationController(deps = {}) {
     const rotated = [5, 6, 7, 8].includes(meta.orientation);
     const width = rotated ? meta.height : meta.width;
     const height = rotated ? meta.width : meta.height;
+    const action = body.action || (bool(body.colorize) || require('../utils/restorationIntent').requestsColorization(body.ai_prompt || '') ? 'restore_color' : 'restore');
+    if (!['restore', 'restore_color', 'color_only'].includes(action)) throw fail(422, 'Invalid restoration action');
+    const colorStrength = number(body.color_strength, 1, 0, 1);
     const backend = body.backend || 'jetson';
     if (!['jetson', 'comfyui'].includes(backend)) throw fail(422, 'Invalid restoration method');
     if (backend === 'comfyui') {
+      if(body.references?.length || body.people?.some?.(person=>person.references?.length))throw fail(422,'Reference conditioning and private remote deletion are not verified. Reference photographs are disabled.');
+      const generativeMask = await require('../utils/restorationRegions').readMask(body,width,height);
+      const persons = require('../utils/restorationRegions').people(body.people);
+      const regionPrompt = body.region_prompt || '';
+      if(typeof regionPrompt!=='string'||regionPrompt.length>2000||/\0/.test(regionPrompt))throw fail(422,'Selected correction must be 2000 characters or fewer.');
+      if(generativeMask&&!regionPrompt.trim())throw fail(422,'Describe the selected correction.');
       const model = body.ai_model === undefined ? 'klein' : body.ai_model;
       if (!['klein', 'qwen'].includes(model)) throw fail(422, 'Invalid AI model');
       const quality = body.ai_quality === undefined ? 'standard' : body.ai_quality;
@@ -95,7 +104,7 @@ function createRestorationController(deps = {}) {
       const outputSize = number(body.ai_output_size, 1536, 1024, 1536, true);
       if (![1024, 1536].includes(outputSize)) throw fail(422, 'Invalid AI output size');
       const seed = number(body.ai_seed, 20261202, 0, Number.MAX_SAFE_INTEGER, true);
-      return Object.freeze({ backend, ai_prompt: prompt.trim(), ai_output_size: outputSize,
+      return Object.freeze({ backend, action, people:persons, color_strength: colorStrength, generative_mask:generativeMask, selected_region:generativeMask?await require('../utils/restorationRegions').maskBounds(generativeMask):null, region_prompt:regionPrompt.trim(), repair_feather:number(body.repair_feather,0,0,.02), ai_prompt: prompt.trim(), ai_output_size: outputSize,
         ai_seed: seed, ai_model: model, ai_quality: quality,
         process_order: 'generative', format: 'png', save_stages: false,
         _source_width: width, _source_height: height });
@@ -109,28 +118,13 @@ function createRestorationController(deps = {}) {
     }
     const face = number(body.face_strength, 0, 0, 1);
     const deblur = number(body.deblur_strength, 0, 0, 1);
-    let repairMask = null;
-    if (bool(body.repair_enabled)) {
-      if (typeof body.repair_mask !== 'string' || body.repair_mask.length > 2800000 ||
-          !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(body.repair_mask)) throw fail(422, 'Mark the damaged areas before repairing');
-      try {
-        const bytes = Buffer.from(body.repair_mask.split(',')[1], 'base64');
-        const mask = sharp(bytes, { limitInputPixels: 2048 * 2048 });
-        const info = await mask.metadata();
-        if (info.format !== 'png' || !info.width || !info.height || Math.max(info.width, info.height) > 2048 ||
-            Math.abs(info.width / info.height - width / height) > Math.max(2 / info.height, 2 / height)) throw new Error('Mask dimensions');
-        const normalized = await mask.removeAlpha().grayscale().threshold(128).png().toBuffer();
-        const stats = await sharp(normalized).stats();
-        if (stats.channels[0].max === 0 || stats.channels[0].min === 255) throw new Error('Empty mask');
-        repairMask = normalized.toString('base64');
-      } catch (_) { throw fail(422, 'Invalid repair mask. Mark damage on the original photo.'); }
-    }
+    const repairMask = action==='color_only'?null:await require('../utils/restorationRegions').readMask(body,width,height);
     const format = body.format || 'jpg';
     const postFilter = body.post_filter || 'none';
     if (!['jpg', 'png'].includes(format) || !['none', 'unsharp', 'bilateral'].includes(postFilter)) {
       throw fail(422, 'Invalid enhancement settings');
     }
-    const colorize = bool(body.colorize);
+    const colorize = action !== 'restore';
     const upscale = resize && (targetWidth > width || (targetHeight && targetHeight > height));
     const stages = [];
     if (repairMask) stages.push('lama');
@@ -138,7 +132,8 @@ function createRestorationController(deps = {}) {
     if (colorize) stages.push('colorize');
     if (face > 0) stages.push('gfpgan');
     if (upscale) stages.push('esrgan');
-    return Object.freeze({
+    const standard = {
+      action, color_strength: colorStrength,
       process_order: stages.join(',') || 'none', scale: upscale ? 4 : 1,
       facefix: face > 0 ? 'gfpgan_full' : 'none', face_strength: face,
       colorize, format, save_stages: bool(body.save_stages), post_filter: postFilter, downsample_factor: 1,
@@ -155,7 +150,10 @@ function createRestorationController(deps = {}) {
       cv_denoise_h: number(body.cv_denoise_h, 0, 0, 20),
       ...(targetWidth ? { target_width: targetWidth } : {}),
       ...(targetHeight ? { target_height: targetHeight } : {})
-    });
+    };
+    if (action === 'color_only') Object.assign(standard, { process_order:'colorize', scale:1, facefix:'none', face_strength:0, format:'png', cv_enabled:false, cv_auto:false, cv_sharpen:1, cv_contrast:1, cv_saturation:1, cv_gamma:1, cv_denoise_h:0, cv_shadows:0, cv_highlights:0, repair_mask:null, deblur_strength:0 });
+    if (action === 'color_only') { delete standard.target_width; delete standard.target_height; }
+    return Object.freeze(standard);
   }
   function response(job) {
     if (job.settings.backend === 'comfyui') {
@@ -264,9 +262,20 @@ function createRestorationController(deps = {}) {
       if (result.status !== 200) throw fail(409, 'Enhancement is not ready');
       await pipeline(result.data, fs.createWriteStream(file, { flags: 'wx' }));
       if (job.cancelRequested) throw fail(409, 'Enhancement was cancelled');
+      if (!job.previewBytes && job.settings.action === 'color_only') {
+        job.guidanceBytes = await fsp.readFile(file);
+        const sourceBytes = await fsp.readFile(filename(job.sourcePhoto));
+        await fsp.writeFile(file, await require('../utils/restorationCompositing').colorOnly(sourceBytes, job.guidanceBytes, job.settings.color_strength));
+      } else if (!job.previewBytes && job.settings.action === 'restore') {
+        const sourceBytes = await fsp.readFile(filename(job.sourcePhoto));
+        if (!await require('../utils/restorationColor').hasColor(sourceBytes)) await fsp.writeFile(file, await sharp(await fsp.readFile(file)).greyscale().toColourspace('srgb').toFormat(job.settings.format === 'png' ? 'png' : 'jpeg').toBuffer());
+      }
+      if (!job.previewBytes && job.settings.generative_mask) {
+        await fsp.writeFile(file, await require('../utils/restorationCompositing').maskedEdit(await fsp.readFile(filename(job.sourcePhoto)), await fsp.readFile(file), Buffer.from(job.settings.generative_mask,'base64'),job.settings.repair_feather));
+      }
       const meta = await sharp(await fsp.readFile(file)).metadata();
       if (!meta.width || !meta.height) throw fail(502, 'Invalid enhanced image');
-      if (job.mode === 'preview' && job.settings.backend === 'comfyui' && job.settings.ai_quality === 'high') {
+      if (job.mode === 'preview' && (job.settings.action === 'color_only' || job.settings.generative_mask || (job.settings.backend === 'comfyui' && job.settings.ai_quality === 'high'))) {
         const previewName = `restored-${crypto.randomUUID()}.png`;
         previewFile = filename(previewName);
         const small = await sharp(await fsp.readFile(file)).resize(768, 768, { fit: 'inside', withoutEnlargement: true }).png().toBuffer({ resolveWithObject: true });
@@ -358,6 +367,7 @@ function createRestorationController(deps = {}) {
           job.finished = true;
           job.lastStatus = { state: 'cancelled', status: 'Cancelled', progress: 0 };
           delete job.previewBytes;
+          delete job.guidanceBytes;
           await cleanupRemote(job);
           if (job.localFile && !job.committed) {
             await Promise.allSettled([fsp.unlink(filename(job.localFile)), fsp.unlink(filename(`thumb-${job.localFile}`)), originals.remove(job.localFile)]);
@@ -431,7 +441,7 @@ function createRestorationController(deps = {}) {
       const input = await source(req);
       res.set('Cache-Control', 'private, no-store');
       const candidates = [...jobs.values()].filter(job => job.userId === req.user.id && job.memorialId === Number(req.params.id) &&
-        job.settings.backend === 'comfyui' && job.mode === 'preview' && !job.cancelRequested && !job.committed &&
+        (job.settings.backend === 'comfyui' || job.settings.action === 'color_only') && job.mode === 'preview' && !job.cancelRequested && !job.committed &&
         job.sourceStamp === input.stamp && job.created > Date.now() - 24 * 60 * 60 * 1000).sort((a, b) => a.created - b.created);
       if (!candidates.length) return res.json({ session: null });
       const latest = candidates[candidates.length - 1], choices = new Map();
@@ -455,7 +465,7 @@ function createRestorationController(deps = {}) {
     availability: handler(async (req, res) => {
       await source(req);
       res.set('Cache-Control', 'private, no-store');
-      return res.json({ generative: await comfy.available() });
+      return res.json({ generative: await comfy.available(), references:{supported:false,reason:'The installed workflow exposes only source-photo conditioning in this repository. Additional-person reference conditioning and private remote-file deletion are not verified. No reference upload is accepted.'} });
     }),
     start: handler(async (req, res) => {
       const input = await source(req);
@@ -588,6 +598,26 @@ function createRestorationController(deps = {}) {
       try { return res.json(await job.finalizing); }
       catch (error) { job.finalizing = null; throw error; }
     }),
+    colorStrength: handler(async (req, res) => {
+      const previous = owned(req);
+      if (previous.settings.action !== 'color_only' || previous.mode !== 'preview' || previous.cancelRequested || !previous.guidanceBytes) throw fail(409, 'Generate a Color Only preview first.');
+      const input = await source(req, previous);
+      const strength = number(req.body.color_strength, 1, 0, 1);
+      const id = `ai-${crypto.randomUUID()}`;
+      const name = `restored-${crypto.randomUUID()}.png`, smallName = `restored-${crypto.randomUUID()}.png`;
+      const sourceBytes = await fsp.readFile(input.file);
+      let bytes = await require('../utils/restorationCompositing').colorOnly(sourceBytes, previous.guidanceBytes, strength);
+      if(previous.settings.generative_mask) bytes = await require('../utils/restorationCompositing').maskedEdit(sourceBytes,bytes,Buffer.from(previous.settings.generative_mask,'base64'),previous.settings.repair_feather);
+      const small = await sharp(bytes).resize(768,768,{fit:'inside',withoutEnlargement:true}).png().toBuffer({resolveWithObject:true});
+      await fsp.writeFile(filename(name), bytes, {flag:'wx'});
+      await fsp.writeFile(filename(smallName), small.data, {flag:'wx'});
+      const job = { id, userId:req.user.id, memorialId:Number(req.params.id), settings:Object.freeze({...previous.settings,color_strength:strength}),
+        mode:'preview', sourcePhoto:input.photo, sourceStamp:input.stamp, created:Date.now(), finished:true, committed:false,
+        localFile:smallName, masterFile:name, outputSize:[small.info.width,small.info.height], guidanceBytes:previous.guidanceBytes,
+        batchId:crypto.randomUUID(), batchIndex:0, batchCount:1, lastStatus:{state:'done',status:'Color adjusted without generation',progress:100} };
+      jobs.set(id,job); await save(job);
+      return res.json({...response(job),outputSize:job.outputSize});
+    }),
     render: handler(async (req, res) => {
       const preview = owned(req);
       if (preview.mode !== 'preview' || !preview.localFile || preview.cancelRequested) throw fail(409, 'Generate a preview before saving');
@@ -604,10 +634,10 @@ function createRestorationController(deps = {}) {
           else throw error;
         }
       }
-      if (!preview.rendering) preview.rendering = preview.settings.backend === 'comfyui' ? (async () => {
+      if (!preview.rendering) preview.rendering = preview.settings.backend === 'comfyui' || preview.settings.action === 'color_only' ? (async () => {
         // Klein retains its reviewed pixels with conventional enlargement.
         // Qwen uses a dedicated upscaler, never a second diffusion pass.
-        const highQuality = preview.settings.ai_quality === 'high';
+        const highQuality = preview.settings.ai_quality === 'high' || preview.settings.action === 'color_only' || !!preview.settings.generative_mask;
         if (highQuality && !preview.masterFile) throw fail(409, 'Generate a new high-quality preview.');
         const aiUpscale = !highQuality && preview.settings.ai_model === 'qwen';
         const bytes = highQuality ? await fsp.readFile(filename(preview.masterFile)) : aiUpscale ? null : await sharp(await fsp.readFile(filename(preview.localFile)))

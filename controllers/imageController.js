@@ -13,14 +13,15 @@ if (!fs.existsSync(iconDir)) fs.mkdirSync(iconDir, { recursive: true });
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, uploadDir),
   filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname || '.jpg');
-    cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`);
+    // Unvalidated bytes must never acquire an executable user-supplied suffix.
+    cb(null, `incoming-${require('crypto').randomUUID()}.bin`);
   }
 });
 
-const upload = multer({ storage });
+const upload = multer({ storage, limits:{fileSize:25*1024*1024,files:20} });
 
 exports.uploadMiddleware = upload.single('photo');
+exports.multipleUploadMiddleware = upload.array('photos',20);
 
 function getFileSizeBytesFromRelPath(relPath) {
   try {
@@ -130,45 +131,43 @@ async function createImageIconFromRelPath(imageId, sourceRelPath) {
 
 exports.uploadPhoto = async (req, res) => {
   if (!req.file) return res.status(400).json({ message: 'Photo is required' });
-
+  let connection, committed = false;
   try {
-    const relPath = `/uploads/${req.file.filename}`;
-    const caption = req.body?.caption ? String(req.body.caption).trim().slice(0, 1000) : null;
+    const metadata = await require('../utils/validatedImage').validateImage(await fs.promises.readFile(req.file.path));
+    const extension = {jpeg:'jpg',png:'png',webp:'webp',tiff:'tif'}[metadata.format];
+    const filename = `${require('crypto').randomUUID()}.${extension}`;
+    const target = path.join(uploadDir, filename);
+    await fs.promises.rename(req.file.path, target);
+    req.file.path = target; req.file.filename = filename;
+    const relPath = `/uploads/${filename}`;
+    const caption = String(req.body?.caption || '').trim().slice(0,1000) || null;
     const rawAlbumId = req.body?.album_id;
-    const hasAlbumId = !(rawAlbumId === undefined || rawAlbumId === null || rawAlbumId === '');
-    let albumId = null;
-    if (hasAlbumId) {
-      const parsed = Number(rawAlbumId);
-      if (!Number.isInteger(parsed) || parsed < 1) {
-        return res.status(400).json({ message: 'Invalid album id' });
-      }
-      const [albumRows] = await db.query(
-        'SELECT id FROM albums WHERE id = ? AND user_id = ? LIMIT 1',
-        [parsed, req.user.id]
-      );
-      if (!albumRows[0]) {
-        return res.status(404).json({ message: 'Album not found' });
-      }
-      albumId = parsed;
+    const hasAlbum = !(rawAlbumId === undefined || rawAlbumId === null || rawAlbumId === '');
+    const albumId = hasAlbum ? Number(rawAlbumId) : null;
+    if (hasAlbum) {
+      if (!Number.isSafeInteger(albumId) || albumId < 1) throw Object.assign(new Error('Invalid album'),{status:422});
+      const [[album]] = await db.query('SELECT id FROM albums WHERE id = ? AND user_id = ? LIMIT 1',[albumId,req.user.id]);
+      if (!album) throw Object.assign(new Error('Album not found'),{status:404});
     }
-    const [result] = await db.query(
-      'INSERT INTO images (user_id, album_id, original_name, caption, original_path, current_path) VALUES (?, ?, ?, ?, ?, ?)',
-      [req.user.id, albumId, req.file.originalname, caption, relPath, relPath]
-    );
-    const iconPath = await createImageIconFromRelPath(result.insertId, relPath);
-    if (iconPath) {
-      await db.query('UPDATE images SET icon_path = ? WHERE id = ?', [iconPath, result.insertId]);
-    }
-
-    await db.query(
-      'INSERT INTO image_versions (image_id, version_num, file_path, operations_json) VALUES (?, 1, ?, ?)',
-      [result.insertId, relPath, JSON.stringify({ upload: true })]
-    );
-
-    return res.status(201).json({ imageId: result.insertId, path: relPath });
+    connection = await db.getConnection(); await connection.beginTransaction();
+    const name = String(req.file.originalname || 'Photo').replace(/[<>"'\x00-\x1f]/g,'').slice(0,255);
+    const [result] = await connection.query('INSERT INTO images (user_id, album_id, original_name, caption, original_path, current_path) VALUES (?, ?, ?, ?, ?, ?)',[req.user.id,albumId,name,caption,relPath,relPath]);
+    await connection.query('INSERT INTO image_versions (image_id, version_num, file_path, operations_json) VALUES (?, 1, ?, ?)',[result.insertId,relPath,JSON.stringify({upload:true})]);
+    await connection.commit(); committed = true;
+    const iconPath = await createImageIconFromRelPath(result.insertId,relPath);
+    if (iconPath) await db.query('UPDATE images SET icon_path = ? WHERE id = ?',[iconPath,result.insertId]).catch(()=>{});
+    return res.status(201).json({imageId:result.insertId,path:relPath});
   } catch (error) {
-    return res.status(500).json({ message: 'Upload failed', error: error.message });
-  }
+    if (connection && !committed) await connection.rollback().catch(()=>{});
+    if (!committed) await fs.promises.unlink(req.file.path).catch(()=>{});
+    return res.status(error.status || 500).json({message:'Upload failed',error:error.message});
+  } finally { connection?.release(); }
+};
+
+exports.uploadMultiplePhotos=async(req,res)=>{
+ const results=[];
+ for(const file of req.files||[]){let status=200,value;await exports.uploadPhoto({...req,file},{status(n){status=n;return this;},json(data){value=data;return this;}});results.push({name:file.originalname,status,...value});}
+ return res.status(207).json({results});
 };
 
 exports.listAlbums = async (req, res) => {
@@ -212,59 +211,31 @@ exports.createAlbum = async (req, res) => {
   }
 };
 
+// Manual preparation creates a derived version; capture bytes and v1 are immutable.
 exports.replaceOriginalImage = async (req, res) => {
   const imageId = Number(req.params.id);
-  if (!req.file) return res.status(400).json({ message: 'Photo is required' });
-
+  if (!req.file) return res.status(400).json({message:'Photo is required'});
+  let saved = false, preparedName;
   try {
-    const [rows] = await db.query('SELECT * FROM images WHERE id = ? AND user_id = ?', [imageId, req.user.id]);
-    const image = rows[0];
-    if (!image) return res.status(404).json({ message: 'Image not found' });
-
-    const newOriginalPath = `/uploads/${req.file.filename}`;
-    const oldOriginalPath = image.original_path;
-    const shouldUpdateCurrentPath = String(image.current_path || '') === String(oldOriginalPath || '');
-    const hasCaption = Object.prototype.hasOwnProperty.call(req.body || {}, 'caption');
-    const nextCaption = hasCaption ? String(req.body?.caption || '').trim().slice(0, 1000) : null;
-    const nextIconPath = await createImageIconFromRelPath(imageId, newOriginalPath);
-    const hasIcon = Boolean(nextIconPath);
-
-    await db.query(
-      `UPDATE images
-       SET original_path = ?,
-           current_path = IF(? = 1, ?, current_path),
-           caption = IF(? = 1, ?, caption),
-           icon_path = IF(? = 1, ?, icon_path)
-       WHERE id = ?`,
-      [
-      newOriginalPath,
-      shouldUpdateCurrentPath ? 1 : 0,
-      newOriginalPath,
-      hasCaption ? 1 : 0,
-      nextCaption,
-      hasIcon ? 1 : 0,
-      nextIconPath,
-      imageId
-      ]
-    );
-
-    await db.query(
-      'UPDATE image_versions SET file_path = ?, operations_json = ? WHERE image_id = ? AND version_num = 1',
-      [newOriginalPath, JSON.stringify({ original_replaced: true }), imageId]
-    );
-
-    const [usage] = await db.query(
-      'SELECT COUNT(*) AS c FROM image_versions WHERE file_path = ?',
-      [oldOriginalPath]
-    );
-    const stillReferencedByCurrent = String(image.current_path || '') === String(oldOriginalPath || '') && !shouldUpdateCurrentPath;
-    if (oldOriginalPath && Number(usage[0]?.c || 0) === 0 && !stillReferencedByCurrent) {
-      await deleteFilesIfPresent([oldOriginalPath]);
-    }
-
-    return res.json({ message: 'Original image updated', imageId, original_path: newOriginalPath });
-  } catch (error) {
-    return res.status(500).json({ message: 'Update original failed', error: error.message });
+    await require('../utils/validatedImage').validateImage(await fs.promises.readFile(req.file.path));
+    const [[image]] = await db.query('SELECT * FROM images WHERE id = ? AND user_id = ?',[imageId,req.user.id]);
+    if (!image) throw Object.assign(new Error('Image not found'),{status:404});
+    const name = `restored-${require('crypto').randomUUID()}.png`;
+    preparedName = name;
+    const target = path.join(uploadDir,name);
+    await sharp(await fs.promises.readFile(req.file.path)).rotate().png().toFile(target);
+    await fs.promises.unlink(req.file.path); req.file.path = target;
+    await sharp(target).resize(160,160,{fit:'cover'}).png().toFile(path.join(uploadDir,`thumb-${name}`));
+    const [result] = await require('../services/restorationStorage').persistVersion(db,name,imageId,req.user.id,path.basename(image.original_path),{manual_preparation:true},image.current_path);
+    if (result.affectedRows !== 1) throw Object.assign(new Error('Photo changed. Reopen preparation.'),{status:409});
+    saved = true;
+    if (Object.prototype.hasOwnProperty.call(req.body || {},'caption')) await db.query('UPDATE images SET caption = ? WHERE id = ? AND user_id = ?',[String(req.body.caption||'').trim().slice(0,1000)||null,imageId,req.user.id]).catch(error=>console.error('Prepared copy caption update failed:',error.message));
+    return res.json({message:'Prepared copy saved. Original capture preserved.',imageId,path:`/uploads/${name}`,originalPath:image.original_path});
+  } catch(error) {
+    if (!saved) await fs.promises.unlink(req.file.path).catch(()=>{});
+    if (!saved && preparedName) await fs.promises.unlink(path.join(uploadDir,`thumb-${preparedName}`)).catch(()=>{});
+    if (!saved && preparedName) await fs.promises.unlink(path.join(uploadDir,preparedName)).catch(()=>{});
+    return res.status(error.status||500).json({message:error.message});
   }
 };
 
@@ -273,7 +244,7 @@ exports.listMyImages = async (req, res) => {
     const [rows] = await db.query(
       `SELECT i.id, i.original_name, i.caption, i.icon_path, i.original_path, i.current_path,
               i.album_id, a.name AS album_name, i.created_at, i.updated_at,
-              v.version_num, v.file_path, v.is_shared AS version_is_shared, v.created_at AS version_created_at
+              v.id AS version_id, v.version_num, v.file_path, v.is_shared AS version_is_shared, v.created_at AS version_created_at
        FROM images i
        LEFT JOIN albums a ON a.id = i.album_id
        LEFT JOIN image_versions v ON v.image_id = i.id
@@ -305,6 +276,7 @@ exports.listMyImages = async (req, res) => {
       const image = byId.get(row.id);
       if (row.version_num !== null && row.file_path) {
         image.versions.push({
+          id: row.version_id,
           version_num: row.version_num,
           file_path: row.file_path,
           is_shared: Number(row.version_is_shared) === 1,

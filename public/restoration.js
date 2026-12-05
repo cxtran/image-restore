@@ -51,7 +51,21 @@
     close(true);
     open(item, selected);
   });
+  const actionControls = document.createElement('div');
+  actionControls.className = 'rm-section';
+  actionControls.innerHTML = '<label for="restoreAction" class="rm-section-title">Action</label><select id="restoreAction" class="rm-select"><option value="restore">Restore</option><option value="restore_color">Restore + Color</option><option value="color_only">Color Only</option></select><div id="restoreColorStrengthControl" hidden><label for="restoreColorStrength">Color strength <span id="restoreColorStrengthValue">100%</span></label><input id="restoreColorStrength" type="range" min="0" max="100" value="100"><p class="rm-help">Source detail and dimensions are preserved. Changing strength reuses the generated color.</p></div>';
+  el('restoreSettings').prepend(actionControls);
+  const selectedArea = document.createElement('details'); selectedArea.className='rm-section';
+  const areaSummary=document.createElement('summary'); areaSummary.textContent='Selected-area corrections'; selectedArea.appendChild(areaSummary);
+  selectedArea.append(el('restoreRepair').closest('label'),el('restoreRepairTools'));
+  const correction=document.createElement('label'); correction.innerHTML='Selected correction<textarea id="restoreRegionPrompt" class="rm-ai-prompt" maxlength="2000" placeholder="For example: make this blouse blue, or correct the mouth"></textarea><span class="rm-help">AI synthesizes details inside the mask. Review carefully; identity is not guaranteed. Pixels outside the selection are retained, apart from feathering.</span>';
+  correction.id='restoreRegionPromptControl'; selectedArea.appendChild(correction); el('restoreSettings').appendChild(selectedArea);
+  el('restoreColorize').closest('label').hidden = true;
+  const peopleTools=window.createRestorationPeople({settings:el('restoreSettings'),surface:el('restoreOriginalSurface'),image:el('restoreBefore'),isBusy:()=>!!active,stopPaint:()=>stopMaskEditing(false)});
   const defaults = {
+    restoreAction:'restore', restoreColorStrength:'100',
+    restoreRegionPrompt:'',
+    restorePeople:'[]',
     restoreAutoCorrect: true, restoreAutoStrength: 20, restoreColorize: false,
     restoreFaceStrength: 0, restoreResizeEnabled: false, targetWidth: 1200,
     targetHeight: '', sharpen: 1, contrast: 1, saturation: 1, brightness: 1,
@@ -185,7 +199,7 @@
     generativeAvailable = available;
     if (active) syncValues();
     else applyAvailability();
-    if (available && !recoveryChecked && !active) void findRecoverableSession(token);
+    if (!recoveryChecked && !active) void findRecoverableSession(token);
   }
   let enhancementMode = 'basic';
   try { if (localStorage.getItem('lotus.enhancement-mode.v1') === 'advanced') enhancementMode = 'advanced'; } catch (_) { }
@@ -273,13 +287,13 @@
     suggestionLayer.getContext('2d').clearRect(0, 0, suggestionLayer.width, suggestionLayer.height);
     el('restoreSuggestionActions').hidden = true; drawMask();
   }
-  function stopMaskEditing() {
+  function stopMaskEditing(resetView = true) {
     maskEditing = false; maskPointer = null; maskPoint = null; panStart = null;
     spaceHeld = false; spaceUsed = false; touchPanning = false; touchPointers.clear(); touchRedoBefore = null; touchPreviewBefore = null; panMoved = false;
     maskCanvas.hidden = true;
     el('restoreEditMask').setAttribute('aria-pressed', 'false');
     el('restoreEraseMask').setAttribute('aria-pressed', 'false');
-    zoom = 1; panX = 0; panY = 0; applyMaskView();
+    if(resetView){zoom = 1; panX = 0; panY = 0; applyMaskView();}
   }
   function clearMask(remember = false) {
     if (remember) pushMaskUndo();
@@ -334,11 +348,13 @@
   }
   function maskPosition(event) {
     const rect = maskCanvas.getBoundingClientRect();
+    if(window.RestorationGeometry){const point=window.RestorationGeometry.normalizedPoint(event.clientX,event.clientY,rect);return{x:point.x*maskCanvas.width,y:point.y*maskCanvas.height};}
     return { x: Math.max(0, Math.min(maskCanvas.width, (event.clientX - rect.left) * maskCanvas.width / rect.width)),
       y: Math.max(0, Math.min(maskCanvas.height, (event.clientY - rect.top) * maskCanvas.height / rect.height)) };
   }
   function editMask(erase) {
     if (active || !el('restoreBefore').naturalWidth || !el('restoreRepair').checked) return;
+    peopleTools.stop();
     if (maskEditing && maskErasing === erase) { stopMaskEditing(); return; }
     maskEditing = true; maskErasing = erase; maskCanvas.hidden = false;
     brushCursor ||= { x: maskCanvas.width / 2, y: maskCanvas.height / 2 };
@@ -353,6 +369,7 @@
       y: points.reduce((sum, point) => sum + point.y, 0) / points.length };
   }
   originalSurface.addEventListener('pointerdown', event => {
+    if(originalSurface.dataset.personSelecting==='true')return;
     if (active || (!maskEditing && zoom <= 1)) return;
     if (event.pointerType === 'mouse' && ![0, 1, 2].includes(event.button)) return;
     event.preventDefault(); if (maskEditing) maskCanvas.focus();
@@ -395,6 +412,7 @@
     paintMask(maskPoint, maskPoint); saveMask();
   });
   originalSurface.addEventListener('pointermove', event => {
+    if(originalSurface.dataset.personSelecting==='true')return;
     if (active) return;
     if (touchPointers.has(event.pointerId)) touchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (touchPanning) {
@@ -571,6 +589,7 @@
     schedulePreviewFit();
   }
   function busy(value) {
+    if(value)peopleTools.stop();
     sourceSelect.disabled = value;
     if (value) stopMaskEditing();
     el('restoreSettings').disabled = value;
@@ -590,19 +609,23 @@
     if (!value) applyAvailability();
   }
   function syncValues() {
+    el('restoreColorStrengthControl').hidden = el('restoreAction').value !== 'color_only';
     const generative = el('restoreBackend').value === 'comfyui';
+    selectedArea.hidden=!generative&&el('restoreAction').value==='color_only';
+    peopleTools.section.hidden=!generative;
     el('restoreMethodSection').hidden = !generativeAvailable;
     modal.dataset.provider = generative ? 'comfyui' : 'jetson';
     el('restoreAiSettings').hidden = !generative || !generativeAvailable;
     el('restoreStandardInputNotice').hidden = !generative || !standardInput;
-    if (generative && maskEditing) stopMaskEditing();
+    el('restoreRegionPromptControl').hidden = !generative;
+    el('restoreRepair').closest('label').querySelector('strong').textContent = generative ? 'Edit selected area (AI)' : 'Repair damaged areas (LaMa)';
     for (const id of sliders) {
       const percent = ['restoreAutoStrength', 'shadows', 'highlights', 'restoreDeblurStrength'].includes(id);
       el(valueIds[id] || `${id}Value`).textContent = el(id).value + (percent ? '%' : '');
     }
     el('restoreAutoStrength').disabled = !el('restoreAutoCorrect').checked;
     el('restoreRepairTools').hidden = !el('restoreRepair').checked;
-    if (!el('restoreRepair').checked) stopMaskEditing();
+    if (!el('restoreRepair').checked && originalSurface.dataset.personSelecting!=='true') stopMaskEditing();
     updateAdvancedNotice();
   }
   function values() {
@@ -622,12 +645,14 @@
     } else if (changed) { el('targetWidth').value = 1200; el('targetHeight').value = ''; }
   }
   function setValues(settings) {
+    if(settings.restoreAction===undefined&&settings.restoreColorize===true)settings={...settings,restoreAction:'restore_color'};
     for (const [id, fallback] of Object.entries(defaults)) {
       const input = el(id), value = settings[id] ?? fallback;
       if (typeof fallback === 'boolean') input.checked = value === true;
       else input.value = id === 'restoreBackend' && value === 'comfyui' && !generativeAvailable ? 'jetson' : value;
     }
     resize(false);
+    peopleTools.load();
     syncValues();
   }
   function settingsKey() { return JSON.stringify(values()); }
@@ -680,8 +705,11 @@
   }
   function serialize(settings) {
     if (settings.restoreBackend === 'comfyui') {
-      return { backend: 'comfyui', ai_model: settings.restoreAiModel, ai_prompt: settings.restoreAiPrompt, ai_quality: settings.restoreAiHighQuality ? 'high' : 'standard',
-        ai_output_size: Number(settings.restoreAiOutputSize), source_photo: memorial.photo,
+      if(settings.restoreRepair&&!settings.repairMask)throw new Error('Mark the selected areas first.');
+      return { action:settings.restoreAction, color_strength:Number(settings.restoreColorStrength)/100, backend: 'comfyui', ai_model: settings.restoreAiModel, ai_prompt: settings.restoreAiPrompt, ai_quality: settings.restoreAiHighQuality ? 'high' : 'standard',
+        people:JSON.parse(settings.restorePeople||'[]'),
+        repair_enabled:settings.restoreRepair, repair_mask:settings.repairMask||null, region_prompt:settings.restoreRegionPrompt, repair_feather:Number(settings.restoreFeather)/1024,
+        ai_output_size: Number(settings.restoreAiOutputSize), source_photo: memorial?.photo,
         ...(settings.standardInputJob ? { ai_source_job: settings.standardInputJob } : {}) };
     }
     if (settings.restoreRepair && !settings.repairMask) throw new Error('Mark the damaged areas before repairing');
@@ -692,6 +720,7 @@
       throw new Error('Enter dimensions between 1 and 8192 pixels.');
     }
     return {
+      action:settings.restoreAction, color_strength:Number(settings.restoreColorStrength)/100,
       resize_enabled: settings.restoreResizeEnabled, target_width: width, target_height: height,
       cv_auto: settings.restoreAutoCorrect, cv_auto_strength: Number(settings.restoreAutoStrength) / 100,
       colorize: settings.restoreColorize, face_strength: Number(settings.restoreFaceStrength),
@@ -702,7 +731,7 @@
       format: settings.restoreFormat, post_filter: settings.restorePostFilter, save_stages: settings.restoreSaveStages,
       deblur_strength: Number(settings.restoreDeblurStrength) / 100,
       repair_feather: Number(settings.restoreFeather) / 1024,
-      repair_enabled: settings.restoreRepair, repair_mask: settings.repairMask || null, source_photo: memorial.photo
+      repair_enabled: settings.restoreRepair, repair_mask: settings.repairMask || null, source_photo: memorial?.photo
     };
   }
   async function cancelRemote(op) {
@@ -1208,8 +1237,11 @@
       Object.entries(defaults).every(([id, fallback]) => !(id in item.settings) ? true : typeof fallback === 'boolean' ?
         typeof item.settings[id] === 'boolean' :
         id === 'restoreBackend' ? ['jetson', 'comfyui'].includes(item.settings[id]) :
+        id === 'restoreAction' ? ['restore','restore_color','color_only'].includes(item.settings[id]) :
         id === 'restoreAiModel' ? ['klein', 'qwen'].includes(item.settings[id]) :
         id === 'restoreAiPrompt' ? typeof item.settings[id] === 'string' && item.settings[id].length <= 2000 :
+        id === 'restoreRegionPrompt' ? typeof item.settings[id] === 'string' && item.settings[id].length <= 2000 :
+        id === 'restorePeople' ? typeof item.settings[id] === 'string' && item.settings[id].length < 16000 :
         id === 'restoreAiOutputSize' ? ['1024', '1536'].includes(String(item.settings[id])) :
         id === 'restoreFormat' ? ['jpg', 'png'].includes(item.settings[id]) :
         id === 'restorePostFilter' ? ['none', 'unsharp', 'bilateral'].includes(item.settings[id]) :
@@ -1281,12 +1313,31 @@
   });
   function changedSetting(event) {
     if (!(event.target.id in defaults)) return;
+    if (event.target.id === 'restoreColorStrength') return;
+    if (event.target.id === 'restoreColorize') el('restoreAction').value = el('restoreColorize').checked ? 'restore_color' : 'restore';
+    if (event.target.id === 'restoreAction') el('restoreColorize').checked = el('restoreAction').value !== 'restore';
     if (event.target.id === 'restoreBackend') clearStandardInput();
     el('restoreStartingPreset').value = '';
     dirty();
   }
   el('restoreSettings').addEventListener('input', changedSetting);
   el('restoreSettings').addEventListener('change', changedSetting);
+  el('restoreColorStrength').addEventListener('input', () => {
+    el('restoreColorStrengthValue').textContent = `${el('restoreColorStrength').value}%`;
+    if (preview) { previewDirty = true; el('applyRestoreBtn').style.visibility = 'hidden'; }
+  });
+  el('restoreColorStrength').addEventListener('change', async () => {
+    if (!preview || active || !memorial) return;
+    const op = { mode:'preview', settings:Object.freeze({...values()}), session, sequence:++operationId, base:`/api/images/${memorial.id}/restore`, count:1, index:0 };
+    const prior = aiPreview?.jobId || preview.jobId;
+    active = op; busy(true);
+    try {
+      const result = await request(`/api/images/${memorial.id}/restore/color-strength`, {jobId:prior,color_strength:Number(el('restoreColorStrength').value)/100});
+      op.jobId = result.jobId; await loadPreview(op,result);
+      if (op.settings.restoreBackend === 'comfyui') aiPreview = {...preview};
+    } catch (error) { notice(error.message); }
+    finally { if (active === op) { active = null; busy(false); } }
+  });
   function clearStandardInput() {
     if (standardInput && memorial) {
       void request(`/api/images/${memorial.id}/restore/cancel`, { jobId: standardInput.jobId }).catch(() => {});
@@ -1417,8 +1468,15 @@
     el('restoreSessionRecovery').hidden = true;
     const s = saved.settings;
     el('restoreAiCount').querySelector(`input[value="${saved.count}"]`).checked = true;
-    setValues({ ...defaults, restoreBackend: 'comfyui', restoreAiModel: s.ai_model,
-      restoreAiPrompt: s.ai_prompt, restoreAiOutputSize: String(s.ai_output_size), restoreAiHighQuality: s.ai_quality === 'high' });
+    setValues({ ...defaults, restoreBackend: s.backend || 'jetson', restoreAiModel: s.ai_model || 'klein',
+      restoreAction:s.action || 'restore', restoreColorStrength:String(Math.round((s.color_strength ?? 1)*100)),
+      restoreRegionPrompt:s.region_prompt||'', restoreRepair:!!s.generative_mask,
+      restorePeople:JSON.stringify(s.people||[]),
+      restoreAiPrompt: s.ai_prompt || '', restoreAiOutputSize: String(s.ai_output_size || 1536), restoreAiHighQuality: s.ai_quality === 'high' });
+    if(s.generative_mask){
+      const restoredMask=new Image();await new Promise((resolve,reject)=>{restoredMask.onload=resolve;restoredMask.onerror=reject;restoredMask.src=`data:image/png;base64,${s.generative_mask}`;});
+      maskLayer.getContext('2d').drawImage(restoredMask,0,0,maskLayer.width,maskLayer.height);saveMask();drawMask();
+    }
     if (s._standard_preview) standardInput = { jobId: s._standard_preview };
     resize(false);
     const settings = Object.freeze({ ...values() });
@@ -1467,6 +1525,7 @@
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   });
   window.ImageEnhancement = {
+    sharedSettings:()=>{const settings=serialize({...values(),restoreRepair:false,restorePeople:'[]',restoreRegionPrompt:''});for(const key of ['source_photo','ai_source_job','repair_mask','people','region_prompt'])delete settings[key];settings.repair_enabled=false;return settings;},
     open, close, reset, resize, viewImage,
     preview: () => run('preview', null, el('restoreBackend').value === 'comfyui' ? Number(el('restoreAiCount').querySelector('input:checked')?.value || 1) : 1),
     apply: () => {

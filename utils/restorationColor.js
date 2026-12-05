@@ -27,7 +27,7 @@ async function naturalColor(bytes, { colorize = false, reference } = {}) {
     const r = data[i], g = data[i + 1], b = data[i + 2];
     const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
     const mask = Math.max(0, Math.min(1, (r - b) / 35)) * Math.max(0, Math.min(1, luminance / 45));
-    const warmR = colorize ? 0 : 1.5 * mask, warmB = colorize ? 0 : -1.5 * mask;
+    const warmR = 0, warmB = 0;
     const warmG = -(0.2126 * warmR + 0.0722 * warmB) / 0.7152;
     const saturation = colorize ? 1 : 1.18;
     const lift = Math.max(0, Math.min(luminance * (exposure - 1), 255 - Math.max(r, g, b)));

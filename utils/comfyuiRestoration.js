@@ -102,13 +102,17 @@ function createComfyuiRestoration(deps = {}) {
     const prepare = () => prepareInput(source, qwen, side, highQuality);
     let prepared = await inputs.get(key, prepare);
     const { normalized, canvasWidth, canvasHeight, contentSize } = prepared;
-    const colorMode = await resolveColorMode(normalized.data, settings.ai_prompt, prepared.sourceHasColor);
+    const colorMode = settings.action && settings.action !== 'restore' ? 'colorize' : await resolveColorMode(normalized.data, settings.action === 'restore' ? '' : settings.ai_prompt, prepared.sourceHasColor);
     const frameGuard = 'Edit the entire original photograph in place. Preserve the full uncropped photograph, including its existing paper border and margins. Keep every person, head, foot, object and background feature at the same pixel position and scale. Keep the original camera framing and spacing. Do not zoom, crop, straighten, recompose or remove the photograph border. Restoration must stay inside the original frame.';
-    const basePrompt = qwen ? `${frameGuard}\n\n${defaultPrompt}\n\n${frameGuard}` : defaultPrompt;
+    const restorationPrompt = settings.action === 'color_only' ? 'Add only plausible neutral photographic color to this exact photograph. Do not restore, redraw, retouch or change any face, fabric, texture, luminance detail or position. Preserve the exact full frame.' : defaultPrompt;
+    const basePrompt = qwen ? `${frameGuard}\n\n${restorationPrompt}\n\n${frameGuard}` : restorationPrompt;
     const colorInstruction = colorMode === 'colorize' ? 'Restore the photograph AND add natural photographic color in the same pass. Repair damage and improve clarity while keeping the same people and full composition. Match the original photographic brightness and tonal detail. Use neutral daylight white balance, believable restrained colors and natural skin tones. Keep neutral objects neutral. Avoid sepia, amber or orange casts, warm vintage filters, cinematic grading, underexposure and crushed shadows. Preserve the original lighting and natural complexion; do not lighten skin.' :
       colorMode === 'monochrome' ? 'Restore this photograph in black and white. Keep the entire restored output monochrome. Do not add color.' :
         'Restore this color photograph while preserving its existing colors and natural skin tones. Keep the output in color; do not convert it to black and white.';
-    const prompt = `${basePrompt}\n\n${settings.ai_prompt ? `Additional instructions: ${settings.ai_prompt}\n\n` : ''}${colorInstruction}`;
+    const selectedRegion=settings.selected_region?{x:settings.selected_region.x*contentSize[0]/canvasWidth,y:settings.selected_region.y*contentSize[1]/canvasHeight,width:settings.selected_region.width*contentSize[0]/canvasWidth,height:settings.selected_region.height*contentSize[1]/canvasHeight}:null;
+    const regionInstruction = settings.generative_mask ? `Edit only the region at normalized canvas coordinates (0 is left/top, 1 is right/bottom): ${JSON.stringify(selectedRegion)}. Selected correction requested by the owner: ${settings.region_prompt}. Keep the full frame and align all details to the source. The application will retain source pixels outside the selection.` : '';
+    const personInstructions=require('./restorationRegions').personInstructions(settings.people,{x:contentSize[0]/canvasWidth,y:contentSize[1]/canvasHeight});
+    const prompt = `${basePrompt}\n\n${settings.ai_prompt ? `Additional instructions: ${settings.ai_prompt}\n\n` : ''}${settings.action === 'color_only' ? 'Use restrained, natural colors and neutral white balance. Do not add an orange or sepia cast.' : colorInstruction}\n\n${regionInstruction}\n\n${personInstructions}`;
     const graph = finalUpscale ? {
       '1': { class_type: 'LoadImage', inputs: { image: prepared.uploaded } },
       '3': { class_type: 'UpscaleModelLoader', inputs: { model_name: 'RealESRGAN_x2.pth' } },

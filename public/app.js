@@ -156,7 +156,7 @@ const i18n = {
     imageCaption: '{name} | size {size} | uploaded {time}',
     versions: 'Versions:',
     enhance: 'Enhance',
-    editOriginal: 'Edit Original',
+    editOriginal: 'Prepare a Copy',
     emailRequired: 'Email is required.',
     passwordMin: 'Password must be at least 8 characters.',
     passwordConfirmMismatch: 'Password confirmation does not match.',
@@ -179,7 +179,7 @@ const i18n = {
     resetDefaultsDone: 'All enhancement settings reset to default.',
     noPendingPreview: 'No pending enhanced preview to save.',
     enhancedSaved: 'Enhanced image saved.',
-    originalUpdated: 'Original image updated.',
+    originalUpdated: 'Prepared copy saved. Original upload preserved.',
     loadingOriginal: 'Loading original image...',
     versionFileMissing: 'Version file is missing',
     originalVersionDeleteBlocked: 'Original version cannot be deleted here',
@@ -280,7 +280,7 @@ const i18n = {
     imageCaption: '{name} | dung lượng {size} | tải lên {time}',
     versions: 'Phiên bản:',
     enhance: 'Nâng cấp',
-    editOriginal: 'Sửa ảnh gốc',
+    editOriginal: 'Chỉnh sửa bản sao',
     emailRequired: 'Email là bắt buộc.',
     passwordMin: 'Mật khẩu phải có ít nhất 8 ký tự.',
     passwordConfirmMismatch: 'Xác nhận mật khẩu không khớp.',
@@ -303,7 +303,7 @@ const i18n = {
     resetDefaultsDone: 'Đã đặt lại toàn bộ thiết lập nâng cấp về mặc định.',
     noPendingPreview: 'Không có bản xem trước nâng cấp để lưu.',
     enhancedSaved: 'Đã lưu ảnh nâng cấp.',
-    originalUpdated: 'Đã cập nhật ảnh gốc.',
+    originalUpdated: 'Đã lưu bản sao chỉnh sửa. Giữ nguyên ảnh tải lên.',
     loadingOriginal: 'Đang tải ảnh gốc...',
     versionFileMissing: 'Không tìm thấy tệp phiên bản',
     originalVersionDeleteBlocked: 'Không thể xóa phiên bản gốc ở đây',
@@ -1749,6 +1749,7 @@ function renderImageList() {
       menu.appendChild(download);
       if (showAlbumUI) menu.appendChild(buildAlbumMoveControl(row));
       menu.append(editOriginalBtn, deleteBtn);
+      window.StudioTools?.addPhotoActions?.(menu, row);
       menu.addEventListener('click', event => { if (event.target.closest('button')) more.open = false; });
       more.addEventListener('toggle', () => {
         if (more.open) for (const other of document.querySelectorAll('.library-more[open]')) if (other !== more) other.open = false;

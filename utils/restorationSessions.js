@@ -19,6 +19,7 @@ function createRestorationSessions(root) {
             !['preview', 'full'].includes(job.mode) || typeof job.lastStatus?.state !== 'string') continue;
         if (record.reference) job.remote.reference = await fs.readFile(path.join(root, `${job.id}.reference`));
         if (record.previewBytes) job.previewBytes = await fs.readFile(path.join(root, `${job.id}.render`));
+        if (record.guidanceBytes) job.guidanceBytes = await fs.readFile(path.join(root, `${job.id}.guidance`));
         job.settings = Object.freeze(job.settings);
         jobs.push(job);
       } catch (_) { /* A partial or corrupt record cannot restore a session. */ }
@@ -31,9 +32,10 @@ function createRestorationSessions(root) {
     if (job.remote) { record.job.remote = { ...job.remote }; delete record.job.remote.reference; }
     if (job.preparation) record.job.preparationId = job.preparation.id;
     record.job.timingRecorded = !!job.timingRecorded;
-    const binary = { reference: job.remote?.reference, render: job.previewBytes };
+    const binary = { reference: job.remote?.reference, render: job.previewBytes, guidance: job.guidanceBytes };
     record.reference = Buffer.isBuffer(binary.reference);
     record.previewBytes = Buffer.isBuffer(binary.render);
+    record.guidanceBytes = Buffer.isBuffer(binary.guidance);
     const json = JSON.stringify(record);
     if (snapshots.get(job.id) === json && Object.entries(binary).every(([key, value]) => buffers.get(`${job.id}.${key}`) === value)) return writes;
     snapshots.set(job.id, json);
@@ -55,15 +57,15 @@ function createRestorationSessions(root) {
   function remove(id) {
     if (!validId(id)) return Promise.resolve();
     writes = writes.catch(() => {}).then(async () => {
-      await Promise.all(['json', 'json.tmp', 'reference', 'render'].map(extension => fs.unlink(path.join(root, `${id}.${extension}`)).catch(() => {})));
-      snapshots.delete(id); buffers.delete(`${id}.reference`); buffers.delete(`${id}.render`);
+      await Promise.all(['json', 'json.tmp', 'reference', 'render', 'guidance'].map(extension => fs.unlink(path.join(root, `${id}.${extension}`)).catch(() => {})));
+      snapshots.delete(id); buffers.delete(`${id}.reference`); buffers.delete(`${id}.render`); buffers.delete(`${id}.guidance`);
     });
     return writes;
   }
   async function sweep(keep, cutoff) {
     await writes.catch(() => {});
     for (const name of await fs.readdir(root)) {
-      const match = /^(.*)\.(json(?:\.tmp)?|reference|render)$/.exec(name);
+      const match = /^(.*)\.(json(?:\.tmp)?|reference|render|guidance)$/.exec(name);
       if (!match || !validId(match[1]) || keep.has(match[1])) continue;
       const file = path.join(root, name), stat = await fs.stat(file).catch(() => null);
       if (stat && stat.mtimeMs < cutoff) await fs.unlink(file).catch(() => {});

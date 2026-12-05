@@ -4,6 +4,8 @@ const { verifyToken } = require('../middlewares/authMiddleware');
 
 const router = express.Router();
 const restoration = require('../controllers/restorationController');
+router.post('/:id/prepare-scan', verifyToken, require('../controllers/scanController').createScanController());
+router.post('/:id/export', verifyToken, require('../controllers/exportController').createExportController());
 router.get('/:id/restore/availability', verifyToken, restoration.availability);
 router.get('/:id/restore/session', verifyToken, restoration.session);
 router.get('/:id/restore/jobs/:jobId/master', verifyToken, restoration.master);
@@ -15,9 +17,11 @@ for (const action of ['start', 'finalize', 'cancel', 'render', 'commit']) {
   router.post(`/:id/restore/${action}`, verifyToken, restoration[action]);
 }
 router.post('/:id/restore/suggest-mask', verifyToken, restoration.suggestMask);
+router.post('/:id/restore/color-strength', verifyToken, restoration.colorStrength);
 router.post('/:id/restore/history/restore', verifyToken, restoration.restoreVersion);
 
 router.post('/upload', verifyToken, imageController.uploadMiddleware, imageController.uploadPhoto);
+router.post('/uploads', verifyToken, imageController.multipleUploadMiddleware, imageController.uploadMultiplePhotos);
 router.get('/albums', verifyToken, imageController.listAlbums);
 router.post('/albums', verifyToken, imageController.createAlbum);
 router.get('/', verifyToken, imageController.listMyImages);
@@ -34,4 +38,8 @@ router.delete('/:id/enhanced', verifyToken, imageController.deleteAllEnhancedVer
 router.get('/:id/download', verifyToken, imageController.downloadImage);
 router.delete('/:id', verifyToken, imageController.deleteImage);
 
+router.use((error,req,res,next)=>{
+  if(error.name==='MulterError')return res.status(error.code==='LIMIT_FILE_SIZE'?413:422).json({message:error.code==='LIMIT_FILE_SIZE'?'Each photo must be 25 MB or smaller.':'Choose at most 20 photos with the correct upload field.'});
+  next(error);
+});
 module.exports = router;

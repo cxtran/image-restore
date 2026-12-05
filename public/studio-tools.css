@@ -1,0 +1,220 @@
+.studio-tool-dialog {
+  width: min(940px, 96vw);
+  max-width: 96vw;
+  max-height: 94vh;
+  max-height: 94dvh;
+  padding: 0;
+  border: 1px solid var(--ui-control-line);
+  border-radius: 14px;
+  background: var(--ui-panel);
+  color: var(--ui-ink);
+}
+.studio-tool-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.studio-tool-dialog::backdrop {
+  background: #000c;
+}
+.studio-tool-dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--ui-line);
+}
+.studio-tool-dialog h2 {
+  font-size: 1.05rem;
+  margin: 0;
+}
+.studio-tool-dialog .st-body {
+  padding: 18px 20px;
+  overflow: auto;
+  min-height: 0;
+}
+.studio-tool-dialog .st-message {
+  padding: 0 20px;
+  color: var(--ui-muted);
+  font-size: 0.8rem;
+}
+.studio-tool-dialog label {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+  font-size: 0.8rem;
+}
+.studio-tool-dialog [hidden] {
+  display: none !important;
+}
+.studio-tool-dialog input,
+.studio-tool-dialog select,
+.studio-tool-dialog textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 9px;
+  background: var(--ui-field);
+  color: var(--ui-ink);
+  border: 1px solid var(--ui-control-line);
+  border-radius: 7px;
+}
+.studio-tool-dialog textarea {
+  min-height: 70px;
+}
+.studio-tool-dialog p {
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--ui-muted);
+}
+.st-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.st-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 14px 0;
+}
+.bt-inputs details {
+  padding: 8px;
+  border-bottom: 1px solid var(--ui-line);
+}
+.bt-result {
+  padding: 12px;
+  margin: 10px 0;
+  border: 1px solid var(--ui-line);
+  border-radius: 8px;
+}
+.bt-result button,
+.bt-result a {
+  margin-right: 8px;
+}
+@media (max-width: 600px) {
+  .st-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .studio-tool-dialog .st-body {
+    padding: 12px;
+  }
+}
+.sc-surface {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin: auto;
+}
+.sc-image {
+  display: block;
+  max-width: 100%;
+  max-height: 55vh;
+  object-fit: contain;
+}
+.sc-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  overflow: visible;
+}
+.sc-overlay polygon {
+  fill: #1985ff26;
+  stroke: #68baff;
+  stroke-width: 0.4;
+}
+.sc-overlay circle {
+  fill: #fff;
+  stroke: #1468ce;
+  stroke-width: 0.6;
+  cursor: move;
+}
+.sc-result {
+  max-width: 100%;
+  max-height: 65vh;
+  object-fit: contain;
+}
+.sc-corners {
+  margin-block: 1rem;
+}
+.sc-corners fieldset {
+  min-width: 0;
+  border: 1px solid var(--ui-line);
+  border-radius: 8px;
+}
+.review-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+.review-pair figure {
+  margin: 0;
+  min-width: 0;
+}
+.review-pair img {
+  width: 100%;
+  max-height: 75vh;
+  object-fit: contain;
+}
+.private-review {
+  background: var(--ui-bg, #17191d);
+  color: var(--ui-ink, #eee);
+  padding: 1rem;
+  font-family: system-ui;
+}
+.private-review main {
+  max-width: 1200px;
+  margin: auto;
+}
+.private-review article {
+  margin-block: 2rem;
+}
+.private-review textarea,
+.private-review select {
+  display: block;
+  width: 100%;
+  margin-block: 0.75rem;
+}
+.rv-link {
+  width: 100%;
+}
+@media (max-width: 600px) {
+  .review-pair {
+    grid-template-columns: 1fr;
+  }
+}
+.ex-preview {
+  display: block;
+  max-width: 100%;
+  max-height: 65vh;
+  object-fit: contain;
+}
+.ex-preview[hidden] {
+  display: none;
+}
+
+.studio-tool-dialog input[type="checkbox"] {
+  width: auto;
+  justify-self: start;
+}
+.studio-tool-dialog button,
+.studio-tool-dialog a {
+  cursor: pointer;
+}
+.private-review button {
+  padding: 10px 14px;
+  border-radius: 7px;
+}
+.private-review input,
+.private-review textarea,
+.private-review select {
+  background: var(--ui-field);
+  color: var(--ui-ink);
+  border: 1px solid var(--ui-control-line);
+  padding: 10px;
+}
+.studio-tool-dialog :focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 3px;
+}

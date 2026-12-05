@@ -144,6 +144,32 @@ test('a selected saved version supplies preview and final input, while unowned s
   assert.equal(original.body.original, 'source.png');
 });
 
+test('color-only strength, original-size master and final appearance survive session recovery without regeneration', async t => {
+  const {source,guidance}=await require('./helpers/colorFixture').fixture();
+  let generations=0;
+  const f=await fixture(t,{start:async()=>{generations++;return{id:crypto.randomUUID(),remote:{}};},status:async()=>({state:'done',progress:100}),download:async()=>({status:200,data:Readable.from(guidance)}),cleanup:async()=>{},cancel:async()=>{}});
+  await fs.writeFile(path.join(f.uploads,'source.png'),source);
+  const start=await f.call('start',{backend:'comfyui',action:'color_only',mode:'preview'});
+  assert.equal(start.statusCode,200);await f.call('finalize',{jobId:start.body.jobId});f.restart();
+  assert.equal((await f.call('colorStrength',{jobId:start.body.jobId,color_strength:.4},99)).statusCode,404);
+  const adjusted=await f.call('colorStrength',{jobId:start.body.jobId,color_strength:.4});assert.equal(adjusted.statusCode,200,JSON.stringify(adjusted.body));
+  const reviewed=await fs.readFile(path.join(f.uploads,adjusted.body.preview));
+  const render=await f.call('render',{jobId:adjusted.body.jobId});const final=await f.call('finalize',{jobId:render.body.jobId});
+  assert.deepEqual(await fs.readFile(path.join(f.uploads,final.body.preview)),reviewed);
+  assert.equal(generations,1);assert.deepEqual(final.body.outputSize,[96,128]);
+});
+
+test('standard Color Only recovers its action and original-size master after restart',async t=>{
+ const {source,guidance}=await require('./helpers/colorFixture').fixture(),f=await fixture(t);await fs.writeFile(path.join(f.uploads,'source.png'),source);
+ const started=await f.call('start',{action:'color_only',mode:'preview',resize_enabled:true,target_width:2400,face_strength:1});assert.equal(started.statusCode,200);const remote=f.remote.get(started.body.jobId);remote.buffer=guidance;
+ assert.equal((await f.call('finalize',{jobId:started.body.jobId})).statusCode,200);f.restart();const session=await f.call('session');assert.equal(session.body.session.settings.action,'color_only');assert.ok(session.body.session.choices[0].hasMaster);const adjusted=await f.call('colorStrength',{jobId:started.body.jobId,color_strength:.5});assert.equal(adjusted.statusCode,200);assert.deepEqual((await sharp(path.join(f.uploads,adjusted.body.preview)).metadata()).width,96);
+});
+
+test('Color Only strength preserves the selected-area boundary without regeneration',async t=>{
+ const {source,guidance}=await require('./helpers/colorFixture').fixture();let calls=0;const f=await fixture(t,{start:async()=>{calls++;return{id:crypto.randomUUID(),remote:{}};},status:async()=>({state:'done',progress:100}),download:async()=>({status:200,data:Readable.from(guidance)}),cleanup:async()=>{},cancel:async()=>{}});await fs.writeFile(path.join(f.uploads,'source.png'),source);
+ const patch=await sharp({create:{width:20,height:20,channels:3,background:'white'}}).png().toBuffer(),mask=await sharp({create:{width:96,height:128,channels:3,background:'black'}}).composite([{input:patch,left:20,top:20}]).png().toBuffer();const start=await f.call('start',{backend:'comfyui',action:'color_only',mode:'preview',repair_enabled:true,repair_mask:'data:image/png;base64,'+mask.toString('base64'),region_prompt:'Make the fabric blue'});assert.equal(start.statusCode,200);await f.call('finalize',{jobId:start.body.jobId});const adjusted=await f.call('colorStrength',{jobId:start.body.jobId,color_strength:.3});assert.equal(adjusted.statusCode,200,JSON.stringify(adjusted.body));const result=await sharp(path.join(f.uploads,adjusted.body.preview)).raw().toBuffer(),original=await sharp(source).raw().toBuffer();assert.deepEqual(result.subarray(0,3),original.subarray(0,3));assert.equal(calls,1);
+});
+
 test('preview and full-size saving use frozen settings; only full renders can be committed', async t => {
   const f = await fixture(t);
   const start = await f.call('start', f.settings);
@@ -175,7 +201,8 @@ test('offline AI availability respects ownership and does not disable standard r
   const f = await fixture(t, { available: async () => false });
   const status = await f.call('availability');
   assert.equal(status.statusCode, 200);
-  assert.deepEqual(status.body, { generative: false });
+  assert.equal(status.body.generative, false);
+  assert.equal(status.body.references.supported, false);
   assert.equal(status.headers['Cache-Control'], 'private, no-store');
   assert.equal((await f.call('availability', {}, 99)).statusCode, 404);
   assert.equal((await f.call('start', { backend: 'comfyui', mode: 'preview' })).statusCode, 503);
@@ -208,7 +235,7 @@ test('generative restoration freezes instructions, requires final review, and ke
     cleanup: async () => {}, cancel: async () => {}
   };
   const f = await fixture(t, comfy);
-  const request = { ...f.settings, backend: 'comfyui', ai_prompt: 'Repair the jacket.', ai_output_size: 1536, repair_enabled: true };
+  const request = { ...f.settings, backend: 'comfyui', ai_prompt: 'Repair the jacket.', ai_output_size: 1536, repair_enabled: false };
   assert.equal((await f.call('start', { ...request, ai_prompt: 'x'.repeat(2001) })).statusCode, 422);
   assert.equal((await f.call('start', { ...request, ai_output_size: 8192 })).statusCode, 422);
   for (const ai_model of ['unknown', null, {}, ['qwen']]) {
@@ -284,7 +311,7 @@ test('AI final follows actual preview proportions and colors, independently of s
   });
   // This source ratio previously produced a 1136x1536 final after model rounding.
   await sharp({ create: { width: 1184, height: 1600, channels: 3, background: '#eee' } }).png().toFile(path.join(f.uploads, 'source.png'));
-  const id = (await f.call('start', { backend: 'comfyui', mode: 'preview', ai_output_size: 1536 })).body.jobId;
+  const id = (await f.call('start', { backend: 'comfyui', action: 'restore_color', mode: 'preview', ai_output_size: 1536 })).body.jobId;
   await f.call('finalize', { jobId: id });
   const rendered = await Promise.all([f.call('render', { jobId: id }), f.call('render', { jobId: id })]);
   assert.equal(rendered[0].body.jobId, rendered[1].body.jobId);

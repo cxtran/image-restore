@@ -66,6 +66,13 @@ function getAssetVersion() {
     'slideshow-player-offline.js',
     'styles.css',
     'restoration.js',
+    'studio-tools.js',
+    'scan-preparation.js',
+    'photo-deliverables.js',
+    'studio-tools-i18n.js',
+    'studio-tools.css',
+    'restoration-geometry.js',
+    'restoration-people.js',
     'restoration.css',
     'studio-theme.css',
     'studio-theme.js',
@@ -116,6 +123,8 @@ app.use(express.static(publicDir));
 
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/images', require('./routes/images'));
+app.use('/api/batches', require('./routes/batches'));
+app.use('/api/reviews', require('./routes/reviews'));
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api/slideshow', require('./routes/slideshow'));
 
