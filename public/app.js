@@ -2524,4 +2524,4 @@ window.toggleResizeInputs = () => window.ImageEnhancement.resize();
 window.resetRestoreDefaults = () => window.ImageEnhancement.reset();
 window.applyRestore = () => window.ImageEnhancement.apply();
 window.submitRestore = () => window.ImageEnhancement.preview();
-window.openImageView = (src) => window.open(src, '_blank', 'noopener,noreferrer');
+window.openImageView = (src, side) => window.ImageEnhancement.viewImage(src, side);

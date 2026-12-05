@@ -143,6 +143,12 @@
 .restore-modal button { cursor:pointer; }
 .restore-modal .rm-source-select { display:block; width:100%; margin-top:6px; font-size:.8rem; }
 .restore-modal .rm-card .rm-subtitle { min-height:62px; box-sizing:border-box; }
+.rm-photo-dialog { padding:0; max-width:94vw; max-height:94vh; border:1px solid #cbd5e1; border-radius:12px; background:#fff; color:#172033; box-shadow:0 24px 80px rgba(15,23,42,.35); }
+.rm-photo-dialog::backdrop { background:rgba(15,23,42,.8); }
+.rm-photo-dialog header { display:flex; align-items:center; justify-content:space-between; gap:24px; padding:10px 16px; }
+.rm-photo-dialog button { padding:4px 10px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; color:#334155; font-size:1.5rem; cursor:pointer; }
+.rm-photo-dialog img { display:block; max-width:90vw; max-height:calc(90vh - 64px); width:auto; height:auto; object-fit:contain; margin:auto; }
+.rm-photo-dialog p { padding:0 16px; color:#b91c1c; }
 .restore-modal .rm-notice { margin:8px 0 0; font-size:.85rem; color:#b91c1c; }
 .restore-modal .rm-notice[data-type="success"] { color:#166534; }
 .restore-modal .rm-notice[data-type="info"] { color:#334155; }

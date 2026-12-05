@@ -4,6 +4,28 @@
   const modal = el('restoreModal');
   if (!modal) return;
   modal.appendChild(el('restoreFullView'));
+  const photoDialog = document.createElement('dialog');
+  photoDialog.className = 'rm-photo-dialog';
+  photoDialog.setAttribute('aria-labelledby', 'restorePhotoTitle');
+  photoDialog.innerHTML = '<header><strong id="restorePhotoTitle"></strong><button type="button" aria-label="Close photo viewer">×</button></header><p role="status" hidden>Unable to load photo.</p><img alt="">';
+  document.body.appendChild(photoDialog);
+  const photoImage = photoDialog.querySelector('img');
+  photoDialog.querySelector('button').addEventListener('click', () => photoDialog.close());
+  photoDialog.addEventListener('click', event => {
+    if (event.target === photoDialog) photoDialog.close();
+  });
+  photoDialog.addEventListener('keydown', event => event.stopPropagation());
+  photoDialog.addEventListener('close', () => photoImage.removeAttribute('src'));
+  photoImage.addEventListener('error', () => { photoDialog.querySelector('p').hidden = false; });
+  function viewImage(src, side) {
+    if (!src) return;
+    const title = side === 'before' ? 'Original photo' : 'Enhanced photo';
+    photoDialog.querySelector('strong').textContent = title;
+    photoImage.alt = title;
+    photoDialog.querySelector('p').hidden = true;
+    photoImage.src = src;
+    if (!photoDialog.open) photoDialog.showModal();
+  }
   const sourceSelect = document.createElement('select');
   sourceSelect.id = 'restoreSourceVersion';
   sourceSelect.className = 'rm-select rm-source-select';
@@ -1000,6 +1022,7 @@
   }
   el('restoreDiscard').addEventListener('click', restoreOriginal);
   function close(discardAI = false) {
+    if (photoDialog.open) photoDialog.close();
     closeFullComparison();
     if (active?.phase === 'commit') return;
     const preserveAI = !discardAI && (active?.settings.restoreBackend === 'comfyui' || aiPreview || aiOptions.length);
@@ -1427,7 +1450,7 @@
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   });
   window.ImageEnhancement = {
-    open, close, reset, resize,
+    open, close, reset, resize, viewImage,
     preview: () => run('preview', null, el('restoreBackend').value === 'comfyui' ? Number(el('restoreAiCount').querySelector('input:checked')?.value || 1) : 1),
     apply: () => {
       if (!previewDirty && preview && preview.key === settingsKey()) {
