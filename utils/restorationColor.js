@@ -38,21 +38,6 @@ async function naturalColor(bytes, { colorize = false, reference } = {}) {
   return sharp(output, { raw: { width: info.width, height: info.height, channels: 3 } }).png().toBuffer();
 }
 
-async function compositionSimilarity(reference, generated) {
-  const thumbnails = await Promise.all([reference, generated].map(bytes => sharp(bytes)
-    .resize(96, 96, { fit: 'fill' }).greyscale().raw().toBuffer()));
-  const [a, b] = thumbnails;
-  const meanA = a.reduce((sum, value) => sum + value, 0) / a.length;
-  const meanB = b.reduce((sum, value) => sum + value, 0) / b.length;
-  let covariance = 0, varianceA = 0, varianceB = 0;
-  for (let i = 0; i < a.length; i++) {
-    const x = a[i] - meanA, y = b[i] - meanB;
-    covariance += x * y; varianceA += x * x; varianceB += y * y;
-  }
-  if (varianceA < 1 || varianceB < 1) return a.every((value, i) => Math.abs(value - b[i]) <= 3) ? 1 : 0;
-  return covariance / Math.sqrt(varianceA * varianceB);
-}
-
 // Treat near-neutral scans (including lightly tinted paper) as monochrome.
 // Inspect midtones so white borders and black margins do not dominate.
 async function hasColor(bytes) {
@@ -92,4 +77,4 @@ async function preserveOutputColor(bytes, mode) {
   return bytes;
 }
 
-module.exports = { naturalColor, compositionSimilarity, hasColor, resolveColorMode, preserveOutputColor };
+module.exports = { naturalColor, hasColor, resolveColorMode, preserveOutputColor };

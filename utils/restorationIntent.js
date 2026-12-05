@@ -1,7 +1,7 @@
 function requestsColorization(prompt = '') {
-  const text = prompt.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/đ/g, 'd');
+  const text = prompt.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/đ/g, 'd').replace(/[,，]+/g, ' ');
   return text.split(/[.!?;\n]+/).some(sentence => {
-    if (/\b(?:do not|don't|dont|never|without|no|khong|dung)\s+(?:add\s+)?(?:colou?r\w*|to mau|them mau)\b/.test(sentence)) return false;
+    if (/\b(?:do not|don't|dont|never|without|no|khong|dung)\s+(?:add\s+)?(?:(?:some|natural|realistic|full)\s+){0,3}(?:colou?r\w*|to mau|them mau)\b/.test(sentence)) return false;
     return /\b(?:colou?ri[sz](?:ed?|ing|ation)|add\s+(?:(?:some|natural|realistic|full)\s+){0,3}colou?rs?|in\s+(?:full\s+)?colou?r|to mau|them mau)\b/.test(sentence);
   });
 }

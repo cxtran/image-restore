@@ -1,3 +1,4 @@
+const { compareComposition } = require('./restorationComposition');
 const axios = require('axios');
 const crypto = require('crypto');
 const fs = require('fs/promises');
@@ -5,7 +6,7 @@ const FormData = require('form-data');
 const sharp = require('sharp');
 const { Readable } = require('stream');
 const { buildWorkflow, defaultPrompt } = require('./comfyuiWorkflow');
-const { naturalColor, compositionSimilarity, resolveColorMode, preserveOutputColor, hasColor } = require('./restorationColor');
+const { naturalColor, resolveColorMode, preserveOutputColor, hasColor } = require('./restorationColor');
 
 const { createInputCache } = require('./restorationInputCache');
 const { trackProgress } = require('./comfyuiProgress');
@@ -233,8 +234,8 @@ function createComfyuiRestoration(deps = {}) {
     }
     if (job.settings.ai_model === 'qwen' && !job.remote.finalUpscale) {
       const finished = await naturalColor(image, { colorize: job.remote.colorMode === 'colorize', reference: job.remote.reference });
-      if (job.remote.reference && await compositionSimilarity(job.remote.reference, finished) < 0.8) {
-        throw Object.assign(new Error('Qwen changed the composition. Generate a new preview or choose Klein.'), { status: 422 });
+      if (job.remote.reference && (await compareComposition(job.remote.reference, finished)).changed) {
+        throw Object.assign(new Error('Qwen appears to have changed the composition. Generate a new preview or choose Klein.'), { status: 422 });
       }
       const bytes = await preserveOutputColor(finished, job.remote.colorMode);
       return { status: 200, data: Readable.from(bytes) };
