@@ -30,8 +30,9 @@
 .lv-caption { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .lv-shortcuts { margin-left:auto; white-space:nowrap; }
 .lv-filmstrip { display:flex; flex:none; gap:8px; overflow:auto; padding:10px 16px; background:var(--ui-field); border-top:1px solid var(--ui-line); scrollbar-width:thin; }
-.lv-filmstrip button { flex:0 0 66px; width:66px; height:58px; padding:3px; background:var(--ui-raised); border:2px solid transparent; }
-.lv-filmstrip img { display:block; width:100%; height:100%; object-fit:contain; }
+.lv-filmstrip button { flex:0 0 90px; width:90px; height:78px; padding:3px; background:var(--ui-raised); color:var(--ui-ink); border:2px solid transparent; }
+.lv-filmstrip img { display:block; width:100%; height:48px; object-fit:contain; }
+.lv-filmstrip span { display:block; margin-top:4px; font-size:.65rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .lv-filmstrip [aria-pressed="true"] { border-color:var(--ui-ink); }
 .library-viewer :focus-visible { outline:2px solid var(--ui-focus); outline-offset:2px; }
 @media (max-width:700px) {
@@ -45,7 +46,8 @@
   .lv-footer { padding:7px 12px; gap:12px; }
   .lv-shortcuts { display:none; }
   .lv-filmstrip { padding:7px 10px; }
-  .lv-filmstrip button { flex-basis:52px; width:52px; height:46px; }
+  .lv-filmstrip button { flex-basis:78px; width:78px; height:66px; }
+  .lv-filmstrip img { height:38px; }
   .lv-stage .lv-prev, .lv-stage .lv-next { width:30px; height:36px; font-size:1.4rem; }
   .lv-prev { left:6px; }.lv-next { right:6px; }
 }

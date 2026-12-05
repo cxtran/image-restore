@@ -1275,9 +1275,8 @@ function openVersionViewModal(filePath, originalPath = '', imageId = null) {
   if (document.body.classList.contains('page-your') && window.LibraryPhotoViewer && libraryRow) {
     hideVersionMenu();
     window.LibraryPhotoViewer.open({
-      filePath, row:libraryRow, photos:getVisibleImages(),
-      download:(id, version) => downloadImage(id, version ? [version] : []),
-      enhance:row => { state.suppressExistingEnhancedPreview = true; setSelectedImage(row, {showCurrentAsEnhanced:false}); openEnhanceModal(); }
+      filePath, row:libraryRow,
+      download:(id, version) => downloadImage(id, version ? [version] : [])
     });
     return;
   }

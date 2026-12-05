@@ -12,20 +12,20 @@
       <select class="lv-versions" aria-label="Photo version"></select>
       <button type="button" class="lv-compare ghost" aria-pressed="false">Compare original</button>
       <div class="lv-zoom"><button type="button" class="lv-fit ghost" aria-pressed="true">Fit</button><button type="button" class="lv-actual ghost" aria-pressed="false">100%</button><button type="button" class="lv-minus ghost" aria-label="Zoom out">−</button><span class="lv-scale"></span><button type="button" class="lv-plus ghost" aria-label="Zoom in">+</button></div>
-      <div class="lv-actions"><button type="button" class="lv-download ghost">Download</button><button type="button" class="lv-enhance">Enhance</button></div>
+      <div class="lv-actions"><button type="button" class="lv-download ghost">Download</button></div>
     </div>
     <div class="lv-stage">
-      <button type="button" class="lv-prev ghost" aria-label="Previous photo">‹</button>
+      <button type="button" class="lv-prev ghost" aria-label="Previous version">‹</button>
       <div class="lv-viewport" tabindex="0" aria-label="Photo canvas. Scroll or drag to pan when zoomed."><div class="lv-canvas"><img class="lv-image" alt="" draggable="false"></div></div>
       <div class="lv-loading" role="status"></div>
-      <button type="button" class="lv-next ghost" aria-label="Next photo">›</button>
+      <button type="button" class="lv-next ghost" aria-label="Next version">›</button>
     </div>
-    <footer class="lv-footer"><span class="lv-count"></span><span class="lv-caption"></span><span class="lv-shortcuts">← → Browse · + − Zoom · Esc Close</span></footer>
-    <div class="lv-filmstrip" aria-label="Photo navigation"></div>`;
+    <footer class="lv-footer"><span class="lv-count"></span><span class="lv-caption"></span><span class="lv-shortcuts">← → Versions · + − Zoom · Esc Close</span></footer>
+    <div class="lv-filmstrip" aria-label="Version navigation"></div>`;
   document.body.appendChild(dialog);
   const el = name => dialog.querySelector('.lv-' + name);
   const image = el('image'), viewport = el('viewport'), canvas = el('canvas');
-  let options, photos = [], index = 0, row, selected, comparing = false;
+  let options, versions = [], index = 0, row, selected, comparing = false;
   let zoom = 'fit', dimensions, generation = 0, previousOverflow, returnFocus, drag, restored = true;
   const vi = () => document.documentElement.lang === 'vi';
   const text = (en, vn) => vi() ? vn : en;
@@ -89,41 +89,45 @@
     el('heading').querySelector('strong').title = row.original_name || '';
     el('caption').textContent = row.caption || '';
     el('caption').title = row.caption || '';
-    el('count').textContent = `${index + 1} / ${photos.length}`;
     el('versions').replaceChildren();
     const seen = new Set();
     const add = (name, value) => { if (value && !seen.has(value)) { el('versions').add(new Option(name, value)); seen.add(value); } };
     add(text('Uploaded (v1)', 'Ảnh gốc (v1)'), original());
     for (const version of [...(row.versions || [])].sort((a,b) => a.version_num-b.version_num)) add(`${text('Version', 'Phiên bản')} ${version.version_num}`, version.file_path);
     add(text('Preview', 'Xem trước'), selected);
+    versions = [...el('versions').options].map(option => ({path:option.value, name:option.textContent}));
+    el('filmstrip').replaceChildren();
+    for (const version of versions) {
+      const button = document.createElement('button'); button.type = 'button';
+      button.setAttribute('aria-label', version.name);
+      const thumb = document.createElement('img'); thumb.src = version.path; thumb.alt = ''; thumb.loading = 'lazy';
+      const label = document.createElement('span'); label.textContent = version.name;
+      button.append(thumb, label); button.onclick = () => selectVersion(version.path);
+      el('filmstrip').appendChild(button);
+    }
+    el('prev').disabled = versions.length < 2; el('next').disabled = versions.length < 2;
+    el('prev').hidden = versions.length < 2; el('next').hidden = versions.length < 2;
+    el('filmstrip').hidden = versions.length < 2;
+    selectVersion(selected);
+  }
+  function selectVersion(path) {
+    selected = path; comparing = false; zoom = 'fit';
+    index = versions.findIndex(version => version.path === selected);
     el('versions').value = selected;
-    el('prev').disabled = photos.length < 2; el('next').disabled = photos.length < 2;
-    el('prev').hidden = photos.length < 2; el('next').hidden = photos.length < 2;
-    el('filmstrip').hidden = photos.length < 2;
+    el('count').textContent = `${index + 1} / ${versions.length} ${text('versions', 'phiên bản')}`;
     for (const [i, button] of [...el('filmstrip').children].entries()) button.setAttribute('aria-pressed', String(i === index));
     el('filmstrip').children[index]?.scrollIntoView({block:'nearest', inline:'nearest'});
     load();
   }
-  function browse(delta) { index = (index + delta + photos.length) % photos.length; show(photos[index]); }
+  function browse(delta) { index = (index + delta + versions.length) % versions.length; selectVersion(versions[index].path); }
   function open(input) {
     const wasOpen = dialog.open;
     options = input;
-    photos = input.photos?.length ? [...input.photos] : [input.row];
-    index = photos.findIndex(item => Number(item.id) === Number(input.row.id));
-    if (index < 0) { photos.push(input.row); index = photos.length - 1; }
     if (!wasOpen) {
       returnFocus = document.activeElement; previousOverflow = document.body.style.overflow;
       document.body.style.overflow = 'hidden'; restored = false;
     }
-    el('enhance').textContent = text('Enhance', 'Nâng cấp'); el('download').textContent = text('Download', 'Tải xuống');
-    el('filmstrip').replaceChildren();
-    for (const [i,item] of photos.entries()) {
-      const button = document.createElement('button'); button.type = 'button';
-      button.setAttribute('aria-label', `${i+1}: ${item.original_name || text('Photo', 'Ảnh')}`);
-      const thumb = document.createElement('img'); thumb.src = item.icon_path || latest(item); thumb.alt = ''; thumb.loading = 'lazy';
-      button.appendChild(thumb); button.onclick = () => { index = i; show(item); };
-      el('filmstrip').appendChild(button);
-    }
+    el('download').textContent = text('Download', 'Tải xuống');
     if (!wasOpen) dialog.showModal();
     show(input.row, input.filePath);
   }
@@ -138,7 +142,7 @@
   }
   dialog.addEventListener('close', finishClose);
   el('prev').onclick = () => browse(-1); el('next').onclick = () => browse(1);
-  el('versions').onchange = () => { selected = el('versions').value; comparing = false; zoom = 'fit'; load(); };
+  el('versions').onchange = () => selectVersion(el('versions').value);
   el('compare').onclick = () => { comparing = !comparing; load(); };
   el('fit').onclick = () => changeZoom('fit'); el('actual').onclick = () => changeZoom(1);
   el('plus').onclick = () => stepZoom(1); el('minus').onclick = () => stepZoom(-1);
@@ -148,7 +152,6 @@
     const version = row.versions?.find(v => v.file_path === path);
     options.download(row.id, path === original() ? 1 : version?.version_num);
   };
-  el('enhance').onclick = () => { const current = row; dialog.close(); finishClose(); options.enhance(current); };
   dialog.addEventListener('keydown', event => {
     event.stopPropagation();
     if (event.target.matches('select,input,textarea')) return;
