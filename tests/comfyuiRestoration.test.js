@@ -151,7 +151,7 @@ test('Qwen uses its own model, encoder and Lightning graph; downloads receive Na
   const meta = await sharp(finished).metadata();
   assert.deepEqual([meta.width, meta.height], [576, 768]);
   const pixel = await sharp(finished).raw().toBuffer();
-  assert.ok(pixel[0] - pixel[2] > 163 - 100, 'Natural finish adds chroma without another AI pass');
+  assert.ok(Math.abs(pixel[0] - pixel[2] - (163 - 100)) <= 1, 'Natural finish preserves source chroma without extra orange saturation');
 });
 
 test('Natural finishing preserves neutral tones, pixel positions and brightness', async () => {
@@ -163,7 +163,7 @@ test('Natural finishing preserves neutral tones, pixel positions and brightness'
   assert.deepEqual(result.data.subarray(0, 9), input.subarray(0, 9), 'Monochrome and endpoints stay unchanged');
   const luma = values => values[0] * 0.2126 + values[1] * 0.7152 + values[2] * 0.0722;
   assert.ok(Math.abs(luma(result.data.subarray(9)) - luma(input.subarray(9))) < 1);
-  assert.ok(result.data[9] - result.data[11] > input[9] - input[11]);
+  assert.equal(result.data[9] - result.data[11], input[9] - input[11]);
 });
 
 test('older ComfyUI cancellation only dequeues the specific job and never globally interrupts', async () => {

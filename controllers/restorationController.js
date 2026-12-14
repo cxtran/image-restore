@@ -97,6 +97,10 @@ function createRestorationController(deps = {}) {
       if(generativeMask&&!regionPrompt.trim())throw fail(422,'Describe the selected correction.');
       const model = body.ai_model === undefined ? 'klein' : body.ai_model;
       if (!['klein', 'qwen'].includes(model)) throw fail(422, 'Invalid AI model');
+      const colorMode = body.ai_color_mode;
+      if (colorMode !== undefined && !['original', 'color', 'monochrome'].includes(colorMode)) throw fail(422, 'Invalid output color');
+      const warmth = number(body.ai_warmth, 0, 0, 3);
+      if (body.ai_profile_mode === 'memorial') throw fail(422, 'Choose custom photo details for this image');
       const quality = body.ai_quality === undefined ? 'standard' : body.ai_quality;
       if (!['standard', 'high'].includes(quality)) throw fail(422, 'Invalid AI quality');
       const prompt = body.ai_prompt === undefined ? '' : body.ai_prompt;
@@ -105,7 +109,10 @@ function createRestorationController(deps = {}) {
       if (![1024, 1536].includes(outputSize)) throw fail(422, 'Invalid AI output size');
       const seed = number(body.ai_seed, 20261202, 0, Number.MAX_SAFE_INTEGER, true);
       return Object.freeze({ backend, action, people:persons, color_strength: colorStrength, generative_mask:generativeMask, selected_region:generativeMask?await require('../utils/restorationRegions').maskBounds(generativeMask):null, region_prompt:regionPrompt.trim(), repair_feather:number(body.repair_feather,0,0,.02), ai_prompt: prompt.trim(), ai_output_size: outputSize,
-        ai_seed: seed, ai_model: model, ai_quality: quality,
+        ai_seed: seed, ai_model: model, ai_quality: quality, ai_color_mode: colorMode,
+        ai_warmth: model === 'qwen' ? warmth : 0, ai_reduce_wrinkles: body.ai_reduce_wrinkles === undefined ? true : bool(body.ai_reduce_wrinkles),
+        ai_ethnic_group: require('../utils/restorationEthnicity').resolveEthnicity(body.ai_ethnic_group),
+        ai_profile: require('../utils/restorationProfile').resolveProfile(body),
         process_order: 'generative', format: 'png', save_stages: false,
         _source_width: width, _source_height: height });
     }
@@ -266,7 +273,7 @@ function createRestorationController(deps = {}) {
         job.guidanceBytes = await fsp.readFile(file);
         const sourceBytes = await fsp.readFile(filename(job.sourcePhoto));
         await fsp.writeFile(file, await require('../utils/restorationCompositing').colorOnly(sourceBytes, job.guidanceBytes, job.settings.color_strength));
-      } else if (!job.previewBytes && job.settings.action === 'restore') {
+      } else if (!job.previewBytes && job.settings.action === 'restore' && !(job.settings.backend === 'comfyui' && job.settings.ai_color_mode)) {
         const sourceBytes = await fsp.readFile(filename(job.sourcePhoto));
         if (!await require('../utils/restorationColor').hasColor(sourceBytes)) await fsp.writeFile(file, await sharp(await fsp.readFile(file)).greyscale().toColourspace('srgb').toFormat(job.settings.format === 'png' ? 'png' : 'jpeg').toBuffer());
       }

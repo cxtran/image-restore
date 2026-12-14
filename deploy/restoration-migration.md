@@ -37,3 +37,30 @@ Run `npm test`. Before deployment, exercise preview and full save with a test
 image, review/save a generative final, reopen history and restore an earlier
 version. Verify that the original and previous library versions remain available.
 The AI final must be reviewed before applying; reconstruction can alter detail.
+
+## Latest AI Enhance updates (2026-12-14)
+
+Migrated from Lotus Memories through commit 916be4d. Both models now offer
+As original, Black & white and Color output; Color rebuilds faded/discolored
+photos. Qwen finishing preserves source chroma in As original, protects dark
+hair, corrects measured warm casts and offers optional warmth. Wrinkle
+reduction defaults on with model-specific skin texture instructions.
+
+Custom photo details supply confirmed gender, age in the photo, birthplace
+and appearance. Image Restore has no memorial profile; its source-photo
+default sends no biographical assumptions. Person-specific rectangles and
+selected-region editing remain supported. Presets and recovered sessions
+include the new settings. Existing API callers without an output-color choice
+retain action-based colorization behavior.
+
+Qwen High quality restores on the native Standard diffusion canvas and
+uses RealESRGAN_x2.pth before downloading the selected output size. Final
+upscaling preserves approved preview colors. The configured ComfyUI must
+have this existing model available. No database migration or dependency is
+required. Restart the app with frontend and backend deployed together.
+
+Manual review: exercise all three output colors on a faded color photo and
+a monochrome scan with both models; compare skin/hair, toggle wrinkle
+reduction, try Qwen warmth and High quality, save/load a preset, and resume
+a session. Check custom details, person rectangles and region edits. Review
+and save a final, then verify original and previous versions in the library.

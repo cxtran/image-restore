@@ -35,6 +35,7 @@ function trackProgress(baseURL, id, Socket = WebSocket) {
     if (event.type === 'executing') {
       if (['6', '7', '8'].includes(String(data.node))) next = { progress: 8, status: 'Encoding photo and instructions' };
       if (String(data.node) === '18') next = { progress: 90, status: 'Decoding restored photo' };
+      if (String(data.node) === '20' || String(data.node) === '21') next = { progress: 92, status: 'AI detail upscaling (RealESRGAN)' };
       if (String(data.node) === '19') next = { progress: 94, status: 'Saving generated photo' };
     }
     if (event.type === 'progress' && Number.isFinite(data.value) && Number.isFinite(data.max) && data.max > 0) {

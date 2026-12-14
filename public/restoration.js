@@ -72,6 +72,7 @@
     denoise: 0, shadows: 0, highlights: 0,
     restoreFormat: 'jpg', restorePostFilter: 'none', restoreSaveStages: false,
     restoreDeblurStrength: 0, restoreRepair: false, restoreFeather: 0,
+    restoreAiColorMode: 'original', restoreAiEthnicGroup: 'original', restoreAiWarmth: '0', restoreAiReduceWrinkles: true, restoreProfileMode: 'off', restoreProfileGender: '', restoreProfileAge: '', restoreProfileBirthPlace: '', restoreProfileAppearance: '',
     restoreBackend: 'jetson', restoreAiModel: 'klein', restoreAiPrompt: '', restoreAiOutputSize: '1536', restoreAiHighQuality: false
   };
   const sliders = ['restoreAutoStrength', 'restoreFaceStrength', 'sharpen', 'contrast',
@@ -615,6 +616,8 @@
     peopleTools.section.hidden=!generative;
     el('restoreMethodSection').hidden = !generativeAvailable;
     modal.dataset.provider = generative ? 'comfyui' : 'jetson';
+    el('restoreAiWarmthControl').hidden = el('restoreAiModel').value !== 'qwen';
+    el('restoreProfileFields').hidden = el('restoreProfileMode').value !== 'override';
     el('restoreAiSettings').hidden = !generative || !generativeAvailable;
     el('restoreStandardInputNotice').hidden = !generative || !standardInput;
     el('restoreRegionPromptControl').hidden = !generative;
@@ -706,7 +709,7 @@
   function serialize(settings) {
     if (settings.restoreBackend === 'comfyui') {
       if(settings.restoreRepair&&!settings.repairMask)throw new Error('Mark the selected areas first.');
-      return { action:settings.restoreAction, color_strength:Number(settings.restoreColorStrength)/100, backend: 'comfyui', ai_model: settings.restoreAiModel, ai_prompt: settings.restoreAiPrompt, ai_quality: settings.restoreAiHighQuality ? 'high' : 'standard',
+      return { action:settings.restoreAction, color_strength:Number(settings.restoreColorStrength)/100, backend: 'comfyui', ai_model: settings.restoreAiModel, ai_color_mode: settings.restoreAiColorMode, ai_ethnic_group: settings.restoreAiEthnicGroup, ai_warmth: Number(settings.restoreAiWarmth), ai_reduce_wrinkles: settings.restoreAiReduceWrinkles, ai_profile_mode: settings.restoreProfileMode, ai_profile: { gender: settings.restoreProfileGender, age: settings.restoreProfileAge, birthPlace: settings.restoreProfileBirthPlace, appearance: settings.restoreProfileAppearance }, ai_prompt: settings.restoreAiPrompt, ai_quality: settings.restoreAiHighQuality ? 'high' : 'standard',
         people:JSON.parse(settings.restorePeople||'[]'),
         repair_enabled:settings.restoreRepair, repair_mask:settings.repairMask||null, region_prompt:settings.restoreRegionPrompt, repair_feather:Number(settings.restoreFeather)/1024,
         ai_output_size: Number(settings.restoreAiOutputSize), source_photo: memorial?.photo,
@@ -1238,6 +1241,13 @@
         typeof item.settings[id] === 'boolean' :
         id === 'restoreBackend' ? ['jetson', 'comfyui'].includes(item.settings[id]) :
         id === 'restoreAction' ? ['restore','restore_color','color_only'].includes(item.settings[id]) :
+        id === 'restoreAiColorMode' ? ['original', 'color', 'monochrome'].includes(item.settings[id]) :
+        id === 'restoreAiEthnicGroup' ? ['original', 'Vietnamese', 'Chinese', 'Asian', 'Caucasian', 'African'].includes(item.settings[id]) :
+        id === 'restoreProfileMode' ? ['off', 'override'].includes(item.settings[id]) :
+        id === 'restoreProfileGender' ? ['', 'Male', 'Female', 'Other'].includes(item.settings[id]) :
+        id === 'restoreProfileBirthPlace' ? typeof item.settings[id] === 'string' && item.settings[id].length <= 255 :
+        id === 'restoreProfileAppearance' ? typeof item.settings[id] === 'string' && item.settings[id].length <= 1000 :
+        id === 'restoreProfileAge' ? item.settings[id] === '' || (Number.isInteger(Number(item.settings[id])) && Number(item.settings[id]) >= 0 && Number(item.settings[id]) <= 130) :
         id === 'restoreAiModel' ? ['klein', 'qwen'].includes(item.settings[id]) :
         id === 'restoreAiPrompt' ? typeof item.settings[id] === 'string' && item.settings[id].length <= 2000 :
         id === 'restoreRegionPrompt' ? typeof item.settings[id] === 'string' && item.settings[id].length <= 2000 :
@@ -1472,7 +1482,7 @@
       restoreAction:s.action || 'restore', restoreColorStrength:String(Math.round((s.color_strength ?? 1)*100)),
       restoreRegionPrompt:s.region_prompt||'', restoreRepair:!!s.generative_mask,
       restorePeople:JSON.stringify(s.people||[]),
-      restoreAiPrompt: s.ai_prompt || '', restoreAiOutputSize: String(s.ai_output_size || 1536), restoreAiHighQuality: s.ai_quality === 'high' });
+      restoreAiColorMode: s.ai_color_mode || 'original', restoreAiEthnicGroup: s.ai_ethnic_group || 'original', restoreAiWarmth: String(s.ai_warmth || 0), restoreAiReduceWrinkles: s.ai_reduce_wrinkles !== false, restoreProfileMode: s.ai_profile?.mode || 'off', restoreProfileGender: s.ai_profile?.gender || '', restoreProfileAge: s.ai_profile?.age ?? '', restoreProfileBirthPlace: s.ai_profile?.birthPlace || '', restoreProfileAppearance: s.ai_profile?.appearance || '', restoreAiPrompt: s.ai_prompt || '', restoreAiOutputSize: String(s.ai_output_size || 1536), restoreAiHighQuality: s.ai_quality === 'high' });
     if(s.generative_mask){
       const restoredMask=new Image();await new Promise((resolve,reject)=>{restoredMask.onload=resolve;restoredMask.onerror=reject;restoredMask.src=`data:image/png;base64,${s.generative_mask}`;});
       maskLayer.getContext('2d').drawImage(restoredMask,0,0,maskLayer.width,maskLayer.height);saveMask();drawMask();

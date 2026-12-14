@@ -6,12 +6,12 @@ const path = require('path');
 const sharp = require('sharp');
 const { createComfyuiRestoration } = require('../utils/comfyuiRestoration');
 
-test('high quality generates at the selected size with aligned references for both models and separate cached inputs', async t => {
+test('high quality generates at the selected size with aligned references for Klein and separate cached inputs', async t => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'lotus-hq-canvas-'));
   t.after(() => fs.rm(directory, { recursive: true, force: true }));
   const file = path.join(directory, 'source.png');
   await sharp({ create: { width: 706, height: 528, channels: 3, background: '#999' } }).png().toFile(file);
-  for (const model of ['klein', 'qwen']) {
+  for (const model of ['klein']) {
     let upload, graph, uploads = 0;
     const adapter = createComfyuiRestoration({ client: {
       post: async (url, body) => {

@@ -376,13 +376,65 @@
               </select>
               <p class="rm-help" data-i18n-ui>Klein is faster. Qwen uses Natural color finishing. For old portraits, describe age, hairstyle and headwear in the instructions.</p>
               <p class="rm-help" data-i18n-ui>Choose Restore, Restore + Color, or Color Only above. Restore keeps monochrome photos monochrome. Color Only retains source detail and dimensions.</p>
+              <label for="restoreAiColorMode" class="rm-help" data-i18n-ui>Output color</label>
+              <select id="restoreAiColorMode" class="rm-select" aria-describedby="restoreAiColorHelp">
+                <option value="original" data-i18n-ui>As original</option>
+                <option value="monochrome" data-i18n-ui>Black &amp; white</option>
+                <option value="color" data-i18n-ui>Color</option>
+              </select>
+              <p id="restoreAiColorHelp" class="rm-help" data-i18n-ui>As original preserves source colors. Color rebuilds natural colors in faded or discolored photos with either AI model. Black and white removes color. This choice overrides conflicting color instructions.</p>
+              <label for="restoreAiEthnicGroup" class="rm-help" data-i18n-ui>Ethnic group</label>
+              <select id="restoreAiEthnicGroup" class="rm-select">
+                <option value="original" selected data-i18n-ui>As in original photo</option>
+                <option value="Vietnamese" data-i18n-ui>Vietnamese</option>
+                <option value="Chinese" data-i18n-ui>Chinese</option>
+                <option value="Asian" data-i18n-ui>East Asian</option>
+                <option value="Caucasian" data-i18n-ui>White / European</option>
+                <option value="African" data-i18n-ui>Black / African</option>
+              </select>
+              <label for="restoreProfileMode" class="rm-help" data-i18n-ui>Person profile</label>
+              <select id="restoreProfileMode" class="rm-select" aria-describedby="restoreProfileSummary restoreProfileHelp">
+                <option value="off" selected data-i18n-ui>As in original photo</option>
+                <option value="override" data-i18n-ui>Custom photo details</option>
+              </select>
+              <p id="restoreProfileSummary" class="rm-profile-summary" aria-live="polite"></p>
+              <div id="restoreProfileFields" hidden>
+                <label for="restoreProfileGender" class="rm-help" data-i18n-ui>Gender</label>
+                <select id="restoreProfileGender" class="rm-select">
+                  <option value="" data-i18n-ui>Not specified</option>
+                  <option value="Male" data-i18n-ui>Male</option>
+                  <option value="Female" data-i18n-ui>Female</option>
+                  <option value="Other" data-i18n-ui>Other</option>
+                </select>
+                <label for="restoreProfileAge" class="rm-help" data-i18n-ui>Age in this photo (optional)</label>
+                <input id="restoreProfileAge" class="rm-select" type="number" min="0" max="130" step="1">
+                <label for="restoreProfileBirthPlace" class="rm-help" data-i18n-ui>Birthplace (optional)</label>
+                <input id="restoreProfileBirthPlace" class="rm-select" type="text" maxlength="255">
+                <label for="restoreProfileAppearance" class="rm-help" data-i18n-ui>Confirmed appearance (optional)</label>
+                <textarea id="restoreProfileAppearance" class="rm-ai-prompt" rows="3" maxlength="1000" aria-describedby="restoreProfileAppearanceHelp"></textarea>
+                <p id="restoreProfileAppearanceHelp" class="rm-help" data-i18n-ui>Describe known facial hair, hairstyle, headwear or clothing. Enter only details you can confirm.</p>
+              </div>
+              <p id="restoreProfileHelp" class="rm-help" data-i18n-ui>As in original photo preserves the source appearance . Custom details apply only to this restoration and are sent to the AI service; the library image stays unchanged.</p>
+              <label class="rm-toggle">
+                <input type="checkbox" id="restoreAiReduceWrinkles" checked aria-describedby="restoreAiWrinklesHelp">
+                <span><strong data-i18n-ui>Reduce wrinkles</strong><span id="restoreAiWrinklesHelp" class="rm-help" data-i18n-ui>Soften excess wrinkles and avoid adding new lines. Preserve the person's age, identity and natural skin texture.</span></span>
+              </label>
               <label for="restoreAiPrompt" class="rm-help" data-i18n-ui>Additional instructions (optional)</label>
               <textarea id="restoreAiPrompt" class="rm-ai-prompt" rows="4" maxlength="2000" aria-describedby="restoreAiHelp"></textarea>
               <p id="restoreAiHelp" class="rm-help" data-i18n-ui>Leave blank for natural photo and clothing restoration. Preserve ethnicity, facial features and natural skin tone. AI can still alter details; compare before applying.</p>
               <label class="rm-toggle">
                 <input type="checkbox" id="restoreAiHighQuality" aria-describedby="restoreAiQualityHelp">
-                <span><strong data-i18n-ui>High quality</strong><span id="restoreAiQualityHelp" class="rm-help" data-i18n-ui>Generate at the saved image size first. The preview takes longer; the final uses the same image without extra AI processing.</span></span>
+                <span><strong data-i18n-ui>High quality</strong><span id="restoreAiQualityHelp" class="rm-help" data-i18n-ui>Klein generates at the saved image size. Qwen restores at its native working size, then detail-upscales the result. Saving reuses the full-resolution image.</span></span>
               </label>
+              <div id="restoreAiWarmthControl" hidden>
+                <label for="restoreAiWarmth" class="rm-help" data-i18n-ui>Warmth</label>
+                <select id="restoreAiWarmth" class="rm-select" aria-describedby="restoreAiWarmthHelp">
+                  <option value="0" selected data-i18n-ui>Neutral (default)</option>
+                  <option value="1.5" data-i18n-ui>A touch warmer</option>
+                  <option value="3" data-i18n-ui>Slightly warmer</option>
+                </select>
+                <p id="restoreAiWarmthHelp" class="rm-help" data-i18n-ui>Optional for this photo. Generate a new preview after changing warmth.</p>
+              </div>
               <label for="restoreAiOutputSize" class="rm-help" data-i18n-ui>Saved image size (long edge)</label>
               <select id="restoreAiOutputSize" class="rm-select">
                 <option value="1024" data-i18n-ui>1024 px</option>
