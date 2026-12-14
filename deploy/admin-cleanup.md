@@ -16,6 +16,19 @@ photos after expired sessions no longer reference them.
 
 ## Enable Docker image cleanup on the Linux Docker host
 
+On an existing deployment, the setup script configures the private token, starts
+the helper and updates `deploy_patch.sh` to retain both compose files on future
+patch deployments:
+
+```sh
+bash deploy/enable-docker-maintenance.sh /srv/docker/image-restore .env
+```
+
+Use `.env.hetzner` as the last argument if that is the deployment's env file.
+The script keeps owner-only backups, never prints the token, and verifies a
+read-only scan. It does not delete any Docker images or application files.
+The manual equivalent is described below.
+
 File/cache cleanup needs no additional configuration. Docker cleanup is disabled
 until the internal helper is enabled. It removes only dangling, untagged images
 older than 24 hours, rechecks the scanned image IDs and uses non-forced deletion.
