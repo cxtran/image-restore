@@ -1,5 +1,47 @@
 # Restoration editor migration
 
+**Save enhanced image** now prepares the selected preview at the saved size and
+commits it in one action. The image is still finalized and validated before
+saving, and the per-version generation recipe is recorded. **Keep preview as
+final** instead saves the exact preview with **Save preview image**.
+
+Final saves now retain a per-version generation recipe in `image_versions.operations_json`:
+validated settings, user and negative prompts, actual seed, source filename and
+SHA-256, model workflow and effective prompt, selected variation, final dimensions
+and finishing method. The record is durable beyond browser/session cleanup and
+requires no database migration. Owner-only
+`GET /api/images/:id/restore/versions/:versionNum/settings` loads the record.
+Submitting `saved_version` revalidates ownership and the source checksum, restores
+the saved parameters server-side, and reuses the recorded effective prompt.
+Changed source bytes are rejected rather than silently reproducing against a new
+image. The original source or its saved library version must remain available.
+
+In Image Enhancement, expand **Saved image settings**, choose a version and
+**Load settings**, then **Restore Photo**. The library overflow menu also offers
+**Reload saved settings**. Changes to a loaded setting switch back to normal
+editable generation. Seed is exposed under Photo details (blank means random).
+Old versions can reuse the settings they already recorded; an effective workflow
+cannot be reconstructed retroactively when it was never saved. Matching pixels
+also depends on unchanged model weights, runtime and inference behavior.
+
+Generative AI Output settings now include **Allow pose and composition changes**
+and **Output aspect ratio**. Keep the default original ratio with composition
+changes off for faithful restoration. Enable changes for intentional pose edits,
+or choose a portrait, square or landscape ratio to allow reframing automatically.
+The Enhanced frame updates immediately when the ratio changes, before generation.
+The enhancement form now uses Generative AI only. Standard method selection,
+Action, Standard adjustments and the Standard input handoff are hidden. If the
+AI service is unavailable the form disables generation instead of falling back
+to Standard. Standard API endpoints remain available for existing integrations.
+The source is fitted without stretching into the generation canvas; generated
+output keeps its new frame through preview and saving. Qwen's composition check
+and source-position color matching are skipped for intentional reframing.
+Selected-area masks, person rectangles and Color Only cannot be combined with
+reframing because their coordinates and compositing depend on the original frame.
+Presets and recovered sessions retain both settings. Existing API callers retain
+the original-frame behavior unless they opt in with `ai_allow_composition` or
+`ai_aspect_ratio`.
+
 The Image Restore Studio Enhance button now opens the complete Lotus Memories
 restoration editor. This migration copies tools and workflow only; Lotus photos,
 accounts and historical records are not imported or changed.

@@ -5,7 +5,7 @@ const validId = id => typeof id === 'string' && /^(?:ai-)?[a-f0-9-]{36}$/.test(i
 function createRestorationSessions(root) {
   let writes = Promise.resolve();
   const snapshots = new Map(), buffers = new Map();
-  const fields = ['id', 'userId', 'memorialId', 'settings', 'mode', 'sourcePhoto', 'sourceStamp', 'created', 'lastStatus', 'finished', 'committed', 'localFile', 'masterFile', 'outputSize', 'stageFiles', 'cancelRequested', 'requestKey', 'fingerprint', 'batchId', 'batchIndex', 'batchCount', 'parentId', 'preparationWarnings', 'preparationSeconds'];
+  const fields = ['id', 'userId', 'memorialId', 'settings', 'generation', 'mode', 'sourcePhoto', 'sourceStamp', 'created', 'lastStatus', 'finished', 'committed', 'localFile', 'masterFile', 'outputSize', 'stageFiles', 'cancelRequested', 'requestKey', 'fingerprint', 'batchId', 'batchIndex', 'batchCount', 'parentId', 'preparationWarnings', 'preparationSeconds'];
   async function load() {
     await fs.mkdir(root, { recursive: true, mode: 0o700 });
     const jobs = [];

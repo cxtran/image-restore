@@ -74,9 +74,13 @@ function getAssetVersion() {
     'restoration-geometry.js',
     'restoration-people.js',
     'restoration.css',
+    'restoration-workspace.css',
     'studio-theme.css',
     'studio-theme.js',
+    'site-shell.css',
+    'site-shell.js',
     'library.css',
+    'library-ui.js',
     'library-viewer.css',
     'library-viewer.js'
   ];

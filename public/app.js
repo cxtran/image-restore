@@ -200,7 +200,7 @@ const i18n = {
     newPasswordConfirmMismatch: 'New password confirmation does not match.',
     passwordUpdated: 'Password updated successfully.',
     processingFailed: 'Processing failed',
-    heroSubtitle: 'Upload, restore, compare, and download your photos.'
+    heroSubtitle: 'Upload your photos, enhance with AI, and download the results.'
   },
   vi: {
     title: 'Image Restore Studio',
@@ -321,7 +321,7 @@ const i18n = {
     newPasswordConfirmMismatch: 'Xác nhận mật khẩu mới không khớp.',
     passwordUpdated: 'Cập nhật mật khẩu thành công.',
     processingFailed: 'Xử lý thất bại',
-    heroSubtitle: 'Tải lên, khôi phục, so sánh và tải xuống ảnh của bạn.'
+    heroSubtitle: 'Tải ảnh lên, nâng cấp bằng AI và tải xuống kết quả.'
   }
 };
 
@@ -924,7 +924,7 @@ function resetEnhanceAdjustments() {
 function openEnhanceModal() {
   const image = state.images.find(row => Number(row.id) === Number(state.selectedImageId));
   if (image && window.ImageEnhancement) {
-    window.ImageEnhancement.open({ id: image.id, photo: image.original_path.split('/').pop(), versions: image.versions || [] });
+    window.ImageEnhancement.open({ id: image.id, original_name: image.original_name, photo: image.original_path.split('/').pop(), versions: image.versions || [] });
     return;
   }
   if (!state.selectedImageId) return;
@@ -1747,6 +1747,19 @@ function renderImageList() {
       download.textContent = t('download');
       download.onclick = () => downloadImage(row.id);
       menu.appendChild(download);
+      const latestSavedVersion = Math.max(1, ...(row.versions || []).map(version => Number(version.version_num) || 1));
+      if (latestSavedVersion > 1) {
+        const reloadSettings = document.createElement('button');
+        reloadSettings.type = 'button'; reloadSettings.className = 'ghost';
+        reloadSettings.textContent = currentLang === 'vi' ? 'Nạp cài đặt đã lưu' : 'Reload saved settings';
+        reloadSettings.onclick = () => {
+          state.suppressExistingEnhancedPreview = true;
+          setSelectedImage(row, { showCurrentAsEnhanced: false });
+          openEnhanceModal();
+          void window.ImageEnhancement.loadSavedVersion(latestSavedVersion);
+        };
+        menu.append(reloadSettings);
+      }
       if (showAlbumUI) menu.appendChild(buildAlbumMoveControl(row));
       menu.append(editOriginalBtn, deleteBtn);
       window.StudioTools?.addPhotoActions?.(menu, row);

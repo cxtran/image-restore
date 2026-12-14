@@ -2,6 +2,13 @@ const defaultPrompt = 'Restore this old photograph into a clean, sharp, natural 
 
 const identityGuard = 'Identity preservation is required for every person in the image. Preserve the same ethnicity, original natural skin tone, facial structure, eye shape, nose, lips, hair texture, age and distinctive features shown in the source. Do not change race or ethnicity, lighten or darken skin, reshape facial features, or apply beauty standards. Correct photographic fading or color casts without changing the person\'s natural complexion. For black-and-white photos, preserve monochrome unless colorization is explicitly requested; do not guess ethnicity or skin color from the image. When a facial detail is unclear, retain its original appearance rather than inventing a different face. These identity requirements take precedence over additional editing instructions.';
 
+
+function instructionText(options) {
+  if (typeof options.effectivePrompt === 'string') return options.effectivePrompt;
+  const prompt = options.prompt ?? defaultPrompt;
+  return `${prompt}${options.useGuidance === false ? '' : `\n\n${identityGuard}`}${options.negativePrompt ? `\n\nUser negative prompt — avoid the following: ${options.negativePrompt}` : ''}`;
+}
+
 function buildWorkflow(image, options = {}) {
   if (options.model === 'qwen') return buildQwenWorkflow(image, options);
   if (options.model && options.model !== 'klein') throw new Error('Invalid AI model');
@@ -14,8 +21,8 @@ function buildWorkflow(image, options = {}) {
     '3': node('UNETLoader', { unet_name: 'flux-2-klein-4b.safetensors', weight_dtype: 'default' }, 'FLUX.2 Klein 4B distilled'),
     '4': node('CLIPLoader', { clip_name: 'qwen_3_4b.safetensors', type: 'flux2', device: 'default' }, 'Prompt encoder'),
     '5': node('VAELoader', { vae_name: 'flux2-vae.safetensors' }, 'Image encoder'),
-    '6': node('CLIPTextEncode', { text: `${options.prompt || defaultPrompt}\n\n${identityGuard}`, clip: ['4', 0] }, 'Restoration instructions'),
-    '7': node('ConditioningZeroOut', { conditioning: ['6', 0] }, 'Empty negative conditioning'),
+    '6': node('CLIPTextEncode', { text: instructionText(options), clip: ['4', 0] }, 'Restoration instructions'),
+    '7': options.negativePrompt ? node('CLIPTextEncode', { text: options.negativePrompt, clip: ['4', 0] }, 'User negative prompt') : node('ConditioningZeroOut', { conditioning: ['6', 0] }, 'Empty negative conditioning'),
     '8': node('VAEEncode', { pixels: ['2', 0], vae: ['5', 0] }, 'Encode reference photo'),
     '9': node('ReferenceLatent', { conditioning: ['6', 0], latent: ['8', 0] }, 'Preserve source reference'),
     '10': node('ReferenceLatent', { conditioning: ['7', 0], latent: ['8', 0] }, 'Negative source reference'),
@@ -42,8 +49,8 @@ function buildQwenWorkflow(image, options) {
     // Supplying vae here silently scales reference latents to ~1 MP, even
     // when the output is a smaller preview. Bind our exact output-sized
     // latent explicitly below instead, keeping spatial coordinates aligned.
-    '6': node('TextEncodeQwenImageEditPlus', { clip: ['4', 0], image1: ['2', 0], prompt: `${options.prompt || defaultPrompt}\n\n${identityGuard}` }),
-      '7': node('TextEncodeQwenImageEditPlus', { clip: ['4', 0], image1: ['2', 0], prompt: '' }),
+    '6': node('TextEncodeQwenImageEditPlus', { clip: ['4', 0], image1: ['2', 0], prompt: instructionText(options) }),
+      '7': node('TextEncodeQwenImageEditPlus', { clip: ['4', 0], image1: ['2', 0], prompt: options.negativePrompt || '' }),
     '8': node('VAEEncode', { pixels: ['2', 0], vae: ['5', 0] }),
     '9': node('LoraLoaderModelOnly', { model: ['3', 0], lora_name: 'Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors', strength_model: 1 }),
     '10': node('ModelSamplingAuraFlow', { model: ['9', 0], shift: 3.1 }),

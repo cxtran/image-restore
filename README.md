@@ -43,6 +43,11 @@ become library versions while preserving each original. See
 4. `npm start`
 5. Open `http://localhost:4011`
 
+For development, use `npm run dev`. The nodemon configuration watches server
+source only and ignores generated uploads, restoration sessions and timing data,
+so image generation does not restart the server. Refresh the browser after
+frontend edits. For normal use without automatic restarts, run `npm start`.
+
 ## Restore API mode (same pattern as Lotus-memory)
 Set this in `.env`:
 `ESRGAN_URL=https://restore.photokia.com`

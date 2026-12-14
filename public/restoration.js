@@ -73,7 +73,8 @@
     restoreFormat: 'jpg', restorePostFilter: 'none', restoreSaveStages: false,
     restoreDeblurStrength: 0, restoreRepair: false, restoreFeather: 0,
     restoreAiColorMode: 'original', restoreAiEthnicGroup: 'original', restoreAiWarmth: '0', restoreAiReduceWrinkles: true, restoreProfileMode: 'off', restoreProfileGender: '', restoreProfileAge: '', restoreProfileBirthPlace: '', restoreProfileAppearance: '',
-    restoreBackend: 'jetson', restoreAiModel: 'klein', restoreAiPrompt: '', restoreAiOutputSize: '1536', restoreAiHighQuality: false
+    restoreAiNegativePrompt: '', restoreAiUseGuidance: false, restoreAiSeed: '', restoreAiAllowComposition: false, restoreAiAspectRatio: 'original',
+    restoreBackend: 'comfyui', restoreAiModel: 'klein', restoreAiPrompt: '', restoreAiOutputSize: '1536', restoreAiHighQuality: false
   };
   const sliders = ['restoreAutoStrength', 'restoreFaceStrength', 'sharpen', 'contrast',
     'saturation', 'brightness', 'denoise', 'shadows', 'highlights', 'restoreDeblurStrength', 'restoreFeather'];
@@ -93,6 +94,7 @@
   let standardInput = null;
   let aiPreview = null;
   let aiOptions = [];
+  let loadedRecipe = null;
   let recoverableSession = null, recoveryChecked = false;
   function batchEstimate(op, estimate) {
     if (!estimate || op.count < 2) return estimate;
@@ -121,40 +123,18 @@
     previewDirty = false; dirty(true); renderAiOptions(); schedulePreviewFit();
     try { sessionStorage.setItem(`lotus.restore.selection.${memorial.id}`, option.jobId); } catch (_) { }
   }
-  function renderFooterOptions() {
-    const choices = aiOptions.length ? aiOptions : (!previewDirty && aiPreview ? [aiPreview] : []);
-    for (const id of ['restoreAfterOptions']) {
-      const container = el(id);
-      container.replaceChildren();
-      container.hidden = choices.length < 2;
-      if (container.hidden) continue;
-      choices.forEach((option, index) => {
-        const button = document.createElement('button');
-        button.type = 'button'; button.className = 'rm-footer-option';
-        button.textContent = String(index + 1);
-        button.title = `${window.LotusI18n?.text('Option') || 'Option'} ${index + 1}`;
-        button.setAttribute('aria-label', button.title);
-        button.setAttribute('aria-pressed', String(option.jobId === aiPreview?.jobId));
-        button.disabled = !!active || previewDirty || option.key !== settingsKey();
-        button.addEventListener('click', () => {
-          selectAiOption(option);
-          container.children[index]?.focus({ preventScroll: true });
-        });
-        container.appendChild(button);
-      });
-    }
-  }
   function renderAiOptions() {
-    renderFooterOptions();
     const container = el('restoreAiOptions');
     container.replaceChildren(); container.hidden = !aiOptions.length;
     aiOptions.forEach((option, index) => {
       const button = document.createElement('button');
       button.type = 'button'; button.className = 'rm-ai-option';
       button.setAttribute('aria-pressed', String(option.jobId === aiPreview?.jobId));
-      button.disabled = !!active;
+      button.setAttribute('aria-label', `${window.LotusI18n?.text('Option') || 'Option'} ${index + 1}`);
+      button.title = button.getAttribute('aria-label');
+      button.disabled = !!active || previewDirty || option.key !== settingsKey();
       const image = document.createElement('img'); image.src = `/uploads/${option.file}`; image.alt = '';
-      const label = document.createElement('span'); label.textContent = `${window.LotusI18n?.text('Option') || 'Option'} ${index + 1}`;
+      const label = document.createElement('span'); label.textContent = String(index + 1);
       button.append(image, label);
       button.addEventListener('click', () => {
         selectAiOption(option);
@@ -164,24 +144,13 @@
     });
   }
   let generativeAvailable = false, availabilityTimer = null, appliedAvailability = null;
-  const generativeOption = document.createElement('option');
-  generativeOption.value = 'comfyui'; generativeOption.textContent = 'Generative AI'; generativeOption.dataset.i18nUi = '';
   function applyAvailability() {
     if (active) return;
     const changed = appliedAvailability !== generativeAvailable;
     appliedAvailability = generativeAvailable;
-    if (!generativeAvailable && el('restoreBackend').value === 'comfyui') {
-      clearStandardInput(); el('restoreBackend').value = 'jetson'; dirty();
-    }
-    if (generativeAvailable && !generativeOption.isConnected) {
-      const selected = el('restoreBackend').value || 'jetson';
-      generativeOption.selected = false;
-      el('restoreBackend').appendChild(generativeOption);
-      el('restoreBackend').value = selected;
-    }
-    if (!generativeAvailable) generativeOption.remove();
+    el('restoreBackend').value = 'comfyui';
     syncValues();
-    el('restoreUseStandardInput').hidden = !generativeAvailable || el('restoreBackend').value !== 'jetson' || previewDirty || !preview || preview.key !== settingsKey();
+    el('restoreUseStandardInput').hidden = true;
     if (changed) renderPresets();
   }
   async function refreshAvailability() {
@@ -193,11 +162,12 @@
       if (typeof result.generative !== 'boolean') return;
       available = result.generative;
     }
-    // A failure reaching Lotus Memory is not evidence PowerSpec is offline.
-    // Only a successful availability response may remove the AI controls.
+    // A transient request failure does not replace a confirmed service state.
     catch (_) { return; }
     if (!memorial || token !== session) return;
     generativeAvailable = available;
+    const availabilityStatus = el('restoreAvailabilityStatus');
+    if (availabilityStatus) { availabilityStatus.textContent = available ? '' : 'Generative AI is unavailable. Please try again when the service is online.'; }
     if (active) syncValues();
     else applyAvailability();
     if (!recoveryChecked && !active) void findRecoverableSession(token);
@@ -527,14 +497,16 @@
     const originalRatio = before.naturalWidth / before.naturalHeight || 0.75;
     const ratios = cards.map(card => {
       const image = card.querySelector('.rm-img');
+      if (image.id === 'restoreAfter' && (previewDirty || !image.naturalWidth)) {
+        const ratio = el('restoreAiAspectRatio').value;
+        if (ratio !== 'original') { const [w, h] = ratio.split(':').map(Number); return w / h; }
+        return originalRatio;
+      }
       return image.naturalWidth / image.naturalHeight || originalRatio;
     });
     const stages = cards.map(card => card.querySelector('.rm-photo-stage'));
-    const imageHeight = Math.max(1, Math.floor(Math.min(
-      ...stages.map(stage => stage.clientHeight - 24),
-      ...stages.map((stage, index) => (stage.clientWidth - 24) / ratios[index])
-    )));
     cards.forEach((card, index) => {
+      const imageHeight = Math.max(1, Math.floor(Math.min(stages[index].clientHeight - 24, (stages[index].clientWidth - 24) / ratios[index])));
       const width = imageHeight * ratios[index];
       const frame = card.querySelector('.rm-frame');
       frame.style.width = `${width}px`;
@@ -590,11 +562,12 @@
     schedulePreviewFit();
   }
   function busy(value) {
+    el('restoreAiCount').querySelectorAll('input').forEach(input => { input.disabled = value; });
     if(value)peopleTools.stop();
     sourceSelect.disabled = value;
     if (value) stopMaskEditing();
     el('restoreSettings').disabled = value;
-    el('restoreSubmit').disabled = value || !el('restoreBefore').naturalWidth;
+    el('restoreSubmit').disabled = value || !generativeAvailable || !el('restoreBefore').naturalWidth;
     el('restoreReset').disabled = value;
     el('applyRestoreBtn').disabled = value || failed?.mode === 'full';
     el('restoreCancel').hidden = !value;
@@ -606,19 +579,25 @@
     el('restoreClose').disabled = active?.phase === 'commit';
     el('restoreDiscard').disabled = active?.phase === 'commit';
     modal.setAttribute('aria-busy', String(value));
+    updateWorkspaceChrome();
     renderAiOptions();
     if (!value) applyAvailability();
   }
   function syncValues() {
     el('restoreColorStrengthControl').hidden = el('restoreAction').value !== 'color_only';
     const generative = el('restoreBackend').value === 'comfyui';
+    if (el('restoreAiAspectRatio').value !== 'original') el('restoreAiAllowComposition').checked = true;
+    actionControls.hidden = true;
     selectedArea.hidden=!generative&&el('restoreAction').value==='color_only';
     peopleTools.section.hidden=!generative;
-    el('restoreMethodSection').hidden = !generativeAvailable;
+    el('restoreMethodSection').hidden = true;
     modal.dataset.provider = generative ? 'comfyui' : 'jetson';
     el('restoreAiWarmthControl').hidden = el('restoreAiModel').value !== 'qwen';
     el('restoreProfileFields').hidden = el('restoreProfileMode').value !== 'override';
-    el('restoreAiSettings').hidden = !generative || !generativeAvailable;
+    el('restoreAiSettings').hidden = false;
+    const availabilityStatus = el('restoreAvailabilityStatus');
+    if (availabilityStatus) availabilityStatus.hidden = generativeAvailable;
+    if (!active) el('restoreSubmit').disabled = !generativeAvailable || !el('restoreBefore').naturalWidth;
     el('restoreStandardInputNotice').hidden = !generative || !standardInput;
     el('restoreRegionPromptControl').hidden = !generative;
     el('restoreRepair').closest('label').querySelector('strong').textContent = generative ? 'Edit selected area (AI)' : 'Repair damaged areas (LaMa)';
@@ -630,6 +609,8 @@
     el('restoreRepairTools').hidden = !el('restoreRepair').checked;
     if (!el('restoreRepair').checked && originalSurface.dataset.personSelecting!=='true') stopMaskEditing();
     updateAdvancedNotice();
+    schedulePreviewFit();
+    updateWorkspaceChrome();
   }
   function values() {
     const settings = Object.fromEntries(Object.keys(defaults).map(id => [id,
@@ -652,7 +633,7 @@
     for (const [id, fallback] of Object.entries(defaults)) {
       const input = el(id), value = settings[id] ?? fallback;
       if (typeof fallback === 'boolean') input.checked = value === true;
-      else input.value = id === 'restoreBackend' && value === 'comfyui' && !generativeAvailable ? 'jetson' : value;
+      else input.value = id === 'restoreBackend' ? 'comfyui' : value;
     }
     resize(false);
     peopleTools.load();
@@ -660,6 +641,7 @@
   }
   function settingsKey() { return JSON.stringify(values()); }
   function dirty(keepPreview = false) {
+    if (!keepPreview) loadedRecipe = null;
     const partialBatch = keepPreview && !active && failed?.mode === 'preview' && failed.count > 1 && failed.index < failed.count ? failed : null;
     if (!keepPreview) {
       clearAiOptions();
@@ -676,15 +658,14 @@
     el('restoreFullCompare').hidden = !matches;
     el('restoreKeepPreviewControl').hidden = !canKeep;
     if (!canKeep) el('restoreKeepPreview').checked = false;
-    el('restoreUseStandardInput').hidden = !generativeAvailable || el('restoreBackend').value !== 'jetson' || !matches;
+    el('restoreUseStandardInput').hidden = true;
     el('applyRestoreBtn').style.visibility = matches ? 'visible' : 'hidden';
-    el('applyRestoreBtn').textContent = canKeep && el('restoreKeepPreview').checked ? 'Use Preview Image' :
-      el('restoreBackend').value === 'comfyui' && !preview?.fullJobId ? 'Prepare final image' : 'Use Enhanced Image';
+    el('applyRestoreBtn').textContent = canKeep && el('restoreKeepPreview').checked ? 'Save preview image' : 'Save enhanced image';
     if (!active && !partialBatch) el('restoreProgressRow').style.visibility = 'hidden';
     el('restorePreviewNote').textContent = preview && !matches ?
       'Settings changed. Generate a new preview.' :
       el('restoreBackend').value === 'comfyui' ? (preview?.fullJobId ?
-        'Review this final AI image, then choose Use Enhanced Image to apply it.' :
+        'Save enhanced image prepares and saves the selected result in one step.' :
         el('restoreAiHighQuality').checked ? 'High quality: the preview comes from the full-resolution image. Saving uses that same image without further AI processing.' :
         el('restoreAiModel').value === 'qwen' ? 'The final image uses AI upscaling to improve detail without regenerating the photo. Review it before applying.' :
           'Klein enlarges the selected preview without additional AI processing.') :
@@ -694,6 +675,7 @@
       el('restorePreviewNote').textContent = 'The exact preview will be saved at its displayed resolution. No new AI generation.';
       el('restorePreviewNote').title = el('restorePreviewNote').textContent;
     }
+    updateWorkspaceChrome();
   }
   function reset() {
     el('restoreAiCount').querySelector('input[value="1"]').checked = true;
@@ -709,7 +691,7 @@
   function serialize(settings) {
     if (settings.restoreBackend === 'comfyui') {
       if(settings.restoreRepair&&!settings.repairMask)throw new Error('Mark the selected areas first.');
-      return { action:settings.restoreAction, color_strength:Number(settings.restoreColorStrength)/100, backend: 'comfyui', ai_model: settings.restoreAiModel, ai_color_mode: settings.restoreAiColorMode, ai_ethnic_group: settings.restoreAiEthnicGroup, ai_warmth: Number(settings.restoreAiWarmth), ai_reduce_wrinkles: settings.restoreAiReduceWrinkles, ai_profile_mode: settings.restoreProfileMode, ai_profile: { gender: settings.restoreProfileGender, age: settings.restoreProfileAge, birthPlace: settings.restoreProfileBirthPlace, appearance: settings.restoreProfileAppearance }, ai_prompt: settings.restoreAiPrompt, ai_quality: settings.restoreAiHighQuality ? 'high' : 'standard',
+      return { action:'restore', backend: 'comfyui', ai_model: settings.restoreAiModel, ai_color_mode: settings.restoreAiColorMode, ai_ethnic_group: settings.restoreAiEthnicGroup, ai_warmth: Number(settings.restoreAiWarmth), ai_reduce_wrinkles: settings.restoreAiReduceWrinkles, ai_profile_mode: settings.restoreProfileMode, ai_profile: { gender: settings.restoreProfileGender, age: settings.restoreProfileAge, birthPlace: settings.restoreProfileBirthPlace, appearance: settings.restoreProfileAppearance }, ai_prompt: settings.restoreAiPrompt, ai_negative_prompt: settings.restoreAiNegativePrompt, ...(settings.restoreAiSeed !== '' ? { ai_seed: Number(settings.restoreAiSeed) } : {}), ai_use_guidance: settings.restoreAiUseGuidance, ai_allow_composition: settings.restoreAiAllowComposition, ai_aspect_ratio: settings.restoreAiAspectRatio, ai_quality: settings.restoreAiHighQuality ? 'high' : 'standard',
         people:JSON.parse(settings.restorePeople||'[]'),
         repair_enabled:settings.restoreRepair, repair_mask:settings.repairMask||null, region_prompt:settings.restoreRegionPrompt, repair_feather:Number(settings.restoreFeather)/1024,
         ai_output_size: Number(settings.restoreAiOutputSize), source_photo: memorial?.photo,
@@ -860,17 +842,18 @@
   }
   async function run(mode, resume, count = 1, replacement = null) {
     if (!memorial || active) return;
+    if (!generativeAvailable) { notice('Generative AI is unavailable. Please try again when the service is online.'); return; }
     const settings = resume?.settings || (mode === 'preview-save' ? aiPreview?.settings : mode === 'full' ? preview?.settings : values());
     if (!settings) return;
-    if (![1, 2, 3].includes(count) || (count > 1 && (mode !== 'preview' || settings.restoreBackend !== 'comfyui'))) return;
+    if (![1, 2, 3, 4, 5].includes(count) || (count > 1 && (mode !== 'preview' || settings.restoreBackend !== 'comfyui'))) return;
     if (mode === 'preview' && !resume && !replacement) clearAiOptions();
     let body;
-    try { body = serialize(settings); } catch (error) { notice(error.message); return; }
+    try { body = serialize(settings); if (loadedRecipe && mode === 'preview') body.saved_version = loadedRecipe.version; } catch (error) { notice(error.message); return; }
     const op = resume || {
       mode, settings: Object.freeze({ ...settings }), key: key(), session, count, index: 0,
       completedIndices: new Set(), failedIndices: new Map(), optionRetries: 0,
       batchId: replacement?.batchId || (mode !== 'preview' ? preview?.batchId : null) || key(), replacement,
-      seedBase: window.crypto.getRandomValues(new Uint32Array(1))[0],
+      seedBase: settings.restoreAiSeed === '' ? window.crypto.getRandomValues(new Uint32Array(1))[0] : Number(settings.restoreAiSeed),
       base: `/api/images/${memorial.id}/restore`, parent: preview?.jobId,
       ...(mode === 'full' && preview?.fullJobId ? { jobId: preview.fullJobId, reviewed: true } : {})
     };
@@ -926,7 +909,7 @@
               if (choice) choice.full = { ...preview };
               el('restoreAfterRes').textContent = `${el('restoreAfter').naturalWidth}×${el('restoreAfter').naturalHeight} · ${window.LotusI18n?.text('Ready to apply') || 'Ready to apply'}`;
               dirty(true);
-              return;
+              op.reviewed = true;
             }
             op.phase = 'commit';
             busy(true);
@@ -1109,9 +1092,11 @@
       sourceSelect.add(new Option(`Version ${version.version_num}`, photo));
     }
     sourceSelect.value = memorial.photo;
+    populateSavedVersions();
     recoverableSession = null; recoveryChecked = false; el('restoreSessionRecovery').hidden = true;
     generativeAvailable = false;
-    generativeOption.remove();
+    el('restoreAvailabilityStatus').textContent = 'Checking Generative AI availability…';
+
     session += 1;
     failed = null; preview = null; active = null; previewDirty = true;
     modal.style.display = 'flex';
@@ -1160,6 +1145,7 @@
     el('restoreCompareImage').hidden = false;
     el('restoreCompare').setAttribute('aria-pressed', 'true');
     el('restoreCompareStatus').textContent = 'Showing original';
+    previewHint.textContent = window.LotusI18n?.text('Showing original') || 'Showing original';
   }
   function endCompare() {
     modal.classList.remove('rm-comparing');
@@ -1168,6 +1154,7 @@
     el('restoreCompareImage').hidden = true;
     el('restoreCompare').setAttribute('aria-pressed', 'false');
     el('restoreCompareStatus').textContent = '';
+    previewHint.textContent = window.LotusI18n?.text('Preview & compare') || 'Preview & compare';
   }
   const compare = el('restoreCompare');
   async function loadHistory(append = false) {
@@ -1248,8 +1235,10 @@
         id === 'restoreProfileBirthPlace' ? typeof item.settings[id] === 'string' && item.settings[id].length <= 255 :
         id === 'restoreProfileAppearance' ? typeof item.settings[id] === 'string' && item.settings[id].length <= 1000 :
         id === 'restoreProfileAge' ? item.settings[id] === '' || (Number.isInteger(Number(item.settings[id])) && Number(item.settings[id]) >= 0 && Number(item.settings[id]) <= 130) :
+        id === 'restoreAiAspectRatio' ? ['original','1:1','4:5','3:4','2:3','4:3','3:2','16:9','9:16'].includes(item.settings[id]) :
+        id === 'restoreAiSeed' ? item.settings[id] === '' || (Number.isSafeInteger(Number(item.settings[id])) && Number(item.settings[id]) >= 0) :
         id === 'restoreAiModel' ? ['klein', 'qwen'].includes(item.settings[id]) :
-        id === 'restoreAiPrompt' ? typeof item.settings[id] === 'string' && item.settings[id].length <= 2000 :
+        ['restoreAiPrompt', 'restoreAiNegativePrompt'].includes(id) ? typeof item.settings[id] === 'string' && item.settings[id].length <= 2000 :
         id === 'restoreRegionPrompt' ? typeof item.settings[id] === 'string' && item.settings[id].length <= 2000 :
         id === 'restorePeople' ? typeof item.settings[id] === 'string' && item.settings[id].length < 16000 :
         id === 'restoreAiOutputSize' ? ['1024', '1536'].includes(String(item.settings[id])) :
@@ -1277,7 +1266,7 @@
     const empty = document.createElement('option'); empty.value = ''; empty.textContent = 'Choose a saved preset'; empty.dataset.i18nUi = '';
     el('restorePreset').appendChild(empty);
     for (const preset of presets) {
-      if (preset.settings.restoreBackend === 'comfyui' && !generativeAvailable) continue;
+      if (preset.settings.restoreBackend !== 'comfyui') continue;
       const option = document.createElement('option'); option.value = preset.name; option.textContent = preset.name; option.translate = false;
       el('restorePreset').appendChild(option);
     }
@@ -1462,7 +1451,8 @@
       if (token !== session || active || preview || !memorial) return;
       const saved = result.session;
       if (!saved) { recoveryChecked = false; return; }
-      if (!Array.isArray(saved.choices) || ![1, 2, 3].includes(saved.count)) return;
+      if (saved.settings?.backend !== 'comfyui') return;
+      if (!Array.isArray(saved.choices) || ![1, 2, 3, 4, 5].includes(saved.count)) return;
       recoverableSession = saved; el('restoreSessionRecovery').hidden = false;
     } catch (_) { if (token === session) recoveryChecked = false; }
   }
@@ -1471,6 +1461,13 @@
     recoverableSession = null; el('restoreSessionRecovery').hidden = true;
     if (saved && memorial) await Promise.allSettled(saved.choices.map(choice => request(`/api/images/${memorial.id}/restore/cancel`, { jobId: choice.jobId })));
   });
+  function savedControlValues(s) {
+    return { ...defaults, restoreBackend: s.backend || 'jetson', restoreAiModel: s.ai_model || 'klein',
+      restoreAction:s.action || 'restore', restoreColorStrength:String(Math.round((s.color_strength ?? 1)*100)),
+      restoreRegionPrompt:s.region_prompt||'', restoreRepair:!!s.generative_mask, restoreFeather: Math.round((s.repair_feather || 0) * 1024),
+      restorePeople:JSON.stringify(s.people||[]),
+      restoreAiColorMode: s.ai_color_mode || 'original', restoreAiEthnicGroup: s.ai_ethnic_group || 'original', restoreAiWarmth: String(s.ai_warmth || 0), restoreAiReduceWrinkles: s.ai_reduce_wrinkles !== false, restoreProfileMode: s.ai_profile?.mode || 'off', restoreProfileGender: s.ai_profile?.gender || '', restoreProfileAge: s.ai_profile?.age ?? '', restoreProfileBirthPlace: s.ai_profile?.birthPlace || '', restoreProfileAppearance: s.ai_profile?.appearance || '', restoreAiAllowComposition: !!s.ai_allow_composition, restoreAiAspectRatio: s.ai_aspect_ratio || 'original', restoreAiSeed: String(s.ai_seed ?? ''), restoreAiNegativePrompt: s.ai_negative_prompt || '', restoreAiUseGuidance: s.ai_use_guidance !== false, restoreAiPrompt: s.ai_prompt || '', restoreAiOutputSize: String(s.ai_output_size || 1536), restoreAiHighQuality: s.ai_quality === 'high' };
+  }
   el('restoreResumeSession').addEventListener('click', async () => {
     const saved = recoverableSession;
     if (!saved || active || !memorial || !el('restoreBefore').naturalWidth) return;
@@ -1478,11 +1475,7 @@
     el('restoreSessionRecovery').hidden = true;
     const s = saved.settings;
     el('restoreAiCount').querySelector(`input[value="${saved.count}"]`).checked = true;
-    setValues({ ...defaults, restoreBackend: s.backend || 'jetson', restoreAiModel: s.ai_model || 'klein',
-      restoreAction:s.action || 'restore', restoreColorStrength:String(Math.round((s.color_strength ?? 1)*100)),
-      restoreRegionPrompt:s.region_prompt||'', restoreRepair:!!s.generative_mask,
-      restorePeople:JSON.stringify(s.people||[]),
-      restoreAiColorMode: s.ai_color_mode || 'original', restoreAiEthnicGroup: s.ai_ethnic_group || 'original', restoreAiWarmth: String(s.ai_warmth || 0), restoreAiReduceWrinkles: s.ai_reduce_wrinkles !== false, restoreProfileMode: s.ai_profile?.mode || 'off', restoreProfileGender: s.ai_profile?.gender || '', restoreProfileAge: s.ai_profile?.age ?? '', restoreProfileBirthPlace: s.ai_profile?.birthPlace || '', restoreProfileAppearance: s.ai_profile?.appearance || '', restoreAiPrompt: s.ai_prompt || '', restoreAiOutputSize: String(s.ai_output_size || 1536), restoreAiHighQuality: s.ai_quality === 'high' });
+    setValues(savedControlValues(s));
     if(s.generative_mask){
       const restoredMask=new Image();await new Promise((resolve,reject)=>{restoredMask.onload=resolve;restoredMask.onerror=reject;restoredMask.src=`data:image/png;base64,${s.generative_mask}`;});
       maskLayer.getContext('2d').drawImage(restoredMask,0,0,maskLayer.width,maskLayer.height);saveMask();drawMask();
@@ -1513,7 +1506,7 @@
       if (completedIndices.size < saved.count) {
         const op = { mode: 'preview', settings, key: key(), session: token, count: saved.count, index: 0,
           completedIndices, failedIndices: new Map(), optionRetries: 0, recoveredJobs,
-          seedBase: window.crypto.getRandomValues(new Uint32Array(1))[0], batchId: saved.batchId,
+          seedBase: settings.restoreAiSeed === '' ? window.crypto.getRandomValues(new Uint32Array(1))[0] : Number(settings.restoreAiSeed), batchId: saved.batchId,
           base: `/api/images/${memorial.id}/restore`, originalPhoto: memorial.photo };
         void run('preview', op);
       }
@@ -1534,9 +1527,214 @@
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   });
+  const promptControls = document.createElement('div');
+  promptControls.innerHTML = '<label for="restoreAiSeed" class="rm-help" data-i18n-ui>Seed (blank for random)</label><input id="restoreAiSeed" class="rm-select" type="number" min="0" max="9007199254740991" step="1"><label for="restoreAiNegativePrompt" class="rm-help" data-i18n-ui>Negative prompt (optional)</label><textarea id="restoreAiNegativePrompt" class="rm-ai-prompt" rows="3" maxlength="2000" aria-describedby="restoreNegativeHelp"></textarea><label class="rm-toggle"><input id="restoreAiUseGuidance" type="checkbox"><span><strong data-i18n-ui>Use automatic restoration guidance</strong></span></label><p id="restoreNegativeHelp" class="rm-help" data-i18n-ui>Describe details to avoid. Negative prompts are also included as avoidance instructions because these distilled models use guidance 1. Results vary by model. Automatic guidance adds identity, clothing and photographic quality instructions; it is off by default. Output color and other selected settings still apply.</p>';
+  const framingControls = document.createElement('div');
+  framingControls.innerHTML = '<label class="rm-toggle"><input id="restoreAiAllowComposition" type="checkbox"><span><strong data-i18n-ui>Allow pose and composition changes</strong></span></label><label for="restoreAiAspectRatio" class="rm-help" data-i18n-ui>Output aspect ratio</label><select id="restoreAiAspectRatio" class="rm-select"><option value="original" data-i18n-ui>Same as original</option><option value="1:1">1:1 · Square</option><option value="4:5">4:5 · Portrait</option><option value="3:4">3:4 · Portrait</option><option value="2:3">2:3 · Portrait</option><option value="4:3">4:3 · Landscape</option><option value="3:2">3:2 · Landscape</option><option value="16:9">16:9 · Wide</option><option value="9:16">9:16 · Tall</option></select><p class="rm-help" data-i18n-ui>Enable composition changes for new poses or framing. A different aspect ratio also allows reframing. The original upload is preserved. Reframing cannot be combined with selected-area edits, person rectangles or Color Only.</p>';
+  el('restoreAiSettings').append(framingControls);
+  el('restoreAiSettings').append(promptControls);
+  // Keep guidance together without moving labels, controls or live feedback.
+  const help = document.createElement('details');
+  help.id = 'restoreHelpSection'; help.className = 'rm-section rm-help-section';
+  const helpSummary = document.createElement('summary');
+  helpSummary.textContent = 'Help and Instructions'; helpSummary.dataset.i18nUi = '';
+  help.append(helpSummary);
+  const helpGroups = new Map();
+  const liveHelp = new Set(['restoreStageHint', 'restoreAdvancedNotice']);
+  for (const node of Array.from(modal.querySelectorAll('.rm-help'))) {
+    if (node.textContent.startsWith('Choose Restore, Restore + Color, or Color Only above.')) { node.remove(); continue; }
+    if (node.closest('[data-rm-standard]') || actionControls.contains(node) || node.closest('.rm-section')?.querySelector('#restoreSaveStages')) continue;
+    if (node.closest('#restoreFullView') || node.matches('[role="status"], [aria-live], label') || liveHelp.has(node.id)) continue;
+    if (node.closest('#restoreSessionRecovery, #restoreStandardInputNotice')) continue;
+    const explanation = node.tagName === 'P' || (node.tagName === 'SPAN' && node.closest('label')?.querySelector('strong, textarea'));
+    if (!explanation || node.querySelector('input, select, button, a')) continue;
+    const section = node.closest('.rm-section');
+    const toggle = node.closest('label');
+    const heading = toggle?.querySelector('strong')?.textContent || section?.querySelector(':scope > summary, :scope > .rm-section-title, :scope > label')?.textContent;
+    const groupName = node.closest('#restoreAiSettings') ? 'Generative AI' : node.closest('label[for="restoreRepair"]') ? 'Selected-area corrections' : heading?.trim() || 'Restoring and saving';
+    let group = helpGroups.get(groupName);
+    if (!group) {
+      group = document.createElement('section'); group.className = 'rm-help-topic';
+      const title = document.createElement('h3'); title.textContent = groupName; title.dataset.i18nUi = '';
+      group.append(title); help.append(group); helpGroups.set(groupName, group);
+    }
+    node.classList.add('rm-help-instruction');
+    group.append(node);
+  }
+  el('restoreSettings').append(help);
+  const recipeHelp = document.createElement('p'); recipeHelp.className = 'rm-help rm-help-instruction'; recipeHelp.dataset.i18nUi = '';
+  recipeHelp.textContent = 'Each saved AI image keeps its generation settings on the server. Load a saved image version to reuse its source, prompts, seed and settings, then choose Restore Photo. Editing a loaded setting switches back to normal generation. Matching pixels also requires the same model weights and runtime. The recorded source must still be available.';
+  help.append(recipeHelp);
+  const settingsPanel = el('restoreSettings');
+  settingsPanel.classList.add('rm-settings-designed');
+  const settingsHeading = document.createElement('div'); settingsHeading.className = 'rm-settings-heading';
+  const headingText = document.createElement('h2'); headingText.textContent = 'Enhancement settings'; headingText.dataset.i18nUi = '';
+  settingsHeading.append(headingText); settingsPanel.prepend(settingsHeading);
+  const aiBadge = document.createElement('span'); aiBadge.className = 'rm-ai-badge'; aiBadge.textContent = 'Generative AI'; aiBadge.dataset.i18nUi = ''; settingsHeading.append(aiBadge);
+  el('restoreBackend').hidden = true;
+  modal.querySelector('label[for="restoreBackend"]').hidden = true;
+  const availabilityStatus = document.createElement('p'); availabilityStatus.id = 'restoreAvailabilityStatus'; availabilityStatus.className = 'rm-help'; availabilityStatus.setAttribute('role', 'status');
+  availabilityStatus.textContent = 'Checking Generative AI availability…'; availabilityStatus.dataset.i18nUi = '';
+  settingsHeading.after(availabilityStatus);
+  availabilityStatus.after(el('restoreSessionRecovery'));
+  const savedControls = settingsGroup('Saved image settings', true);
+  savedControls.id = 'restoreSavedSettings';
+  savedControls.innerHTML += '<label for="restoreSavedVersion" class="rm-help" data-i18n-ui>Saved image version</label><select id="restoreSavedVersion" class="rm-select"></select><button type="button" id="restoreLoadSavedSettings" class="btn" data-i18n-ui>Load settings</button><p id="restoreLoadedSettingsStatus" class="rm-help" role="status" aria-live="polite"></p><details id="restoreSavedPromptDetails" hidden><summary data-i18n-ui>Recorded generation prompt</summary><textarea id="restoreSavedEffectivePrompt" class="rm-ai-prompt" rows="6" readonly aria-label="Recorded generation prompt"></textarea></details>';
+  settingsHeading.after(savedControls);
+  el('restoreLoadSavedSettings').addEventListener('click', () => { void loadSavedVersion(el('restoreSavedVersion').value); });
+
+  for (const node of modal.querySelectorAll('[data-rm-standard]')) node.hidden = true;
+  el('restoreSaveStages').closest('details').hidden = true;
+  modal.querySelector('.rm-presets').removeAttribute('data-rm-advanced');
+
+  // Keep method selection first; its AI settings follow the Standard action controls.
+  const methodSection = el('restoreMethodSection');
+  const aiSettingsSection = el('restoreAiSettings');
+  settingsPanel.insertBefore(methodSection, actionControls);
+  methodSection.after(actionControls, aiSettingsSection);
+  function settingsGroup(title, collapsible = false) {
+    const group = document.createElement(collapsible ? 'details' : 'section'); group.className = 'rm-control-group';
+    const heading = document.createElement(collapsible ? 'summary' : 'h3'); heading.textContent = title; heading.dataset.i18nUi = '';
+    group.append(heading); return group;
+  }
+  function moveField(id, target) {
+    const input = el(id); const label = modal.querySelector(`label[for="${id}"]`);
+    const field = document.createElement('div'); field.className = 'rm-control-field';
+    if (label) field.append(label);
+    field.append(input); target.append(field);
+  }
+  const aiSettings = el('restoreAiSettings');
+  const photoSettings = settingsGroup('Photo settings');
+  const photoGrid = document.createElement('div'); photoGrid.className = 'rm-control-grid';
+  photoSettings.append(photoGrid);
+  moveField('restoreAiModel', photoGrid); moveField('restoreAiColorMode', photoGrid);
+  photoSettings.append(el('restoreAiReduceWrinkles').closest('label'), el('restoreAiWarmthControl'));
+  const outputSettings = settingsGroup('Output');
+  outputSettings.append(el('restoreAiAllowComposition').closest('label'));
+  moveField('restoreAiAspectRatio', outputSettings);
+  framingControls.remove();
+  moveField('restoreAiOutputSize', outputSettings);
+  outputSettings.append(el('restoreAiHighQuality').closest('label'), el('restoreAiCountLabel'), el('restoreAiCount'));
+  const photoDetails = settingsGroup('Photo details', true);
+  moveField('restoreAiEthnicGroup', photoDetails); moveField('restoreProfileMode', photoDetails);
+  photoDetails.append(el('restoreProfileSummary'), el('restoreProfileFields'));
+  moveField('restoreAiPrompt', photoDetails);
+  moveField('restoreAiNegativePrompt', photoDetails);
+  moveField('restoreAiSeed', photoDetails);
+  photoDetails.append(el('restoreAiUseGuidance').closest('label'));
+  promptControls.remove();
+  aiSettings.prepend(photoSettings, outputSettings, photoDetails);
+  // Selection controls stay after the settings that create the candidates.
+  aiSettings.append(el('restoreAiOptions'), aiSettings.querySelector('.rm-choice-actions'), el('restoreKeepPreviewControl'));
+
+  // Shared workspace chrome keeps context and actions outside scrolling settings.
+  modal.classList.add('rm-studio');
+  const workspaceHeader = modal.querySelector('.rm-header');
+  const brand = workspaceHeader.firstElementChild; brand.classList.add('rm-workspace-brand');
+  const eyebrow = document.createElement('span'); eyebrow.className = 'rm-workspace-eyebrow';
+  eyebrow.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4ZM14 4h6v6h-6ZM4 14h6v6H4ZM17 13v8M13 17h8"/></svg><span data-i18n-ui>Photo workspace</span>';
+  brand.prepend(eyebrow);
+  const fileName = document.createElement('p'); fileName.className = 'rm-workspace-file'; brand.append(fileName);
+  const summary = document.createElement('div'); summary.className = 'rm-workspace-summary';
+  summary.innerHTML = '<div><span></span><strong></strong></div><div><span></span><strong></strong></div>';
+  const generatedResults = document.createElement('div'); generatedResults.className = 'rm-generated-results';
+  const resultsLabel = document.createElement('span'); resultsLabel.textContent = 'Generated photos'; resultsLabel.dataset.i18nUi = '';
+  generatedResults.append(resultsLabel, el('restoreAiOptions'));
+  summary.append(generatedResults);
+  el('restoreAfterOptions').hidden = true;
+  brand.after(summary);
+  const footer = modal.querySelector('.rm-actions');
+  const statusLine = document.createElement('div'); statusLine.className = 'rm-workspace-statusline';
+  const status = document.createElement('div'); status.className = 'rm-workspace-status';
+  status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
+  const statusText = document.createElement('strong'); status.append(statusText);
+  const originalBadge = document.createElement('span'); originalBadge.className = 'rm-original-badge';
+  originalBadge.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6ZM8 12l3 3 5-6"/></svg><span></span>';
+  const timing = document.createElement('div'); timing.className = 'rm-workspace-timing';
+  timing.append(el('restoreEstimate'), el('restoreTiming'));
+  statusLine.append(status, timing, originalBadge);
+  const progressLane = document.createElement('div'); progressLane.className = 'rm-workspace-progress'; progressLane.append(el('restoreProgressRow'));
+  const footerTools = document.createElement('div'); footerTools.className = 'rm-workspace-tools';
+  footerTools.append(el('restoreCompare'), el('restoreReset'));
+  const compareStatus = el('restoreCompareStatus'); compareStatus.classList.add('rm-workspace-compare-status');
+  const primaryActions = document.createElement('div'); primaryActions.className = 'rm-workspace-primary';
+  primaryActions.append(el('restoreDiscard'), el('applyRestoreBtn'), el('restoreSubmit'));
+  footer.replaceChildren(statusLine, progressLane, footerTools, primaryActions, compareStatus);
+  modal.querySelector('.rm-compare-toolbar').remove();
+  const emptyIcon = el('restoreAfterPlaceholder').querySelector('.rm-empty-icon');
+  emptyIcon.innerHTML = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M28 9H11a4 4 0 0 0-4 4v24a4 4 0 0 0 4 4h26a4 4 0 0 0 4-4V22M8 33l10-10 11 11 6-6 6 6M35 4l2 7 7 2-7 2-2 7-2-7-7-2 7-2Z"/><circle cx="17" cy="17" r="2"/></svg>';
+  function populateSavedVersions() {
+    const versions = [...(memorial?.versions || [])].filter(version => Number(version.version_num) > 1).sort((a,b) => b.version_num - a.version_num);
+    el('restoreSavedVersion').replaceChildren(...versions.map(version => new Option(`${document.documentElement.lang === 'vi' ? 'Phiên bản' : 'Version'} ${version.version_num}`, String(version.version_num))));
+    el('restoreLoadSavedSettings').disabled = !versions.length;
+    savedControls.hidden = !versions.length;
+    el('restoreLoadedSettingsStatus').textContent = '';
+    el('restoreSavedPromptDetails').hidden = true;
+  }
+  async function loadSavedVersion(version) {
+    if (!memorial || active || !version) return;
+    const imageId = memorial.id;
+    el('restoreLoadSavedSettings').disabled = true;
+    try {
+      const saved = await request(`/api/images/${imageId}/restore/versions/${encodeURIComponent(version)}/settings`, undefined, 'GET');
+      if (!memorial || memorial.id !== imageId || active) return;
+      const item = {...memorial};
+      const image = el('restoreBefore');
+      const ready = new Promise((resolve, reject) => {
+        const clean = () => { clearTimeout(timer); image.removeEventListener('load', onload); image.removeEventListener('error', onerror); };
+        const onload = () => { clean(); resolve(); };
+        const onerror = () => { clean(); reject(new Error('Unable to load the saved source image.')); };
+        const timer = setTimeout(onerror, 15000);
+        image.addEventListener('load', onload); image.addEventListener('error', onerror);
+      });
+      open(item, saved.source_photo);
+      const token = session;
+      await ready;
+      if (!memorial || session !== token) return;
+      setValues(savedControlValues(saved.settings));
+      if (saved.settings.generative_mask) {
+        const mask = new Image();
+        await new Promise((resolve,reject) => { mask.onload=resolve; mask.onerror=reject; mask.src=`data:image/png;base64,${saved.settings.generative_mask}`; });
+        maskLayer.getContext('2d').drawImage(mask,0,0,maskLayer.width,maskLayer.height); saveMask(); drawMask();
+      }
+      dirty();
+      loadedRecipe = {version:saved.version};
+      el('restoreAiCount').querySelector('input[value="1"]').checked = true;
+      el('restoreSavedVersion').value = String(saved.version);
+      savedControls.open = true;
+      el('restoreLoadedSettingsStatus').textContent = `${document.documentElement.lang === 'vi' ? 'Đã nạp phiên bản' : 'Loaded version'} ${saved.version} · Seed ${saved.settings.ai_seed ?? '—'}`;
+      el('restoreSavedEffectivePrompt').value = saved.recipe?.generation?.positive_prompt || '';
+      el('restoreSavedPromptDetails').hidden = !el('restoreSavedEffectivePrompt').value;
+      updateWorkspaceChrome();
+      el('restoreSubmit').focus({preventScroll:true});
+    } catch(error) { notice(error.message || 'Unable to load saved settings.'); }
+    finally { el('restoreLoadSavedSettings').disabled = !el('restoreSavedVersion').options.length; }
+  }
+  function updateWorkspaceChrome() {
+    // Initialization finishes before a photo can be opened.
+    const vi = document.documentElement.lang === 'vi';
+    const name = memorial?.original_name || memorial?.uploadedPhoto || '';
+    fileName.textContent = name; fileName.title = name;
+    const ratio = el('restoreAiAspectRatio').value;
+    const source = el('restoreBefore');
+    const originalFrame = source.naturalWidth ? `${source.naturalWidth} × ${source.naturalHeight}` : (vi ? 'Ảnh gốc' : 'Original');
+    const fields = [
+      [vi ? 'Mô hình' : 'Model', el('restoreAiModel').value === 'qwen' ? 'Qwen' : 'Klein'],
+      [vi ? 'Khung hình' : 'Frame', ratio === 'original' ? originalFrame : ratio]
+    ];
+    [...summary.children].slice(0, 2).forEach((item, index) => { item.querySelector('span').textContent = fields[index][0]; item.querySelector('strong').textContent = fields[index][1]; });
+    const label = active ? (vi ? 'Đang xử lý ảnh' : 'Restoration in progress') : failed ? (vi ? 'Cần kiểm tra kết quả' : 'Restoration needs attention') : preview && !previewDirty ? (vi ? 'Sẵn sàng xem kết quả' : 'Ready to review') : preview ? (vi ? 'Cài đặt đã thay đổi' : 'Settings changed') : generativeAvailable ? (vi ? 'Sẵn sàng khôi phục' : 'Ready to restore') : (vi ? 'Đang kết nối dịch vụ AI' : 'Connecting to AI');
+    if (statusText.textContent !== label) statusText.textContent = label;
+    status.dataset.state = active ? 'working' : failed ? 'error' : preview && !previewDirty ? 'review' : 'ready';
+    modal.dataset.resultReady = String(!active && !!preview && !previewDirty);
+    originalBadge.querySelector('span').textContent = vi ? 'Ảnh gốc được giữ nguyên' : 'Original preserved';
+    timing.hidden = !active && !preview;
+  }
+  modal.addEventListener('change', event => { if (event.target.name === 'restoreAiCount') loadedRecipe = null; updateWorkspaceChrome(); });
+  new MutationObserver(updateWorkspaceChrome).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   window.ImageEnhancement = {
     sharedSettings:()=>{const settings=serialize({...values(),restoreRepair:false,restorePeople:'[]',restoreRegionPrompt:''});for(const key of ['source_photo','ai_source_job','repair_mask','people','region_prompt'])delete settings[key];settings.repair_enabled=false;return settings;},
-    open, close, reset, resize, viewImage,
+    open, close, reset, resize, viewImage, loadSavedVersion,
     preview: () => run('preview', null, el('restoreBackend').value === 'comfyui' ? Number(el('restoreAiCount').querySelector('input:checked')?.value || 1) : 1),
     apply: () => {
       if (!previewDirty && preview && preview.key === settingsKey()) {

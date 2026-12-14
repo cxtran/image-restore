@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="320" viewBox="0 0 1600 320" fill="none">
+  <title>AI photography studio</title>
+  <desc>Layered photo prints, a camera lens, framing guides and enhancement sparkles on a deep blue studio background, with clear space for the title.</desc>
+  <defs>
+    <linearGradient id="bg" x2="1600" y2="320" gradientUnits="userSpaceOnUse"><stop stop-color="#172b49"/><stop offset=".5" stop-color="#111c30"/><stop offset="1" stop-color="#29315c"/></linearGradient>
+    <linearGradient id="print" x2="200" y2="190" gradientUnits="userSpaceOnUse"><stop stop-color="#d5e6f2"/><stop offset="1" stop-color="#8fa6c2"/></linearGradient>
+    <linearGradient id="photo" x2="140" y2="130" gradientUnits="userSpaceOnUse"><stop stop-color="#6fb6ca"/><stop offset="1" stop-color="#425e94"/></linearGradient>
+    <radialGradient id="lens"><stop stop-color="#192f53"/><stop offset=".5" stop-color="#253e6d"/><stop offset=".7" stop-color="#577b9c"/><stop offset=".74" stop-color="#182d4a"/><stop offset="1" stop-color="#0e1b32"/></radialGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" stroke="#b2d1ef" stroke-opacity=".045"/></pattern>
+    <g id="spark" stroke="#bce9f4" stroke-width="2" stroke-linejoin="round"><path d="M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z" fill="#a9dce9" fill-opacity=".18"/></g>
+  </defs>
+  <path fill="url(#bg)" d="M0 0H1600V320H0Z"/>
+  <path fill="url(#grid)" d="M0 0H1600V320H0Z"/>
+  <g stroke="#8eb2dd" stroke-opacity=".12"><circle cx="168" cy="164" r="174"/><circle cx="168" cy="164" r="194"/><circle cx="1435" cy="170" r="185"/><circle cx="1435" cy="170" r="204"/></g>
+  <g transform="translate(90 62) rotate(-13 100 100)">
+    <rect x="-14" y="8" width="174" height="204" rx="10" fill="#586d91" stroke="#9eb0cd" stroke-opacity=".4"/>
+    <rect x="12" y="-4" width="174" height="204" rx="10" fill="url(#print)"/>
+    <rect x="24" y="8" width="150" height="148" rx="4" fill="url(#photo)"/>
+    <circle cx="133" cy="44" r="17" fill="#e5d5a9"/>
+    <path d="M24 122L68 68L115 123L144 94L174 124V156H24Z" fill="#263f67"/>
+    <path d="M24 143L87 108L129 140L174 119V156H24Z" fill="#527d91"/>
+    <path d="M52 176H145" stroke="#5a7393" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(1300 76) rotate(11 100 90)">
+    <rect x="24" y="-12" width="177" height="201" rx="10" fill="#55698c" stroke="#acbdd9" stroke-opacity=".35"/>
+    <rect x="-5" y="12" width="177" height="201" rx="10" fill="url(#print)"/>
+    <rect x="7" y="24" width="153" height="145" rx="4" fill="#34496b"/>
+    <path d="M7 137L52 84L83 115L112 70L160 132V169H7Z" fill="#6f95b1"/>
+    <circle cx="43" cy="59" r="13" fill="#a4d0d5"/>
+    <path d="M39 190H128" stroke="#5a7393" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(288 215)">
+    <rect x="-71" y="-40" width="142" height="87" rx="14" fill="#243952" stroke="#8aabc7" stroke-width="2"/>
+    <path d="M-39-40L-29-55H20L31-40" fill="#314b67" stroke="#8aabc7" stroke-width="2"/>
+    <circle r="35" fill="url(#lens)" stroke="#94b6d1" stroke-width="2"/>
+    <circle r="21" stroke="#b0d8e5" stroke-opacity=".4"/>
+    <path d="M-13-13Q-3-23 9-15" stroke="#c7e8f4" stroke-width="3" stroke-linecap="round" opacity=".6"/>
+    <rect x="44" y="-26" width="15" height="8" rx="2" fill="#a9c9dc"/>
+  </g>
+  <g stroke="#83a9cd" stroke-width="2" stroke-opacity=".4"><path d="M406 96V76H426M1174 76H1194V96M406 224V244H426M1174 244H1194V224"/></g>
+  <use href="#spark" transform="translate(1260 64) scale(1.3)"/><use href="#spark" transform="translate(1226 110) scale(.55)"/><use href="#spark" transform="translate(345 66) scale(.8)"/>
+  <g fill="#a4cce2" opacity=".5"><circle cx="375" cy="133" r="2"/><circle cx="1245" cy="240" r="2"/><circle cx="73" cy="49" r="2"/></g>
+</svg>

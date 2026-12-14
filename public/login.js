@@ -17,7 +17,7 @@ const i18n = {
   en: {
     title: 'Image Restore Studio - Login',
     heroTitle: 'Image Restore Studio',
-    heroSubtitle: 'Sign in to continue to Your Images.',
+    heroSubtitle: 'Sign in to upload and enhance your photos with AI.',
     language: 'Language',
     loginTitle: 'Login',
     login: 'Login',
@@ -30,7 +30,7 @@ const i18n = {
   vi: {
     title: 'Image Restore Studio - Dang nhap',
     heroTitle: 'Image Restore Studio',
-    heroSubtitle: 'Dang nhap de tiep tuc den Anh cua ban.',
+    heroSubtitle: 'Đăng nhập để tải lên và nâng cấp ảnh bằng AI.',
     language: 'Ngon ngu',
     loginTitle: 'Dang nhap',
     login: 'Dang nhap',

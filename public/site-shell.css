@@ -1,0 +1,42 @@
+@font-face { font-family:'Studio Serif'; font-style:normal; font-weight:200 900; font-display:swap; src:url('/fonts/source-serif-4/SourceSerif4-Regular.ttf') format('truetype'); }
+html { scrollbar-gutter:stable; }
+.photo-studio .section-nav > a { gap:8px; }
+.site-nav-icon { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+body.photo-studio .app-shell { max-width:1380px; margin:0 auto; padding:0 28px 28px; }
+.photo-studio .hero { position:relative; isolation:isolate; overflow:hidden; min-height:152px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:18px 24px; margin:0 -28px; border:0; border-radius:0; background:#111c30; box-shadow:none; }
+.photo-studio .hero::before { content:''; position:absolute; inset:0; z-index:-2; background:url('/media/studio-photography.svg') center / cover no-repeat; }
+.photo-studio .hero::after { content:''; position:absolute; inset:0; z-index:-1; background:linear-gradient(90deg,#111c3010,#111c30cc 35%,#111c30cc 65%,#111c3010); }
+.photo-studio .hero h1 { color:#fffaf0; font:650 clamp(26px,3vw,36px)/1.3 "Segoe UI",Arial,sans-serif; letter-spacing:-.025em; margin:4px 0; text-wrap:balance; }
+.photo-studio .hero p { color:#f0eadc; opacity:1; max-width:650px; line-height:1.6; }
+.photo-studio .hero .site-eyebrow { font-size:10px; font-weight:700; letter-spacing:.19em; text-transform:uppercase; }
+.photo-studio .hero .hero-meta { justify-content:center; margin-top:8px; }
+.photo-studio .section-nav { display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin:0 -28px 28px; padding:10px 24px; background:var(--ui-panel); border-bottom:1px solid var(--ui-line); box-shadow:0 4px 16px #0001; }
+.photo-studio .section-nav > a { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:10px 15px; border:1px solid transparent; border-radius:7px; background:transparent; color:var(--ui-muted); font-size:13px; font-weight:600; white-space:nowrap; }
+.photo-studio .section-nav > a:hover { color:var(--ui-ink); background:var(--ui-hover); }
+.photo-studio .section-nav > a[aria-current=page] { color:var(--ui-ink); background:var(--ui-raised); border-color:var(--ui-line); box-shadow:inset 0 -2px var(--ui-success-line); }
+.site-nav-tools { display:flex; align-items:center; flex-wrap:wrap; gap:16px; margin-left:auto; }
+.photo-studio .language-toggle-wrap { position:static; display:flex; padding:0; gap:7px; border:0; border-radius:0; background:transparent; box-shadow:none; }
+.photo-studio .section-nav .studio-theme-picker { margin:0; gap:7px; }
+.photo-studio .site-nav-tools label, .photo-studio .studio-theme-picker span { color:var(--ui-muted); font-size:11px; }
+.photo-studio .site-nav-tools select { min-height:36px; min-width:0; max-width:125px; padding:6px 9px; border:1px solid var(--ui-line); border-radius:6px; background:var(--ui-field); color:var(--ui-ink); font-size:12px; }
+.photo-studio .panel { border-radius:12px; box-shadow:0 4px 20px #0001; }
+.site-footer { margin-top:40px; padding:22px 0 0; border-top:1px solid var(--ui-line); color:var(--ui-muted); text-align:center; font-size:12px; line-height:1.7; }
+.site-skip { position:fixed; top:8px; left:12px; z-index:10000; transform:translateY(-160%); padding:12px; background:var(--ui-panel); color:var(--ui-ink); }
+.site-skip:focus { transform:none; }
+.photo-studio.page-login .login-panel { max-width:440px; margin:52px auto 0; padding:30px; }
+.photo-studio.page-login .login-panel h2 { margin:0 0 24px; font:400 28px/1.3 'Studio Serif',Georgia,serif; }
+.photo-studio.page-login .login-panel .grid-3 { display:grid; grid-template-columns:minmax(0,1fr); gap:18px; }
+.photo-studio.page-login .login-panel input { width:100%; min-height:46px; }
+.photo-studio.page-login .login-panel .btn-row, .photo-studio.page-login #loginBtn { width:100%; }
+.photo-studio.page-login #loginBtn { min-height:46px; margin-top:4px; }
+@media(min-width:1380px) { body.photo-studio { background:var(--ui-bg); } .photo-studio .hero { border-radius:0 0 12px 12px; } }
+@media(max-width:850px) { .site-nav-tools { width:100%; margin:6px 0 0; padding-top:10px; border-top:1px solid var(--ui-line); } }
+@media(max-width:540px) {
+  body.photo-studio .app-shell { padding:0 16px 24px; }
+  .photo-studio .hero { margin:0 -16px; min-height:140px; padding:16px 20px; }
+  .photo-studio .hero .site-eyebrow { font-size:9px; letter-spacing:.12em; }
+  .photo-studio .section-nav { margin:0 -16px 20px; padding:10px 12px; }
+  .photo-studio .section-nav > a { flex:1 1 auto; font-size:12px; padding:9px 10px; }
+  .site-nav-tools { gap:12px; justify-content:space-between; }
+  .photo-studio.page-login .login-panel { margin-top:28px; padding:24px; }
+}

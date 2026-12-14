@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -9,6 +9,9 @@
     <link rel="stylesheet" href="/restoration.css?v=__ASSET_VERSION__">
     <link rel="stylesheet" href="/studio-theme.css?v=__ASSET_VERSION__" />
     <script src="/studio-theme.js?v=__ASSET_VERSION__"></script>
+    <link rel="stylesheet" href="/site-shell.css?v=__ASSET_VERSION__" />
+    <link rel="stylesheet" href="/restoration-workspace.css?v=__ASSET_VERSION__" />
+    <script src="/site-shell.js?v=__ASSET_VERSION__" defer></script>
   </head>
   <body class="page-shared">
     <main class="app-shell">
@@ -21,7 +24,7 @@
       </div>
       <header class="hero">
         <h1 id="heroTitle">Image Restore Studio</h1>
-        <p id="heroSubtitle">Upload, restore, compare, and download your photos.</p>
+        <p id="heroSubtitle">Upload your photos, enhance with AI, and download the results.</p>
         <div class="hero-meta">
           <p id="heroUser" class="hero-user" hidden></p>
           <button id="heroLogout" class="ghost danger hero-logout" type="button" hidden>Logout</button>
@@ -331,7 +334,7 @@
           <div class="rm-section" id="restoreMethodSection" hidden>
             <label for="restoreBackend" class="rm-help" data-i18n-ui>Restoration method</label>
             <select id="restoreBackend" class="rm-select">
-              <option value="jetson" data-i18n-ui>Standard restoration</option>
+              <option value="comfyui" data-i18n-ui>Generative AI</option>
             </select>
             <div id="restoreSessionRecovery" class="rm-recovery" hidden>
               <p class="rm-help" data-i18n-ui>A previous AI session is available.</p>
@@ -422,8 +425,10 @@
                 <label><input type="radio" name="restoreAiCount" value="1" checked> 1</label>
                 <label><input type="radio" name="restoreAiCount" value="2"> 2</label>
                 <label><input type="radio" name="restoreAiCount" value="3"> 3</label>
+                <label><input type="radio" name="restoreAiCount" value="4"> 4</label>
+                <label><input type="radio" name="restoreAiCount" value="5"> 5</label>
               </div>
-              <p class="rm-help" data-i18n-ui>Click Preview to generate the selected number of images, one at a time. More images take longer. Select the closest match, then compare with the original.</p>
+              <p class="rm-help" data-i18n-ui>Click Restore Photo to generate the selected number of images, one at a time. More images take longer. Select the closest match, then compare with the original.</p>
               <div id="restoreAiOptions" class="rm-ai-options" role="group" aria-label="AI variations" hidden></div>
               <div class="rm-choice-actions">
                 <button type="button" id="restoreRegenerateChoice" class="btn" hidden data-i18n-ui>Regenerate selected</button>
@@ -595,8 +600,8 @@
       <footer class="rm-actions">
         <button type="button" id="restoreReset" class="btn rm-reset" onclick="resetRestoreDefaults()" data-i18n-ui>Reset Adjustments</button>
         <button type="button" id="restoreDiscard" class="btn" title="Restore the photo you opened and keep editing" data-i18n-ui>Restore Original</button>
-        <button type="button" id="applyRestoreBtn" class="btn btn-accent" onclick="applyRestore()" style="visibility:hidden;" data-i18n-ui>Use Enhanced Image</button>
-        <button type="button" id="restoreSubmit" class="btn btn-primary" onclick="submitRestore()" data-i18n-ui>Preview</button>
+        <button type="button" id="applyRestoreBtn" class="btn btn-accent" onclick="applyRestore()" style="visibility:hidden;" data-i18n-ui>Save enhanced image</button>
+        <button type="button" id="restoreSubmit" class="btn btn-primary" onclick="submitRestore()" data-i18n-ui>Restore Photo</button>
       </footer>
     </div>
   </div>

@@ -105,10 +105,18 @@ function createRestorationController(deps = {}) {
       if (!['standard', 'high'].includes(quality)) throw fail(422, 'Invalid AI quality');
       const prompt = body.ai_prompt === undefined ? '' : body.ai_prompt;
       if (typeof prompt !== 'string' || prompt.length > 2000 || /\0/.test(prompt)) throw fail(422, 'Instructions must be 2000 characters or fewer');
+      const negativePrompt = body.ai_negative_prompt === undefined ? '' : body.ai_negative_prompt;
+      if (typeof negativePrompt !== 'string' || negativePrompt.length > 2000 || /\0/.test(negativePrompt)) throw fail(422, 'Negative prompt must be 2000 characters or fewer');
+      const aspectRatio = body.ai_aspect_ratio ?? 'original';
+      if (!['original','1:1','4:5','3:4','2:3','4:3','3:2','16:9','9:16'].includes(aspectRatio)) throw fail(422, 'Invalid output aspect ratio');
+      const allowComposition = bool(body.ai_allow_composition) || aspectRatio !== 'original';
+      if (allowComposition && (generativeMask || persons.length || action === 'color_only')) throw fail(422, 'Pose and framing changes cannot be combined with selected-area edits, person rectangles or Color Only.');
       const outputSize = number(body.ai_output_size, 1536, 1024, 1536, true);
       if (![1024, 1536].includes(outputSize)) throw fail(422, 'Invalid AI output size');
       const seed = number(body.ai_seed, 20261202, 0, Number.MAX_SAFE_INTEGER, true);
       return Object.freeze({ backend, action, people:persons, color_strength: colorStrength, generative_mask:generativeMask, selected_region:generativeMask?await require('../utils/restorationRegions').maskBounds(generativeMask):null, region_prompt:regionPrompt.trim(), repair_feather:number(body.repair_feather,0,0,.02), ai_prompt: prompt.trim(), ai_output_size: outputSize,
+        ai_allow_composition: allowComposition, ai_aspect_ratio: aspectRatio,
+        ai_negative_prompt: negativePrompt.trim(), ai_use_guidance: body.ai_use_guidance === undefined ? true : bool(body.ai_use_guidance),
         ai_seed: seed, ai_model: model, ai_quality: quality, ai_color_mode: colorMode,
         ai_warmth: model === 'qwen' ? warmth : 0, ai_reduce_wrinkles: body.ai_reduce_wrinkles === undefined ? true : bool(body.ai_reduce_wrinkles),
         ai_ethnic_group: require('../utils/restorationEthnicity').resolveEthnicity(body.ai_ethnic_group),
@@ -474,11 +482,22 @@ function createRestorationController(deps = {}) {
       res.set('Cache-Control', 'private, no-store');
       return res.json({ generative: await comfy.available(), references:{supported:false,reason:'The installed workflow exposes only source-photo conditioning in this repository. Additional-person reference conditioning and private remote-file deletion are not verified. No reference upload is accepted.'} });
     }),
+    savedSettings: handler(async (req, res) => {
+      res.set('Cache-Control', 'private, no-store');
+      return res.json(await require('../services/restorationRecipe').savedRecipe(db, req.params.id, req.user.id, req.params.versionNum));
+    }),
     start: handler(async (req, res) => {
-      const input = await source(req);
-      if (req.body.source_photo && req.body.source_photo !== input.photo) throw fail(409, 'The original photo changed. Reopen image enhancement.');
-      let settings = await options(req.body || {}, input.file);
-      if (req.body.ai_source_job) {
+      const recipes = require('../services/restorationRecipe');
+      const saved = req.body.saved_version == null ? null : await recipes.savedRecipe(db, req.params.id, req.user.id, req.body.saved_version);
+      const body = saved ? recipes.requestFromRecipe(saved) : req.body || {};
+      const input = await source({ ...req, body });
+      if (body.source_photo && body.source_photo !== input.photo) throw fail(409, 'The original photo changed. Reopen image enhancement.');
+      if (saved?.recipe?.source_sha256 && crypto.createHash('sha256').update(await fsp.readFile(input.file)).digest('hex') !== saved.recipe.source_sha256) throw fail(409, 'The saved source image has changed. Reload settings and choose a new source.');
+      let settings = await options(body, input.file);
+      if (saved) settings = Object.freeze({ ...settings,
+        ...(saved.settings._standard_settings ? { _standard_settings: saved.settings._standard_settings } : {}),
+        ...(typeof saved.recipe?.generation?.positive_prompt === 'string' ? { _effective_positive_prompt: saved.recipe.generation.positive_prompt } : {}) });
+      if (!saved && req.body.ai_source_job) {
         if (settings.backend !== 'comfyui') throw fail(422, 'Standard preview input requires Generative AI');
         const standard = owned(req, req.body.ai_source_job);
         if (standard.mode !== 'preview' || standard.settings.backend === 'comfyui' ||
@@ -490,8 +509,8 @@ function createRestorationController(deps = {}) {
       }
       const mode = req.body.mode === 'preview' ? 'preview' : 'full';
       const batchId = typeof req.body.batch_id === 'string' ? req.body.batch_id.slice(0, 80) : null;
-      const batchIndex = number(req.body.batch_index, 0, 0, 2, true);
-      const batchCount = number(req.body.batch_count, 1, 1, 3, true);
+      const batchIndex = number(req.body.batch_index, 0, 0, 4, true);
+      const batchCount = number(req.body.batch_count, 1, 1, 5, true);
       if (batchIndex >= batchCount) throw fail(422, 'Invalid AI choice');
       if (batchId && settings.backend === 'comfyui') settings = Object.freeze({ ...settings, _batch_id: `${req.user.id}:${req.params.id}:${batchId}`,
         _batch_remaining: bool(req.body.batch_reserve) ? batchCount - batchIndex - 1 : 0 });
@@ -652,7 +671,9 @@ function createRestorationController(deps = {}) {
         const result = aiUpscale ? await comfy.upscale({ file: filename(preview.localFile) }, preview.settings) : { id: `ai-${crypto.randomUUID()}` };
         const job = {
           ...result, parentId: preview.id, userId: req.user.id, memorialId: Number(req.params.id),
-          settings: preview.settings, mode: 'full', sourcePhoto: input.photo, sourceStamp: input.stamp,
+          settings: preview.settings, generation: preview.generation || preview.remote?.generation,
+          batchId: preview.batchId, batchCount: preview.batchCount, batchIndex: preview.batchIndex,
+          mode: 'full', sourcePhoto: input.photo, sourceStamp: input.stamp,
           created: Date.now(), finished: !aiUpscale, committed: false,
           ...(!aiUpscale ? { previewBytes: bytes } : {}),
           lastStatus: aiUpscale ? { state: 'queued', status: 'Queued', progress: 0 } :
@@ -689,7 +710,8 @@ function createRestorationController(deps = {}) {
           .toFormat(job.settings.format === 'png' ? 'png' : 'jpeg', { quality: 80 }).toFile(filename(`thumb-${name}`));
         await (await history.prepare(job.userId, job.memorialId, input.file, 'Before enhancement')).publish();
         job.historyPending = await history.prepare(job.userId, job.memorialId, file, keepPreview ? 'Enhanced (AI preview)' : 'Enhanced');
-        const [result] = await persistVersion(name, job.memorialId, job.userId, input.photo, job.settings, input.currentPhoto);
+        const savedSettings = await require('../services/restorationRecipe').recipeForSave(job, input, [meta.width, meta.height], keepPreview, jobs.get(job.parentId));
+        const [result] = await persistVersion(name, job.memorialId, job.userId, input.photo, savedSettings, input.currentPhoto);
         if (result.affectedRows !== 1) throw fail(409, 'The original photo changed. Generate a new preview.');
         job.committed = true;
         await save(job);

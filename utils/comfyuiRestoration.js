@@ -49,9 +49,18 @@ function createComfyuiRestoration(deps = {}) {
     finally { checking = null; }
   }
 
-  async function prepareInput(source, qwen, side, highQuality = false) {
-    const normalized = await sharp(source, { limitInputPixels: 40000000 })
+  async function prepareInput(source, qwen, side, highQuality = false, aspectRatio = 'original') {
+    let normalized = await sharp(source, { limitInputPixels: 40000000 })
       .rotate().resize(side, side, { fit: 'inside', withoutEnlargement: qwen && !highQuality }).png().toBuffer({ resolveWithObject: true });
+    if (aspectRatio !== 'original') {
+      const [rw, rh] = aspectRatio.split(':').map(Number);
+      const targetWidth = rw >= rh ? side : Math.max(1, Math.round(side * rw / rh));
+      const targetHeight = rh >= rw ? side : Math.max(1, Math.round(side * rh / rw));
+      const contained = await sharp(normalized.data).resize(targetWidth, targetHeight, { fit: 'inside' }).png().toBuffer({ resolveWithObject: true });
+      const dx = targetWidth - contained.info.width, dy = targetHeight - contained.info.height;
+      normalized = await sharp(contained.data).extend({ left: Math.floor(dx / 2), right: Math.ceil(dx / 2),
+        top: Math.floor(dy / 2), bottom: Math.ceil(dy / 2), extendWith: 'mirror' }).png().toBuffer({ resolveWithObject: true });
+    }
     const width = Math.ceil(normalized.info.width / 16) * 16;
     const height = Math.ceil(normalized.info.height / 16) * 16;
     // Qwen is trained around a 1 MP reference canvas. Keep reference and
@@ -100,8 +109,10 @@ function createComfyuiRestoration(deps = {}) {
     const source = await fs.readFile(input.file);
     const sourceMeta = finalUpscale ? await sharp(source).metadata() : null;
     const side = finalUpscale ? Math.max(sourceMeta.width, sourceMeta.height) : qwenHighQuality ? 768 : highQuality ? settings.ai_output_size : mode === 'preview' ? 768 : settings.ai_output_size;
-    const key = crypto.createHash('sha256').update(source).update(`:${qwen}:${side}:${highQuality}`).digest('hex');
-    const prepare = () => prepareInput(source, qwen, side, highQuality && !qwen);
+    const aspectRatio = finalUpscale ? 'original' : settings.ai_aspect_ratio || 'original';
+    const allowComposition = settings.ai_allow_composition || aspectRatio !== 'original';
+    const key = crypto.createHash('sha256').update(source).update(`:${qwen}:${side}:${highQuality}:${aspectRatio}`).digest('hex');
+    const prepare = () => prepareInput(source, qwen, side, highQuality && !qwen, aspectRatio);
     let prepared = await inputs.get(key, prepare);
     const { normalized, canvasWidth, canvasHeight, contentSize } = prepared;
     const rebuildColor = !finalUpscale && settings.ai_color_mode === 'color';
@@ -114,14 +125,15 @@ function createComfyuiRestoration(deps = {}) {
       .replace('Keep realistic skin texture.', 'Retain the fine irregular skin texture and small tonal variations already visible in the source. Repair photographic damage locally without smoothing healthy skin or inventing pores.') : reduceWrinkles ? defaultPrompt
       .replace('clean, sharp, natural photograph', 'clean, natural photograph with gentle photographic detail')
       .replace('Keep realistic skin texture.', 'Keep skin softly photographic at the source image detail level. Preserve smooth tonal transitions on the forehead, cheeks and around the eyes. Sharpen clothing only; do not sharpen or invent skin microtexture.') : defaultPrompt;
-    const qwenLighting = 'Produce a clear, naturally exposed photographic restoration. Recover readable midtones and shadow detail without washed-out highlights. Use balanced contrast and neutral white balance. Avoid dim, muddy or flat rendering, crushed shadows, halos and oversaturation. Preserve natural skin complexion and the original lighting direction. Match the source hair pigment, darkness, saturation and highlight placement exactly. Restore existing strands at their original color and brightness; keep the hairstyle and hairline unchanged. Treat the source photograph as the sole reference for hair appearance. Keep clear eyeglass edges and subtle photographic skin texture. Do not apply orange tanning, beauty retouching, waxy smoothing or a painted finish. Preserve the exact face outline, eye shape, mouth and apparent age from the source photograph. Respect any explicit lighting instructions from the user.';
+    const qwenLighting = 'Produce a clear, naturally exposed photographic restoration. Recover readable midtones and shadow detail without washed-out highlights. Use balanced contrast and neutral white balance. Avoid dim, muddy or flat rendering, crushed shadows, halos and oversaturation. Preserve natural skin complexion and the original lighting direction. Match the source hair pigment, darkness, saturation and highlight placement exactly. Restore existing strands at their original color and brightness; keep the hairstyle and hairline unchanged. Treat the source photograph as the sole reference for hair appearance. Keep existing accessory edges clear and retain subtle photographic skin texture. Do not apply orange tanning, beauty retouching, waxy smoothing or a painted finish. Preserve the exact face outline, eye shape, mouth and apparent age from the source photograph. Respect any explicit lighting instructions from the user.';
     const sourcePrompt = colorOnly ? 'Add only plausible neutral photographic color to this exact photograph. Do not restore, redraw, retouch or change any face, fabric, texture, luminance detail or position. Preserve the exact full frame.' : rebuildColor ? restorationPrompt.replace('Preserve the original colors or black-and-white appearance.',
       'Rebuild natural photographic colors. Remove faded, green, yellow and sepia scan discoloration instead of preserving it. Do not copy stains or color fringes into skin, hair or clothing.') : restorationPrompt;
-    const basePrompt = qwen ? `${frameGuard}\n\n${sourcePrompt}\n\n${qwenLighting}\n\n${frameGuard}` : sourcePrompt;
+    const useGuidance = settings.ai_use_guidance !== false;
+    const basePrompt = allowComposition ? 'Edit the source photograph according to the user instructions. Changes to pose, camera framing and composition are allowed. Reconstruct the background naturally and fill the entire output canvas. Do not retain mirrored padding or duplicate subjects.' : !useGuidance ? 'Enhance this photograph according to the user instructions and selected settings.' : qwen ? `${frameGuard}\n\n${sourcePrompt}\n\n${qwenLighting}\n\n${frameGuard}` : sourcePrompt;
     const colorInstruction = colorOnly ? 'Add restrained natural colors and neutral white balance only. Do not restore, redraw or alter luminance detail.' : colorMode === 'colorize' ? 'Restore the photograph AND add natural photographic color in the same pass. Repair damage and improve clarity while keeping the same people and full composition. Match the original photographic brightness and tonal detail. Use neutral daylight white balance, believable restrained colors and natural skin tones. Keep neutral objects neutral. Avoid sepia, amber or orange casts, warm vintage filters, cinematic grading, underexposure and crushed shadows. Preserve the original lighting and natural complexion; do not lighten skin.' :
       colorMode === 'monochrome' ? 'Restore this photograph in black and white. Keep the entire restored output monochrome. Do not add color.' :
         'Restore this color photograph while preserving its existing colors and natural skin tones. Keep the output in color; do not convert it to black and white.';
-    const wrinkleInstruction = reduceWrinkles && qwen ? 'Reduce only excessive or artificial wrinkle artifacts. Retain the natural age-appropriate lines and fine irregular skin texture visible in the source. Do not blur skin, erase expression lines, reshape facial features or make the person younger. Preserve photographic detail in the eyes, glasses and hair.' : reduceWrinkles ? 'Match the source face and exposed skin closely. Keep the same smoothness, apparent age and soft tonal transitions shown in the photograph. Gently reduce existing facial lines while preserving identity and expression. Keep facial detail at the source level; recover clarity in eyes, hair and clothing separately. Skin on the forehead, around the eyes, cheeks, neck and arms must remain as smooth as in the source. Restore photographic damage locally. Add no new skin lines, pores, freckles or grain. Source skin appearance takes priority over sharpening and added detail.' : '';
+    const wrinkleInstruction = reduceWrinkles && qwen ? 'Reduce only excessive or artificial wrinkle artifacts. Retain the natural age-appropriate lines and fine irregular skin texture visible in the source. Do not blur skin, erase expression lines, reshape facial features or make the person younger. Preserve photographic detail in the eyes and hair.' : reduceWrinkles ? 'Match the source face and exposed skin closely. Keep the same smoothness, apparent age and soft tonal transitions shown in the photograph. Gently reduce existing facial lines while preserving identity and expression. Keep facial detail at the source level; recover clarity in eyes, hair and clothing separately. Skin on the forehead, around the eyes, cheeks, neck and arms must remain as smooth as in the source. Restore photographic damage locally. Add no new skin lines, pores, freckles or grain. Source skin appearance takes priority over sharpening and added detail.' : '';
     const ethnicContext = require('./restorationEthnicity').ethnicityInstructions(settings.ai_ethnic_group);
     const qwenSkinInstruction = !qwen ? '' : colorMode === 'color' ?
       'Use the existing color photograph as the reference for skin hue, saturation and local tonal variation. Keep the source balance of red, yellow and neutral tones in the face. Repair damage without recoloring healthy skin. Preserve natural differences between cheeks, forehead, nose and lips. Keep the original lip color. Do not add a warm color grade, orange or bronze tint, blush, makeup, airbrushing or glossy skin. Retain source-visible fine texture without inventing pores or sharpening wrinkles.' :
@@ -130,14 +142,15 @@ function createComfyuiRestoration(deps = {}) {
     const selectedRegion=settings.selected_region?{x:settings.selected_region.x*contentSize[0]/canvasWidth,y:settings.selected_region.y*contentSize[1]/canvasHeight,width:settings.selected_region.width*contentSize[0]/canvasWidth,height:settings.selected_region.height*contentSize[1]/canvasHeight}:null;
     const regionInstruction = settings.generative_mask ? `Edit only the region at normalized canvas coordinates (0 is left/top, 1 is right/bottom): ${JSON.stringify(selectedRegion)}. Selected correction requested by the owner: ${settings.region_prompt}. Keep the full frame and align all details to the source. The application will retain source pixels outside the selection.` : '';
     const personInstructions=require('./restorationRegions').personInstructions(settings.people,{x:contentSize[0]/canvasWidth,y:contentSize[1]/canvasHeight});
-    const prompt = `${basePrompt}\n\n${profileInstructions(settings.ai_profile)}\n\n${ethnicContext}\n\n${settings.ai_prompt ? `Additional instructions: ${settings.ai_prompt}\n\n` : ''}${colorOnly ? '' : wrinkleInstruction}\n\n${colorPriority}\n${colorInstruction}\n\n${regionInstruction}\n\n${personInstructions}${qwenSkinInstruction ? `\n\n${qwenSkinInstruction}` : ''}`;
+    const outputColorInstruction = allowComposition ? (colorMode === 'monochrome' ? 'Output black and white.' : colorMode === 'colorize' ? 'Output natural photographic colors.' : 'Keep the source color palette.') : colorInstruction;
+    const prompt = `${basePrompt}\n\n${profileInstructions(settings.ai_profile)}\n\n${ethnicContext}\n\n${settings.ai_prompt ? `Additional instructions: ${settings.ai_prompt}\n\n` : ''}${colorOnly ? '' : wrinkleInstruction}\n\n${colorPriority}\n${outputColorInstruction}\n\n${regionInstruction}\n\n${personInstructions}${useGuidance && qwenSkinInstruction ? `\n\n${qwenSkinInstruction}` : ''}`;
     const graph = finalUpscale ? {
       '1': { class_type: 'LoadImage', inputs: { image: prepared.uploaded } },
       '3': { class_type: 'UpscaleModelLoader', inputs: { model_name: 'RealESRGAN_x2.pth' } },
       '18': { class_type: 'ImageUpscaleWithModel', inputs: { upscale_model: ['3', 0], image: ['1', 0] } },
       '19': { class_type: 'SaveImage', inputs: { images: ['18', 0] } }
     } : buildWorkflow(prepared.uploaded, {
-      prompt, model: settings.ai_model || 'klein', seed: settings.ai_seed, megapixels: normalized.info.width * normalized.info.height / 1000000
+      prompt, effectivePrompt: settings._effective_positive_prompt, negativePrompt: settings.ai_negative_prompt || '', useGuidance: useGuidance && !allowComposition, model: settings.ai_model || 'klein', seed: settings.ai_seed, megapixels: normalized.info.width * normalized.info.height / 1000000
     });
     // Reference and sampling must share this canvas. Qwen's preview cap is
     // applied after decoding, not by shrinking only its output latent.
@@ -187,8 +200,12 @@ function createComfyuiRestoration(deps = {}) {
     if (scheduler) await scheduler.run(finalUpscale ? 'upscale' : settings.ai_model || 'klein', !finalUpscale && settings._batch_remaining > 0 ? settings._batch_id : null, id, submit);
     else await submit();
     const outputScale = finalUpscale || qwenHighQuality ? settings.ai_output_size / Math.max(normalized.info.width, normalized.info.height) : 1;
-    return { id, remote: { promptId: id, uploaded: prepared.uploaded, started: Date.now(), colorMode,
-      ...(finalUpscale ? { finalUpscale: true } : {}),
+    return { id, remote: { promptId: id, allowComposition: !!allowComposition, uploaded: prepared.uploaded, started: Date.now(), colorMode,
+      ...(!finalUpscale ? { generation: {
+        positive_prompt: graph['6'].inputs.text ?? graph['6'].inputs.prompt,
+        negative_prompt: settings.ai_negative_prompt || '', workflow: structuredClone(graph)
+      } } : {}),
+      ...(finalUpscale ? { finalUpscale: true, finalWorkflow: structuredClone(graph) } : {}),
       imageSize: [normalized.info.width, normalized.info.height], canvasSize: [canvasWidth, canvasHeight], contentSize,
       ...(finalUpscale || qwenHighQuality ? {
         imageSize: [Math.max(1, Math.round(normalized.info.width * outputScale)), Math.max(1, Math.round(normalized.info.height * outputScale))],
@@ -255,20 +272,21 @@ function createComfyuiRestoration(deps = {}) {
     if (job.remote.imageSize) {
       const metadata = await sharp(image, { limitInputPixels: 40000000 }).metadata();
       if (metadata.width !== job.remote.canvasSize[0] || metadata.height !== job.remote.canvasSize[1]) {
-        throw Object.assign(new Error('AI returned unexpected image dimensions. Generate a new preview.'), { status: 422 });
+        if (!job.remote.allowComposition) throw Object.assign(new Error('AI returned unexpected image dimensions. Generate a new preview.'), { status: 422 });
       }
       const content = job.remote.contentSize || job.remote.imageSize;
-      image = await sharp(image).extract({ left: 0, top: 0, width: content[0], height: content[1] })
+      if (metadata.width === job.remote.canvasSize[0] && metadata.height === job.remote.canvasSize[1]) image = await sharp(image).extract({ left: 0, top: 0, width: content[0], height: content[1] })
         .resize(job.remote.imageSize[0], job.remote.imageSize[1]).png().toBuffer();
+      else image = await sharp(image).resize(Math.max(...job.remote.imageSize), Math.max(...job.remote.imageSize), { fit: 'inside' }).png().toBuffer();
     }
     if (job.settings.ai_model === 'qwen') {
-      const finished = await naturalColor(image, { reference: job.remote.reference,
+      const finished = await naturalColor(image, { reference: job.remote.allowComposition && !job.remote.finalUpscale ? undefined : job.remote.reference,
         // Color rebuilds faded colors. As original preserves source chroma.
         // A final upscale always references the already approved preview.
-        preserveSourceColors: job.remote.finalUpscale || (job.remote.colorMode === 'color' && job.settings.ai_color_mode !== 'color'),
+        preserveSourceColors: job.remote.finalUpscale || (!job.remote.allowComposition && job.remote.colorMode === 'color' && job.settings.ai_color_mode !== 'color'),
         brightness: job.remote.finalUpscale ? 1 : 1.04,
         warmth: job.remote.finalUpscale || job.remote.colorMode === 'monochrome' ? 0 : (job.settings.ai_warmth || 0) });
-      if (!job.remote.finalUpscale && job.remote.reference && (await compareComposition(job.remote.reference, finished)).changed) {
+      if (!job.remote.allowComposition && !job.remote.finalUpscale && job.remote.reference && (await compareComposition(job.remote.reference, finished)).changed) {
         throw Object.assign(new Error('Qwen appears to have changed the composition. Generate a new preview or choose Klein.'), { status: 422 });
       }
       const bytes = await preserveOutputColor(finished, job.remote.colorMode);

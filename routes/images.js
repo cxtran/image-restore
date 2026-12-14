@@ -8,6 +8,7 @@ router.post('/:id/prepare-scan', verifyToken, require('../controllers/scanContro
 router.post('/:id/export', verifyToken, require('../controllers/exportController').createExportController());
 router.get('/:id/restore/availability', verifyToken, restoration.availability);
 router.get('/:id/restore/session', verifyToken, restoration.session);
+router.get('/:id/restore/versions/:versionNum/settings', verifyToken, restoration.savedSettings);
 router.get('/:id/restore/jobs/:jobId/master', verifyToken, restoration.master);
 router.get('/:id/restore/jobs/:jobId', verifyToken, restoration.status);
 router.get('/:id/restore/jobs/:jobId/stages/:stage', verifyToken, restoration.stage);

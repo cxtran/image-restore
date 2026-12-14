@@ -1,0 +1,15 @@
+{
+  "watch": [
+    "app.js",
+    "db.js",
+    "controllers",
+    "middlewares",
+    "routes",
+    "services",
+    "utils",
+    "package.json"
+  ],
+  "ext": "js,json",
+  "ignore": ["data/**", "uploads/**", "public/**", "frontend/**", "tests/**"],
+  "delay": "500"
+}
