@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/studio-theme.css?v=__ASSET_VERSION__" />
     <script src="/studio-theme.js?v=__ASSET_VERSION__"></script>
     <link rel="stylesheet" href="/site-shell.css?v=__ASSET_VERSION__" />
+    <link rel="stylesheet" href="/admin-cleanup.css?v=__ASSET_VERSION__" />
     <script src="/site-shell.js?v=__ASSET_VERSION__" defer></script>
   </head>
   <body>
@@ -54,6 +55,18 @@
         <div class="btn-row" style="margin-top:10px;">
           <button id="createUserBtn">Create User</button>
         </div>
+      </section>
+
+      <section id="adminCleanupPanel" class="panel admin-cleanup" hidden aria-labelledby="cleanupTitle">
+        <div class="panel-head"><h2 id="cleanupTitle">Storage cleanup</h2><button id="cleanupScan" class="ghost" type="button">Scan storage</button></div>
+        <p id="cleanupDescription" class="meta-line">Scan first, then remove unused files older than 24 hours. Originals, saved versions, generation recipes and active jobs are preserved.</p>
+        <div class="cleanup-grid">
+          <label class="cleanup-card"><span><input type="checkbox" id="cleanupPhotos" value="photos" disabled><strong id="cleanupPhotosTitle">Unused photos</strong></span><b id="cleanupPhotosCount">—</b><small id="cleanupPhotosInfo">Scan to check unreferenced photos and thumbnails.</small></label>
+          <label class="cleanup-card"><span><input type="checkbox" id="cleanupCache" value="cache" disabled><strong id="cleanupCacheTitle">Unused cache</strong></span><b id="cleanupCacheCount">—</b><small id="cleanupCacheInfo">Expired session records and orphaned temporary files.</small></label>
+          <label class="cleanup-card"><span><input type="checkbox" id="cleanupDocker" value="docker" disabled><strong id="cleanupDockerTitle">Docker images</strong></span><b id="cleanupDockerCount">—</b><small id="cleanupDockerInfo">Dangling images only; tagged images and volumes are kept.</small></label>
+        </div>
+        <details id="cleanupExamplesWrap" hidden><summary id="cleanupExamplesTitle">Sample files from this scan</summary><ul id="cleanupExamples"></ul></details>
+        <div class="cleanup-actions"><span id="cleanupStatus" role="status" aria-live="polite">Nothing has been removed.</span><button id="cleanupRun" class="danger" type="button" disabled>Clean selected</button></div>
       </section>
 
       <section class="panel">
@@ -139,5 +152,6 @@
       </div>
     </main>
     <script src="/admin.js?v=__ASSET_VERSION__"></script>
+    <script src="/admin-cleanup.js?v=__ASSET_VERSION__"></script>
   </body>
 </html>

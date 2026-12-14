@@ -63,6 +63,10 @@ Example:
 `REALESRGAN_CMD=python inference_realesrgan.py -i {input} -o {output} -n RealESRGAN_x4plus`
 
 ## Hetzner deployment
+Admin users can scan and remove unused photos and expired application cache from
+**Administration → Storage cleanup**. Optional Docker image cleanup requires the
+internal helper described in [admin cleanup setup](deploy/admin-cleanup.md).
+
 Use `docker-compose.yml` on your Hetzner VM. Set strong secrets and DB passwords before deploy.
 
 ### Recommended Hetzner env file

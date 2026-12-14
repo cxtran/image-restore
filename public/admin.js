@@ -357,6 +357,7 @@ async function ensureAdmin() {
     return false;
   }
   adminIdentityEl.textContent = t('signedInAs', { email: me.email, role: displayRole(me.role) });
+  document.getElementById('adminCleanupPanel').hidden = false;
   if (heroUserEl) {
     heroUserEl.textContent = t('signedInAs', { email: me.email, role: displayRole(me.role) });
     heroUserEl.hidden = false;

@@ -81,6 +81,10 @@ function getAssetVersion() {
     'site-shell.js',
     'library.css',
     'library-ui.js',
+    'admin.html',
+    'admin.js',
+    'admin-cleanup.js',
+    'admin-cleanup.css',
     'library-viewer.css',
     'library-viewer.js'
   ];

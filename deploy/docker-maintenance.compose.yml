@@ -1,0 +1,23 @@
+# Enable explicitly alongside the normal compose file; no host port is published.
+services:
+  app:
+    environment:
+      DOCKER_MAINTENANCE_URL: http://docker-maintenance:4088
+      DOCKER_MAINTENANCE_TOKEN: ${DOCKER_MAINTENANCE_TOKEN:?Set a random token of at least 32 characters}
+    networks: [default, maintenance]
+  docker-maintenance:
+    image: node:20-bookworm-slim
+    restart: unless-stopped
+    command: [node, /opt/docker-maintenance.js]
+    environment:
+      DOCKER_MAINTENANCE_TOKEN: ${DOCKER_MAINTENANCE_TOKEN:?Set a random token of at least 32 characters}
+    volumes:
+      - ./deploy/docker-maintenance.js:/opt/docker-maintenance.js:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [maintenance]
+networks:
+  maintenance:
+    internal: true

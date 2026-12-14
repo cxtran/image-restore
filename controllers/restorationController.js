@@ -57,9 +57,11 @@ function createRestorationController(deps = {}) {
     if (!job || job.userId !== req.user.id || job.memorialId !== Number(req.params.id)) {
       throw fail(404, 'Enhancement session expired. Generate a new preview.');
     }
+    if (job.maintenanceDeleting) throw fail(409, 'This expired enhancement session is being cleaned up.');
     return job;
   }
   async function source(req, previous) {
+    if (previous?.maintenanceDeleting) throw fail(409, 'This expired enhancement session is being cleaned up.');
     if (!Number.isInteger(Number(req.params.id)) || Number(req.params.id) < 1) throw fail(400, 'Invalid image');
     const [[row]] = await db.query('SELECT original_path AS photo, current_path FROM images WHERE id=? AND user_id=?', [Number(req.params.id), req.user.id]);
     if (!row?.photo) throw fail(404, 'Photo not found');
@@ -74,6 +76,7 @@ function createRestorationController(deps = {}) {
     row.photo = path.basename(row.photo);
     const file = filename(row.photo);
     const stat = await fsp.stat(file);
+    if (previous?.maintenanceDeleting) throw fail(409, 'This expired enhancement session is being cleaned up.');
     const stamp = `${row.photo}:${stat.size}:${stat.mtimeMs}:${row.current_path}:${originalPath}`;
     if (previous && previous.sourceStamp !== stamp) throw fail(409, 'The original photo changed. Generate a new preview.');
     return { photo: row.photo, file, stamp, currentPhoto: row.current_path };
@@ -421,7 +424,7 @@ function createRestorationController(deps = {}) {
       if (!job.committed) {
         const files = [job.localFile, job.masterFile, ...Object.values(job.stageFiles || {})].filter(Boolean);
         for (const file of files) {
-          const [[references]] = await db.query("SELECT ((SELECT COUNT(*) FROM images WHERE current_path=CONCAT('/uploads/', ?) OR original_path=CONCAT('/uploads/', ?)) + (SELECT COUNT(*) FROM image_versions WHERE file_path=CONCAT('/uploads/', ?))) AS count", [file, file, file]);
+          const [[references]] = await db.query("SELECT ((SELECT COUNT(*) FROM images WHERE current_path=CONCAT('/uploads/', ?) OR original_path=CONCAT('/uploads/', ?)) + (SELECT COUNT(*) FROM image_versions WHERE file_path=CONCAT('/uploads/', ?) OR JSON_UNQUOTE(JSON_EXTRACT(operations_json, '$.source_photo'))=?)) AS count", [file, file, file, file]);
           if (!Number(references.count)) await fsp.unlink(filename(file)).catch(() => {});
         }
       } else if (job.masterFile) await fsp.unlink(filename(job.masterFile)).catch(() => {});
@@ -438,7 +441,7 @@ function createRestorationController(deps = {}) {
       if (!stat || stat.mtimeMs >= cutoff) continue;
       const photo = file.replace(/^thumb-/, '');
       if (protectedFiles.has(photo)) continue;
-      const [[references]] = await db.query("SELECT ((SELECT COUNT(*) FROM images WHERE current_path=CONCAT('/uploads/', ?) OR original_path=CONCAT('/uploads/', ?)) + (SELECT COUNT(*) FROM image_versions WHERE file_path=CONCAT('/uploads/', ?))) AS count", [photo, photo, photo]);
+      const [[references]] = await db.query("SELECT ((SELECT COUNT(*) FROM images WHERE current_path=CONCAT('/uploads/', ?) OR original_path=CONCAT('/uploads/', ?)) + (SELECT COUNT(*) FROM image_versions WHERE file_path=CONCAT('/uploads/', ?) OR JSON_UNQUOTE(JSON_EXTRACT(operations_json, '$.source_photo'))=?)) AS count", [photo, photo, photo, photo]);
       if (!Number(references.count)) await fsp.unlink(filename(file)).catch(() => {});
     }
     await sessions.sweep(new Set(jobs.keys()), cutoff);
@@ -450,8 +453,27 @@ function createRestorationController(deps = {}) {
     maintenance().catch(error => console.error('Enhancement maintenance failed:', error.message)).finally(() => { maintaining = false; });
   }, 60 * 60 * 1000);
   timer.unref();
+  async function controllerCleanupState() {
+      await ready;
+      const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+      const all = [...jobs.values()];
+      const expired = job => job.created < cutoff && job.finished && !job.committing && !job.downloading && !job.rendering && !job.drain &&
+        !(job.finalizing && !job.localFile) && !all.some(other => other !== job && (!other.finished || other.created >= cutoff) &&
+          (other.parentId === job.id || other.settings?._standard_preview === job.id || other.preparation?.id === job.id));
+      return { files: all.flatMap(job => [job.sourcePhoto, job.localFile, job.masterFile, ...Object.values(job.stageFiles || {})]).filter(Boolean),
+        sessions: all.map(job => job.id), expiredSessions: all.filter(expired).map(job => job.id) };
+  }
   return {
     maintenance,
+    cleanupState: controllerCleanupState,
+    removeExpiredSession: async id => {
+      const state = await controllerCleanupState();
+      if (!state.expiredSessions.includes(id)) return false;
+      const job = jobs.get(id); if (!job) return false;
+      job.maintenanceDeleting = true;
+      try { await sessions.remove(id); jobs.delete(id); if (job.requestKey) pending.delete(job.requestKey); return true; }
+      catch (error) { job.maintenanceDeleting = false; throw error; }
+    },
     session: handler(async (req, res) => {
       const input = await source(req);
       res.set('Cache-Control', 'private, no-store');
@@ -597,7 +619,7 @@ function createRestorationController(deps = {}) {
         if (result.affectedRows !== 1) throw fail(409, 'The original photo changed. Reload history.');
         changed = true;
         try {
-          const [[references]] = await db.query("SELECT ((SELECT COUNT(*) FROM images WHERE current_path=CONCAT('/uploads/', ?) OR original_path=CONCAT('/uploads/', ?)) + (SELECT COUNT(*) FROM image_versions WHERE file_path=CONCAT('/uploads/', ?))) AS count", [input.photo, input.photo, input.photo]);
+          const [[references]] = await db.query("SELECT ((SELECT COUNT(*) FROM images WHERE current_path=CONCAT('/uploads/', ?) OR original_path=CONCAT('/uploads/', ?)) + (SELECT COUNT(*) FROM image_versions WHERE file_path=CONCAT('/uploads/', ?) OR JSON_UNQUOTE(JSON_EXTRACT(operations_json, '$.source_photo'))=?)) AS count", [input.photo, input.photo, input.photo, input.photo]);
           if (Number(references.count) === 0) await Promise.allSettled([fsp.unlink(input.file), fsp.unlink(filename(`thumb-${input.photo}`)), originals.remove(input.photo)]);
         } catch (error) { console.error('History restore cleanup failed:', error.message); }
         return res.json({ photo: name, message: 'Earlier version restored' });
@@ -648,6 +670,7 @@ function createRestorationController(deps = {}) {
       const preview = owned(req);
       if (preview.mode !== 'preview' || !preview.localFile || preview.cancelRequested) throw fail(409, 'Generate a preview before saving');
       const input = await source(req, preview);
+      if (preview.maintenanceDeleting) throw fail(409, 'This expired enhancement session is being cleaned up.');
       if (preview.rendering) {
         const previousPromise = preview.rendering;
         const previous = await previousPromise;
@@ -717,7 +740,7 @@ function createRestorationController(deps = {}) {
         await save(job);
         await job.historyPending.publish(); job.historyPending = null;
         try {
-          const [[references]] = await db.query("SELECT ((SELECT COUNT(*) FROM images WHERE current_path=CONCAT('/uploads/', ?) OR original_path=CONCAT('/uploads/', ?)) + (SELECT COUNT(*) FROM image_versions WHERE file_path=CONCAT('/uploads/', ?))) AS count", [input.photo, input.photo, input.photo]);
+          const [[references]] = await db.query("SELECT ((SELECT COUNT(*) FROM images WHERE current_path=CONCAT('/uploads/', ?) OR original_path=CONCAT('/uploads/', ?)) + (SELECT COUNT(*) FROM image_versions WHERE file_path=CONCAT('/uploads/', ?) OR JSON_UNQUOTE(JSON_EXTRACT(operations_json, '$.source_photo'))=?)) AS count", [input.photo, input.photo, input.photo, input.photo]);
           if (Number(references.count) === 0) {
             await Promise.allSettled([fsp.unlink(input.file), fsp.unlink(filename(`thumb-${input.photo}`)), originals.remove(input.photo)]);
           }

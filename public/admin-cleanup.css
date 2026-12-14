@@ -1,0 +1,15 @@
+.admin-cleanup .cleanup-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin:22px 0; }
+.cleanup-card { display:flex; flex-direction:column; gap:12px; padding:18px; border:1px solid var(--ui-line); border-radius:10px; background:var(--ui-field); cursor:pointer; }
+.cleanup-card > span { display:flex; align-items:center; gap:9px; }
+.cleanup-card input { width:17px; height:17px; margin:0; }
+.cleanup-card strong { font-size:13px; }
+.cleanup-card b { font-size:23px; font-weight:600; font-variant-numeric:tabular-nums; }
+.cleanup-card small { color:var(--ui-muted); font-size:12px; line-height:1.6; }
+.cleanup-card:has(:checked) { border-color:var(--ui-focus); }
+.cleanup-card:has(:disabled) { cursor:default; }
+.cleanup-actions { display:flex; align-items:center; justify-content:space-between; gap:20px; padding-top:18px; margin-top:18px; border-top:1px solid var(--ui-line); }
+.cleanup-actions [role=status] { color:var(--ui-muted); font-size:12px; line-height:1.7; }
+.cleanup-actions button { flex:none; min-height:42px; }
+#cleanupExamplesWrap { font-size:12px; color:var(--ui-muted); }
+#cleanupExamples { padding-left:20px; overflow-wrap:anywhere; line-height:1.8; }
+@media(max-width:700px) { .admin-cleanup .cleanup-grid { grid-template-columns:1fr; } .cleanup-actions { flex-direction:column; align-items:stretch; } }
