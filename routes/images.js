@@ -12,14 +12,11 @@ router.get('/:id/restore/versions/:versionNum/settings', verifyToken, restoratio
 router.get('/:id/restore/jobs/:jobId/master', verifyToken, restoration.master);
 router.get('/:id/restore/jobs/:jobId', verifyToken, restoration.status);
 router.get('/:id/restore/jobs/:jobId/stages/:stage', verifyToken, restoration.stage);
-router.get('/:id/restore/history', verifyToken, restoration.history);
-router.get('/:id/restore/history/:versionId/image', verifyToken, restoration.historyImage);
 for (const action of ['start', 'finalize', 'cancel', 'render', 'commit']) {
   router.post(`/:id/restore/${action}`, verifyToken, restoration[action]);
 }
 router.post('/:id/restore/suggest-mask', verifyToken, restoration.suggestMask);
 router.post('/:id/restore/color-strength', verifyToken, restoration.colorStrength);
-router.post('/:id/restore/history/restore', verifyToken, restoration.restoreVersion);
 
 router.post('/upload', verifyToken, imageController.uploadMiddleware, imageController.uploadPhoto);
 router.post('/uploads', verifyToken, imageController.multipleUploadMiddleware, imageController.uploadMultiplePhotos);

@@ -33,8 +33,8 @@ test('Klein Color rebuilds faded color photos while Original and Monochrome reta
       assert.match(prompt, /Remove faded, green, yellow and sepia scan discoloration/);
       assert.match(prompt, /selected output color mode is required and overrides conflicting color requests/);
       assert.doesNotMatch(prompt, /Preserve the original colors or black-and-white appearance/);
-    } else if (selection === 'original') assert.match(prompt, /preserving its existing colors/);
-    else assert.match(prompt, /Keep the entire restored output monochrome/);
+    } else if (selection === 'original') assert.match(prompt, /Keep the source color mode/);
+    else assert.match(prompt, /Keep the output monochrome as selected/);
     generated = await sharp({ create: { width: job.remote.canvasSize[0], height: job.remote.canvasSize[1], channels: 3, background: '#b49687' } }).png().toBuffer();
     job.remote.output = { filename: 'klein.png' };
     const result = await adapter.download(job), chunks = [];

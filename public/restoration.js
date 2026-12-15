@@ -7,23 +7,53 @@
   const photoDialog = document.createElement('dialog');
   photoDialog.className = 'rm-photo-dialog';
   photoDialog.setAttribute('aria-labelledby', 'restorePhotoTitle');
-  photoDialog.innerHTML = '<header><strong id="restorePhotoTitle"></strong><button type="button" aria-label="Close photo viewer">×</button></header><p role="status" hidden>Unable to load photo.</p><img alt="">';
+  photoDialog.innerHTML = '<header><strong id="restorePhotoTitle"></strong><nav class="rm-photo-navigation" aria-label="Generated photos" hidden><button type="button" class="rm-photo-previous" aria-label="Previous generated photo" title="Previous generated photo"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg></button><span class="rm-photo-position" role="status" aria-live="polite"></span><button type="button" class="rm-photo-next" aria-label="Next generated photo" title="Next generated photo"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button></nav><button type="button" class="rm-photo-close" aria-label="Close photo viewer">×</button></header><p role="status" hidden>Unable to load photo.</p><img alt="">';
   document.body.appendChild(photoDialog);
   const photoImage = photoDialog.querySelector('img');
-  photoDialog.querySelector('button').addEventListener('click', () => photoDialog.close());
+  const photoPrevious=photoDialog.querySelector('.rm-photo-previous'),photoNext=photoDialog.querySelector('.rm-photo-next');
+  let photoSide=null,photoJobId=null;
+  photoDialog.querySelector('.rm-photo-close').addEventListener('click', () => photoDialog.close());
   photoDialog.addEventListener('click', event => {
     if (event.target === photoDialog) photoDialog.close();
   });
-  photoDialog.addEventListener('keydown', event => event.stopPropagation());
-  photoDialog.addEventListener('close', () => photoImage.removeAttribute('src'));
+  photoDialog.addEventListener('keydown', event => {
+    event.stopPropagation();
+    if(photoSide==='after'&&['ArrowLeft','ArrowRight'].includes(event.key)){
+      event.preventDefault();navigatePhoto(event.key==='ArrowLeft'?-1:1);
+    }
+  });
+  photoDialog.addEventListener('close', () => {photoImage.removeAttribute('src');photoSide=null;photoJobId=null;});
   photoImage.addEventListener('error', () => { photoDialog.querySelector('p').hidden = false; });
+  function viewerOptions(){return aiOptions.filter(option=>option.file);}
+  function refreshPhotoNavigation(){
+    const options=photoSide==='after'?viewerOptions():[];
+    const index=options.findIndex(option=>option.jobId===photoJobId);
+    photoDialog.querySelector('.rm-photo-navigation').hidden=options.length<2||index<0;
+    photoPrevious.disabled=index<=0;photoNext.disabled=index<0||index>=options.length-1;
+    photoDialog.querySelector('.rm-photo-position').textContent=index<0?'':`${index+1} / ${options.length}`;
+    const title=photoSide==='before'?'Original photo':'Enhanced photo';
+    photoDialog.querySelector('strong').textContent=window.LotusI18n?.text(title)||title;
+    photoImage.alt=index>=0?`${title} ${index+1} / ${options.length}`:title;
+  }
+  function navigatePhoto(direction){
+    if(photoSide!=='after')return;
+    const options=viewerOptions(),index=options.findIndex(option=>option.jobId===photoJobId),next=options[index+direction];
+    if(index<0||!next)return;
+    photoJobId=next.jobId;
+    photoDialog.querySelector('p').hidden=true;
+    photoImage.src=`/uploads/${next.full?.file||next.file}`;
+    if(!active&&!previewDirty&&next.key===settingsKey())selectAiOption(next);
+    refreshPhotoNavigation();
+  }
+  photoPrevious.addEventListener('click',()=>navigatePhoto(-1));
+  photoNext.addEventListener('click',()=>navigatePhoto(1));
   function viewImage(src, side) {
     if (!src) return;
-    const title = side === 'before' ? 'Original photo' : 'Enhanced photo';
-    photoDialog.querySelector('strong').textContent = title;
-    photoImage.alt = title;
+    photoSide=side;
+    photoJobId=side==='after'?(aiPreview?.jobId||preview?.jobId):null;
     photoDialog.querySelector('p').hidden = true;
     photoImage.src = src;
+    refreshPhotoNavigation();
     if (!photoDialog.open) photoDialog.showModal();
   }
   const sourceSelect = document.createElement('select');
@@ -58,10 +88,10 @@
   const selectedArea = document.createElement('details'); selectedArea.className='rm-section';
   const areaSummary=document.createElement('summary'); areaSummary.textContent='Selected-area corrections'; selectedArea.appendChild(areaSummary);
   selectedArea.append(el('restoreRepair').closest('label'),el('restoreRepairTools'));
-  const correction=document.createElement('label'); correction.innerHTML='Selected correction<textarea id="restoreRegionPrompt" class="rm-ai-prompt" maxlength="2000" placeholder="For example: make this blouse blue, or correct the mouth"></textarea><span class="rm-help">AI synthesizes details inside the mask. Review carefully; identity is not guaranteed. Pixels outside the selection are retained, apart from feathering.</span>';
+  const correction=document.createElement('label'); correction.innerHTML='Selected correction<textarea id="restoreRegionPrompt" class="rm-ai-prompt" maxlength="2000" placeholder="For example: make this blouse blue, or correct the mouth"></textarea><span class="rm-help">AI synthesizes details inside the mask. Review carefully; identity is not guaranteed. Without composition changes, pixels outside the selection are retained apart from feathering. With pose or framing changes, selections guide the AI and the whole image may change.</span>';
   correction.id='restoreRegionPromptControl'; selectedArea.appendChild(correction); el('restoreSettings').appendChild(selectedArea);
   el('restoreColorize').closest('label').hidden = true;
-  const peopleTools=window.createRestorationPeople({settings:el('restoreSettings'),surface:el('restoreOriginalSurface'),image:el('restoreBefore'),isBusy:()=>!!active,stopPaint:()=>stopMaskEditing(false)});
+  const peopleTools=window.createRestorationPeople({settings:el('restoreSettings'),surface:el('restoreOriginalSurface'),image:el('restoreBefore'),isBusy:()=>!!active,stopPaint:()=>{stopMaskEditing(false);clearUnusedAreaEdit();}});
   const defaults = {
     restoreAction:'restore', restoreColorStrength:'100',
     restoreRegionPrompt:'',
@@ -73,7 +103,7 @@
     restoreFormat: 'jpg', restorePostFilter: 'none', restoreSaveStages: false,
     restoreDeblurStrength: 0, restoreRepair: false, restoreFeather: 0,
     restoreAiColorMode: 'original', restoreAiEthnicGroup: 'original', restoreAiWarmth: '0', restoreAiReduceWrinkles: true, restoreProfileMode: 'off', restoreProfileGender: '', restoreProfileAge: '', restoreProfileBirthPlace: '', restoreProfileAppearance: '',
-    restoreAiNegativePrompt: '', restoreAiUseGuidance: false, restoreAiSeed: '', restoreAiAllowComposition: false, restoreAiAspectRatio: 'original',
+    restoreAiNegativePrompt: '', restoreAiUseGuidance: true, restoreAiSeed: '', restoreAiAllowComposition: false, restoreAiAspectRatio: 'original',
     restoreBackend: 'comfyui', restoreAiModel: 'klein', restoreAiPrompt: '', restoreAiOutputSize: '1536', restoreAiHighQuality: false
   };
   const sliders = ['restoreAutoStrength', 'restoreFaceStrength', 'sharpen', 'contrast',
@@ -88,9 +118,8 @@
     deband: { restoreAutoCorrect: false, denoise: 6, sharpen: 1.05, contrast: 1, saturation: 1, brightness: .95 }
   };
   let memorial = null, session = 0, operationId = 0, active = null, failed = null, preview = null;
-  let returnFocus = null, comparing = false, previewDirty = true, presets = [];
+  let returnFocus = null, comparing = false, previewDirty = true, presets = [], uploadingPhoto = false;
   let pageOverflow;
-  let loadingHistory = false;
   let standardInput = null;
   let aiPreview = null;
   let aiOptions = [];
@@ -103,6 +132,7 @@
   }
   const retainedOption = id => aiOptions.some(option => option.jobId === id || option.full?.jobId === id);
   function clearAiOptions(cancelJobs = true) {
+    if(photoDialog.open&&photoSide==='after')photoDialog.close();
     if (cancelJobs && memorial) for (const option of aiOptions) {
       for (const jobId of [option.jobId, option.full?.jobId].filter(Boolean)) {
         void request(`/api/images/${memorial.id}/restore/cancel`, { jobId }).catch(() => {});
@@ -124,6 +154,7 @@
     try { sessionStorage.setItem(`lotus.restore.selection.${memorial.id}`, option.jobId); } catch (_) { }
   }
   function renderAiOptions() {
+    if(photoDialog.open)refreshPhotoNavigation();
     const container = el('restoreAiOptions');
     container.replaceChildren(); container.hidden = !aiOptions.length;
     aiOptions.forEach((option, index) => {
@@ -266,13 +297,19 @@
     el('restoreEraseMask').setAttribute('aria-pressed', 'false');
     if(resetView){zoom = 1; panX = 0; panY = 0; applyMaskView();}
   }
+  function clearUnusedAreaEdit() {
+    if(!maskData&&el('restoreRepair').checked){
+      el('restoreRepair').checked=false;
+      el('restoreRepair').dispatchEvent(new Event('change',{bubbles:true}));
+    }
+  }
   function clearMask(remember = false) {
     if (remember) pushMaskUndo();
     else { undoMasks = []; redoMasks = []; zoom = 1; panX = 0; panY = 0; applyMaskView(); }
     stopMaskEditing(); maskData = null; brushCursor = null;
     maskLayer.getContext('2d').clearRect(0, 0, maskLayer.width, maskLayer.height);
     maskCanvas.getContext('2d').clearRect(0, 0, maskCanvas.width, maskCanvas.height);
-    el('restoreMaskStatus').textContent = 'No areas marked';
+    el('restoreMaskStatus').textContent = '0%';
     discardSuggestions(); updateUndoButtons();
   }
   function initializeMask(image) {
@@ -299,13 +336,17 @@
   }
   function saveMask() {
     const pixels = maskLayer.getContext('2d').getImageData(0, 0, maskLayer.width, maskLayer.height).data;
-    const marked = pixels.some((value, index) => index % 4 === 3 && value > 127);
+    let selectedPixels=0;
+    for(let index=3;index<pixels.length;index+=4)if(pixels[index]>127)selectedPixels++;
+    const marked=selectedPixels>0;
     if (marked) {
       const output = document.createElement('canvas'); output.width = maskLayer.width; output.height = maskLayer.height;
       const context = output.getContext('2d'); context.fillStyle = '#000'; context.fillRect(0, 0, output.width, output.height);
       context.drawImage(maskLayer, 0, 0); maskData = output.toDataURL('image/png');
     } else maskData = null;
-    el('restoreMaskStatus').textContent = marked ? 'Damage marked' : 'No areas marked';
+    const coverage=selectedPixels/(pixels.length/4)*100;
+    el('restoreMaskStatus').textContent=marked&&coverage<1?'<1%':`${Math.round(coverage)}%`;
+    el('restoreMaskStatus').title='Selected area coverage';
     dirty();
   }
   function paintMask(from, to) {
@@ -562,8 +603,12 @@
     schedulePreviewFit();
   }
   function busy(value) {
+    value=!!value||uploadingPhoto;
+    el('restoreUploadPhoto').disabled=value;
+    el('restoreEmptyUpload').disabled=value;
     el('restoreAiCount').querySelectorAll('input').forEach(input => { input.disabled = value; });
     if(value)peopleTools.stop();
+    if (value) endCompare();
     sourceSelect.disabled = value;
     if (value) stopMaskEditing();
     el('restoreSettings').disabled = value;
@@ -576,14 +621,17 @@
     el('restoreFullCompare').disabled = value;
     el('restoreResumeSession').disabled = value || !el('restoreBefore').naturalWidth;
     el('restoreDiscardSession').disabled = value;
-    el('restoreClose').disabled = active?.phase === 'commit';
-    el('restoreDiscard').disabled = active?.phase === 'commit';
+    const recoveryMenu=modal.querySelector('.rm-recovery-menu');recoveryMenu.inert=value;if(value)recoveryMenu.open=false;
+    el('restoreClose').disabled = uploadingPhoto || active?.phase === 'commit';
+    el('restoreDiscard').disabled = uploadingPhoto || active?.phase === 'commit';
     modal.setAttribute('aria-busy', String(value));
     updateWorkspaceChrome();
     renderAiOptions();
+    syncCanvasTools();
     if (!value) applyAvailability();
   }
   function syncValues() {
+    el('restoreCompare').disabled = !!active || previewDirty || !preview;
     el('restoreColorStrengthControl').hidden = el('restoreAction').value !== 'color_only';
     const generative = el('restoreBackend').value === 'comfyui';
     if (el('restoreAiAspectRatio').value !== 'original') el('restoreAiAllowComposition').checked = true;
@@ -597,7 +645,7 @@
     el('restoreAiSettings').hidden = false;
     const availabilityStatus = el('restoreAvailabilityStatus');
     if (availabilityStatus) availabilityStatus.hidden = generativeAvailable;
-    if (!active) el('restoreSubmit').disabled = !generativeAvailable || !el('restoreBefore').naturalWidth;
+    if (!active) el('restoreSubmit').disabled = uploadingPhoto || !generativeAvailable || !el('restoreBefore').naturalWidth;
     el('restoreStandardInputNotice').hidden = !generative || !standardInput;
     el('restoreRegionPromptControl').hidden = !generative;
     el('restoreRepair').closest('label').querySelector('strong').textContent = generative ? 'Edit selected area (AI)' : 'Repair damaged areas (LaMa)';
@@ -606,11 +654,12 @@
       el(valueIds[id] || `${id}Value`).textContent = el(id).value + (percent ? '%' : '');
     }
     el('restoreAutoStrength').disabled = !el('restoreAutoCorrect').checked;
-    el('restoreRepairTools').hidden = !el('restoreRepair').checked;
+    el('restoreRepairTools').hidden = false;
     if (!el('restoreRepair').checked && originalSurface.dataset.personSelecting!=='true') stopMaskEditing();
     updateAdvancedNotice();
     schedulePreviewFit();
     updateWorkspaceChrome();
+    syncCanvasTools();
   }
   function values() {
     const settings = Object.fromEntries(Object.keys(defaults).map(id => [id,
@@ -641,6 +690,7 @@
   }
   function settingsKey() { return JSON.stringify(values()); }
   function dirty(keepPreview = false) {
+    endCompare();
     if (!keepPreview) loadedRecipe = null;
     const partialBatch = keepPreview && !active && failed?.mode === 'preview' && failed.count > 1 && failed.index < failed.count ? failed : null;
     if (!keepPreview) {
@@ -657,6 +707,11 @@
     el('restoreRegenerateChoice').hidden = !canKeep;
     el('restoreFullCompare').hidden = !matches;
     el('restoreKeepPreviewControl').hidden = !canKeep;
+    el('restoreResultTools').hidden = !matches;
+    const size = aiPreview?.outputSize || preview?.outputSize;
+    el('restoreResultSizeInfo').textContent = canKeep && el('restoreKeepPreview').checked && size ?
+      `${size[0]} × ${size[1]} px · ${document.documentElement.lang === 'vi' ? 'Ảnh xem trước' : 'Preview size'}` :
+      `${el('restoreAiOutputSize').value} px · ${document.documentElement.lang === 'vi' ? 'Cạnh dài ảnh đã lưu' : 'Saved image long edge'}`;
     if (!canKeep) el('restoreKeepPreview').checked = false;
     el('restoreUseStandardInput').hidden = true;
     el('applyRestoreBtn').style.visibility = matches ? 'visible' : 'hidden';
@@ -1034,9 +1089,16 @@
     el('restoreTiming').textContent = ''; el('restoreEstimate').textContent = '';
     el('restoreScratchSensitivity').value = 50; el('restoreScratchSensitivityValue').textContent = '50%';
     el('restoreSuggestMask').disabled = false;
-    loadingHistory = false; el('restoreLoadHistory').disabled = false; el('restoreMoreHistory').disabled = false;
     window.lastRestorePreview = null;
     const image = el('restoreBefore'), token = session;
+    if(!memorial.id){
+      image.onload=null;image.onerror=null;image.removeAttribute('src');
+      el('restoreCompareImage').removeAttribute('src');el('restoreBeforeRes').textContent='';
+      sourceSelect.replaceChildren(new Option('No photo selected',''));
+      el('restoreAvailabilityStatus').textContent='Upload a photo to begin.';
+      clearMask();busy(false);sourceSelect.disabled=true;
+      el('restoreUploadPhoto').focus();schedulePreviewFit();return;
+    }
     image.onload = () => {
       if (token !== session) return;
       el('restoreBeforeRes').textContent = `${image.naturalWidth}×${image.naturalHeight}`;
@@ -1044,10 +1106,10 @@
     };
     image.onerror = () => { if (token === session) notice('Unable to load original photo.'); };
     busy(false); schedulePreviewFit();
-    if (el('restoreHistorySection').open && !el('restoreHistoryVersion').options.length) void loadHistory();
   }
   el('restoreDiscard').addEventListener('click', restoreOriginal);
   function close(discardAI = false) {
+    if(uploadingPhoto)return;
     if (photoDialog.open) photoDialog.close();
     closeFullComparison();
     if (active?.phase === 'commit') return;
@@ -1075,6 +1137,10 @@
     if (returnFocus?.isConnected) returnFocus.focus();
   }
   function open(item, selectedSource) {
+    if(uploadingPhoto)return;
+    item=item||{id:null,photo:'',uploadedPhoto:'',original_name:'',versions:[]};
+    modal.classList.toggle('rm-editor-empty',!item.id);
+    const emptyOriginal=el('restoreOriginalPlaceholder');if(emptyOriginal)emptyOriginal.hidden=!!item.id;
     noticeElement.hidden = true;
     if (active?.phase === 'commit') return;
     if (memorial) close();
@@ -1116,10 +1182,15 @@
     el('restoreStageHint').hidden = true;
     el('restoreTiming').textContent = '';
     el('restoreEstimate').textContent = '';
-    el('restoreHistoryVersion').replaceChildren(); el('restoreHistoryImages').hidden = true;
-    el('restoreHistoryStatus').textContent = ''; el('restoreUseVersion').disabled = true;
-    loadingHistory = false; el('restoreLoadHistory').disabled = false; el('restoreMoreHistory').hidden = true;
     const image = el('restoreBefore'), token = session;
+    if(!memorial.id){
+      image.onload=null;image.onerror=null;image.removeAttribute('src');
+      el('restoreCompareImage').removeAttribute('src');el('restoreBeforeRes').textContent='';
+      sourceSelect.replaceChildren(new Option('No photo selected',''));
+      el('restoreAvailabilityStatus').textContent='Upload a photo to begin.';
+      clearMask();busy(false);sourceSelect.disabled=true;
+      el('restoreUploadPhoto').focus();schedulePreviewFit();return;
+    }
     image.onload = () => {
       if (token !== session) return;
       el('restoreBeforeRes').textContent = `${image.naturalWidth}×${image.naturalHeight}`;
@@ -1135,90 +1206,39 @@
     schedulePreviewFit();
     void refreshAvailability();
     availabilityTimer = setInterval(refreshAvailability, 15000);
-    if (el('restoreHistorySection').open) void loadHistory();
   }
-  function beginCompare(event) {
+  function refreshCompareControl() {
+    const button = el('restoreCompare');
+    const label = button.querySelector('.rm-compare-label');
+    const vi = document.documentElement.lang === 'vi';
+    const text = comparing ? (vi ? 'Xem ảnh nâng cấp' : 'Show enhanced') : (vi ? 'Xem ảnh gốc' : 'Show original');
+    if (label) label.textContent = text;
+    button.setAttribute('aria-pressed', String(comparing));
+    button.setAttribute('aria-label', text);
+    button.title = text;
+    button.dataset.tooltip = text;
+    previewHint.textContent = comparing ? (vi ? 'Đang xem ảnh gốc' : 'Showing original') : '';
+  }
+  function beginCompare() {
     if (!preview || el('restoreCompare').disabled) return;
-    event?.preventDefault();
     comparing = true;
     modal.classList.add('rm-comparing');
     el('restoreCompareImage').hidden = false;
-    el('restoreCompare').setAttribute('aria-pressed', 'true');
-    el('restoreCompareStatus').textContent = 'Showing original';
-    previewHint.textContent = window.LotusI18n?.text('Showing original') || 'Showing original';
+    el('restoreCompareStatus').textContent = window.LotusI18n?.text('Showing original') || 'Showing original';
+    refreshCompareControl();
   }
   function endCompare() {
     modal.classList.remove('rm-comparing');
-    if (!comparing) return;
     comparing = false;
     el('restoreCompareImage').hidden = true;
-    el('restoreCompare').setAttribute('aria-pressed', 'false');
     el('restoreCompareStatus').textContent = '';
-    previewHint.textContent = window.LotusI18n?.text('Preview & compare') || 'Preview & compare';
+    refreshCompareControl();
   }
   const compare = el('restoreCompare');
-  async function loadHistory(append = false) {
-    const token = session, item = memorial;
-    if (!item || active || loadingHistory) return;
-    loadingHistory = true; el('restoreLoadHistory').disabled = true; el('restoreMoreHistory').disabled = true;
-    try {
-      const offset = append ? el('restoreHistoryVersion').options.length : 0;
-      const result = await request(`/api/images/${item.id}/restore/history${offset ? `?offset=${offset}` : ''}`, undefined, 'GET');
-      if (token !== session) return;
-      if (result.photo && result.photo !== item.photo) throw new Error('The original photo changed. Reopen image enhancement.');
-      if (!append) el('restoreHistoryVersion').replaceChildren();
-      const selected = el('restoreHistoryVersion').value;
-      for (const entry of result.entries || []) {
-        const option = document.createElement('option'); option.value = entry.id;
-        const label = window.LotusI18n?.text(entry.label) || entry.label;
-        option.textContent = `${new Date(entry.created).toLocaleString()} · ${label}`;
-        el('restoreHistoryVersion').appendChild(option);
-      }
-      if (append && selected) el('restoreHistoryVersion').value = selected;
-      el('restoreMoreHistory').hidden = !result.hasMore;
-      el('restoreHistoryCurrent').src = `/uploads/${encodeURIComponent(item.photo)}`;
-      el('restoreHistoryCurrentLink').href = el('restoreHistoryCurrent').src;
-      showHistoryVersion();
-      el('restoreHistoryStatus').textContent = result.entries?.length ? 'Select a saved version to compare or restore.' : 'No saved versions yet.';
-    } catch (error) { if (token === session) notice(error.message); }
-    finally { if (token === session) { loadingHistory = false; el('restoreLoadHistory').disabled = false; el('restoreMoreHistory').disabled = false; } }
-  }
-  function showHistoryVersion() {
-    const id = el('restoreHistoryVersion').value;
-    el('restoreHistoryImages').hidden = !id; el('restoreUseVersion').disabled = !id;
-    if (id && memorial) {
-      el('restoreHistorySelected').src = `/api/images/${memorial.id}/restore/history/${encodeURIComponent(id)}/image`;
-      el('restoreHistorySelectedLink').href = el('restoreHistorySelected').src;
-    }
-  }
-  el('restoreLoadHistory').addEventListener('click', () => void loadHistory());
-  el('restoreMoreHistory').addEventListener('click', () => void loadHistory(true));
-  el('restoreHistoryVersion').addEventListener('change', showHistoryVersion);
-  el('restoreHistorySection').addEventListener('toggle', () => {
-    if (el('restoreHistorySection').open && !el('restoreHistoryVersion').options.length) void loadHistory();
+  compare.addEventListener('click', () => comparing ? endCompare() : beginCompare());
+  compare.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && comparing) { event.preventDefault(); event.stopPropagation(); endCompare(); }
   });
-  el('restoreUseVersion').addEventListener('click', async () => {
-    const id = el('restoreHistoryVersion').value;
-    if (!memorial || active || !id) return;
-    const op = { session, sequence: ++operationId, phase: 'commit' }, item = memorial;
-    active = op; busy(true); progress('Restoring selected version…', 100);
-    try {
-      await request(`/api/images/${item.id}/restore/history/restore`, { versionId: id, source_photo: item.photo });
-      if (!isCurrent(op)) return;
-      active = null; close(); notice('Earlier version restored', 'success'); await window.refreshRestorationImages();
-    } catch (error) { if (isCurrent(op)) { progress(error.message); notice(error.message); } }
-    finally { if (active === op) active = null; if (memorial) busy(false); }
-  });
-  compare.addEventListener('pointerdown', event => {
-    compare.focus(); beginCompare(event);
-    try { compare.setPointerCapture?.(event.pointerId); } catch (_) { }
-  });
-  compare.addEventListener('pointerup', endCompare);
-  compare.addEventListener('pointercancel', endCompare);
-  compare.addEventListener('lostpointercapture', endCompare);
-  compare.addEventListener('blur', endCompare);
-  compare.addEventListener('keydown', event => { if ([' ', 'Enter'].includes(event.key)) beginCompare(event); });
-  compare.addEventListener('keyup', event => { if ([' ', 'Enter'].includes(event.key)) { event.preventDefault(); endCompare(); } });
   window.addEventListener('blur', endCompare);
 
   function validPreset(item) {
@@ -1453,12 +1473,16 @@
       if (!saved) { recoveryChecked = false; return; }
       if (saved.settings?.backend !== 'comfyui') return;
       if (!Array.isArray(saved.choices) || ![1, 2, 3, 4, 5].includes(saved.count)) return;
+      const usable=saved.choices.filter(choice=>typeof choice.preview==='string'&&choice.preview);
+      if(!usable.length)return;
+      el('restoreRecoveryCount').textContent=document.documentElement.lang==='vi'?`${usable.length} ảnh`:`${usable.length} preview${usable.length===1?'':'s'}`;
       recoverableSession = saved; el('restoreSessionRecovery').hidden = false;
     } catch (_) { if (token === session) recoveryChecked = false; }
   }
   el('restoreDiscardSession').addEventListener('click', async () => {
     const saved = recoverableSession;
     recoverableSession = null; el('restoreSessionRecovery').hidden = true;
+    modal.querySelector('.rm-recovery-menu').open=false;
     if (saved && memorial) await Promise.allSettled(saved.choices.map(choice => request(`/api/images/${memorial.id}/restore/cancel`, { jobId: choice.jobId })));
   });
   function savedControlValues(s) {
@@ -1528,9 +1552,9 @@
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   });
   const promptControls = document.createElement('div');
-  promptControls.innerHTML = '<label for="restoreAiSeed" class="rm-help" data-i18n-ui>Seed (blank for random)</label><input id="restoreAiSeed" class="rm-select" type="number" min="0" max="9007199254740991" step="1"><label for="restoreAiNegativePrompt" class="rm-help" data-i18n-ui>Negative prompt (optional)</label><textarea id="restoreAiNegativePrompt" class="rm-ai-prompt" rows="3" maxlength="2000" aria-describedby="restoreNegativeHelp"></textarea><label class="rm-toggle"><input id="restoreAiUseGuidance" type="checkbox"><span><strong data-i18n-ui>Use automatic restoration guidance</strong></span></label><p id="restoreNegativeHelp" class="rm-help" data-i18n-ui>Describe details to avoid. Negative prompts are also included as avoidance instructions because these distilled models use guidance 1. Results vary by model. Automatic guidance adds identity, clothing and photographic quality instructions; it is off by default. Output color and other selected settings still apply.</p>';
+  promptControls.innerHTML = '<label for="restoreAiSeed" class="rm-help" data-i18n-ui>Seed (blank for random)</label><input id="restoreAiSeed" class="rm-select" type="number" min="0" max="9007199254740991" step="1"><label for="restoreAiNegativePrompt" class="rm-help" data-i18n-ui>Negative prompt (optional)</label><textarea id="restoreAiNegativePrompt" class="rm-ai-prompt" rows="3" maxlength="2000" aria-describedby="restoreNegativeHelp"></textarea><label class="rm-toggle"><input id="restoreAiUseGuidance" type="checkbox"><span><strong data-i18n-ui>Use automatic restoration guidance</strong></span></label><p id="restoreNegativeHelp" class="rm-help" data-i18n-ui>Describe details to avoid. Negative prompts are also included as avoidance instructions because these distilled models use guidance 1. Results vary by model. Automatic restoration guidance is on by default. Klein uses source-based detail, lighting and noise-repair guidance while following your requested edits. Turn it off for an editing-only prompt. Output color and other selected settings still apply.</p>';
   const framingControls = document.createElement('div');
-  framingControls.innerHTML = '<label class="rm-toggle"><input id="restoreAiAllowComposition" type="checkbox"><span><strong data-i18n-ui>Allow pose and composition changes</strong></span></label><label for="restoreAiAspectRatio" class="rm-help" data-i18n-ui>Output aspect ratio</label><select id="restoreAiAspectRatio" class="rm-select"><option value="original" data-i18n-ui>Same as original</option><option value="1:1">1:1 · Square</option><option value="4:5">4:5 · Portrait</option><option value="3:4">3:4 · Portrait</option><option value="2:3">2:3 · Portrait</option><option value="4:3">4:3 · Landscape</option><option value="3:2">3:2 · Landscape</option><option value="16:9">16:9 · Wide</option><option value="9:16">9:16 · Tall</option></select><p class="rm-help" data-i18n-ui>Enable composition changes for new poses or framing. A different aspect ratio also allows reframing. The original upload is preserved. Reframing cannot be combined with selected-area edits, person rectangles or Color Only.</p>';
+  framingControls.innerHTML = '<label class="rm-toggle"><input id="restoreAiAllowComposition" type="checkbox"><span><strong data-i18n-ui>Allow pose and composition changes</strong></span></label><label for="restoreAiAspectRatio" class="rm-help" data-i18n-ui>Output aspect ratio</label><select id="restoreAiAspectRatio" class="rm-select"><option value="original" data-i18n-ui>Same as original</option><option value="1:1">1:1 · Square</option><option value="4:5">4:5 · Portrait</option><option value="3:4">3:4 · Portrait</option><option value="2:3">2:3 · Portrait</option><option value="4:3">4:3 · Landscape</option><option value="3:2">3:2 · Landscape</option><option value="16:9">16:9 · Wide</option><option value="9:16">9:16 · Tall</option></select><p class="rm-help" data-i18n-ui>Enable composition changes for new poses or framing. A different aspect ratio also allows reframing. The original upload is preserved. People and area selections identify subjects in the source photo. With pose or framing changes enabled, the AI follows those subjects and may also change pixels outside selected areas.</p>';
   el('restoreAiSettings').append(framingControls);
   el('restoreAiSettings').append(promptControls);
   // Keep guidance together without moving labels, controls or live feedback.
@@ -1565,12 +1589,46 @@
   const recipeHelp = document.createElement('p'); recipeHelp.className = 'rm-help rm-help-instruction'; recipeHelp.dataset.i18nUi = '';
   recipeHelp.textContent = 'Each saved AI image keeps its generation settings on the server. Load a saved image version to reuse its source, prompts, seed and settings, then choose Restore Photo. Editing a loaded setting switches back to normal generation. Matching pixels also requires the same model weights and runtime. The recorded source must still be available.';
   help.append(recipeHelp);
+  const editingHelp=document.createElement('p');editingHelp.className='rm-help rm-help-instruction';editingHelp.dataset.i18nUi='';
+  editingHelp.textContent='Photo toolbar: B selects the brush, E the eraser, P selects another person, R redraws a person rectangle, and V returns to viewing. Arrow keys navigate toolbar icons; Enter or Space activates a tool. On a person rectangle, arrow keys move it and Shift plus arrows resize it; Ctrl or Command makes finer changes. Escape finishes selection.';
+  help.append(editingHelp);
   const settingsPanel = el('restoreSettings');
   settingsPanel.classList.add('rm-settings-designed');
   const settingsHeading = document.createElement('div'); settingsHeading.className = 'rm-settings-heading';
   const headingText = document.createElement('h2'); headingText.textContent = 'Enhancement settings'; headingText.dataset.i18nUi = '';
   settingsHeading.append(headingText); settingsPanel.prepend(settingsHeading);
-  const aiBadge = document.createElement('span'); aiBadge.className = 'rm-ai-badge'; aiBadge.textContent = 'Generative AI'; aiBadge.dataset.i18nUi = ''; settingsHeading.append(aiBadge);
+  const settingsDock=document.createElement('aside');settingsDock.className='rm-settings-dock';settingsPanel.before(settingsDock);settingsDock.append(settingsPanel);
+  const pinSettings=document.createElement('button');pinSettings.type='button';pinSettings.id='restorePinSettings';pinSettings.className='rm-settings-pin';pinSettings.setAttribute('aria-controls','restoreSettings');
+  pinSettings.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8M9 3v6l-4 5v2h14v-2l-4-5V3M12 16v6"/></svg>';
+  settingsHeading.append(pinSettings);
+  const settingsTab=document.createElement('button');settingsTab.type='button';settingsTab.id='restoreSettingsTab';settingsTab.className='rm-settings-tab';settingsTab.setAttribute('aria-controls','restoreSettings');
+  settingsTab.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg>';
+  settingsDock.append(settingsTab);
+  let settingsPinned=true;
+  try{settingsPinned=localStorage.getItem('imageRestore.settingsPinned.v1')!=='false';}catch(_){}
+  function applySettingsDock(show=false){
+    modal.classList.toggle('rm-settings-unpinned',!settingsPinned);
+    settingsDock.classList.toggle('is-open',!settingsPinned&&show);
+    settingsPanel.inert=!settingsPinned&&!show;
+    settingsPanel.setAttribute('aria-hidden',String(!settingsPinned&&!show));
+    settingsTab.hidden=settingsPinned||show;
+    settingsTab.setAttribute('aria-expanded',String(show));
+    const vi=document.documentElement.lang==='vi';
+    const label=settingsPinned?(vi?'Bỏ ghim bảng cài đặt':'Unpin settings panel'):(vi?'Ghim bảng cài đặt':'Pin settings panel');
+    pinSettings.setAttribute('aria-pressed',String(settingsPinned));pinSettings.setAttribute('aria-label',label);pinSettings.title=label;
+    settingsTab.setAttribute('aria-label',vi?'Mở cài đặt nâng cấp':'Show enhancement settings');settingsTab.title=settingsTab.getAttribute('aria-label');
+    schedulePreviewFit();
+  }
+  pinSettings.addEventListener('click',()=>{
+    settingsPinned=!settingsPinned;try{localStorage.setItem('imageRestore.settingsPinned.v1',String(settingsPinned));}catch(_){}
+    applySettingsDock(false);if(!settingsPinned)settingsTab.focus({preventScroll:true});
+  });
+  settingsTab.addEventListener('click',()=>{applySettingsDock(true);pinSettings.focus({preventScroll:true});});
+  modal.addEventListener('pointerdown',event=>{if(!settingsPinned&&settingsDock.classList.contains('is-open')&&!settingsDock.contains(event.target))applySettingsDock(false);});
+  settingsDock.addEventListener('keydown',event=>{if(event.key==='Escape'&&!settingsPinned&&settingsDock.classList.contains('is-open')){event.preventDefault();event.stopPropagation();applySettingsDock(false);settingsTab.focus({preventScroll:true});}});
+  new MutationObserver(()=>applySettingsDock(settingsDock.classList.contains('is-open'))).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+  applySettingsDock(false);
+    const aiBadge = document.createElement('span'); aiBadge.className = 'rm-ai-badge'; aiBadge.textContent = 'Generative AI'; aiBadge.dataset.i18nUi = ''; settingsHeading.append(aiBadge,pinSettings);
   el('restoreBackend').hidden = true;
   modal.querySelector('label[for="restoreBackend"]').hidden = true;
   const availabilityStatus = document.createElement('p'); availabilityStatus.id = 'restoreAvailabilityStatus'; availabilityStatus.className = 'rm-help'; availabilityStatus.setAttribute('role', 'status');
@@ -1621,11 +1679,28 @@
   moveField('restoreAiPrompt', photoDetails);
   moveField('restoreAiNegativePrompt', photoDetails);
   moveField('restoreAiSeed', photoDetails);
-  photoDetails.append(el('restoreAiUseGuidance').closest('label'));
+  photoSettings.append(el('restoreAiUseGuidance').closest('label'));
   promptControls.remove();
   aiSettings.prepend(photoSettings, outputSettings, photoDetails);
   // Selection controls stay after the settings that create the candidates.
-  aiSettings.append(el('restoreAiOptions'), aiSettings.querySelector('.rm-choice-actions'), el('restoreKeepPreviewControl'));
+  const resultTools = settingsGroup('Selected result'); resultTools.id = 'restoreResultTools'; resultTools.hidden = true;
+  const resultActions = aiSettings.querySelector('.rm-choice-actions');
+  for (const [id,label,icon] of [
+    ['restoreRegenerateChoice','Regenerate','M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-2l2 2M4 17l2 2a7 7 0 0 0 12-2'],
+    ['restoreFullCompare','Compare','M3 5h18v14H3ZM12 3v18M6 9h3M15 15h3']
+  ]) {
+    const button=el(id);button.removeAttribute('data-i18n-ui');
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+    const shape=document.createElementNS(svg.namespaceURI,'path');shape.setAttribute('d',icon);svg.append(shape);
+    const text=document.createElement('span');text.textContent=label;text.dataset.i18nUi='';button.replaceChildren(svg,text);
+    button.title=id==='restoreFullCompare'?'Full-resolution comparison':'Regenerate the selected result';
+  }
+  const saveSize=el('restoreKeepPreviewControl');
+  saveSize.querySelector('strong').textContent='Save preview size';
+  const sizeInfo=document.createElement('span');sizeInfo.id='restoreResultSizeInfo';sizeInfo.className='rm-result-size-info';
+  el('restoreKeepPreview').setAttribute('aria-describedby',sizeInfo.id);
+  resultTools.append(resultActions,saveSize,sizeInfo);
+  aiSettings.append(el('restoreAiOptions'),resultTools);
 
   // Shared workspace chrome keeps context and actions outside scrolling settings.
   modal.classList.add('rm-studio');
@@ -1635,7 +1710,42 @@
   eyebrow.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4ZM14 4h6v6h-6ZM4 14h6v6H4ZM17 13v8M13 17h8"/></svg><span data-i18n-ui>Photo workspace</span>';
   brand.prepend(eyebrow);
   const fileName = document.createElement('p'); fileName.className = 'rm-workspace-file'; brand.append(fileName);
-  const summary = document.createElement('div'); summary.className = 'rm-workspace-summary';
+  const uploadPhoto=document.createElement('button');uploadPhoto.type='button';uploadPhoto.id='restoreUploadPhoto';uploadPhoto.className='rm-upload-photo';
+  uploadPhoto.title='Upload a new photo to enhance';
+  uploadPhoto.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3M7 8l5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/></svg><span data-i18n-ui>Upload photo</span>';
+  const uploadInput=document.createElement('input');uploadInput.type='file';uploadInput.id='restoreUploadInput';uploadInput.hidden=true;
+  uploadInput.accept='image/jpeg,image/png,image/webp,image/tiff,.jpg,.jpeg,.png,.webp,.tif,.tiff';
+  const editorHeading=document.createElement('div');editorHeading.className='rm-editor-heading';
+  el('restoreTitle').before(editorHeading);editorHeading.append(el('restoreTitle'));workspaceHeader.insertBefore(uploadPhoto,el('restoreClose'));brand.append(uploadInput);
+  const originalEmpty=document.createElement('div');originalEmpty.id='restoreOriginalPlaceholder';originalEmpty.className='rm-empty rm-original-empty';originalEmpty.hidden=true;
+  originalEmpty.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3M7 8l5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/></svg><strong data-i18n-ui>Start with a photo</strong><button type="button" id="restoreEmptyUpload" class="btn" data-i18n-ui>Upload photo</button>';
+  el('restoreBefore').closest('.rm-frame').append(originalEmpty);
+  originalEmpty.querySelector('button').addEventListener('click',()=>uploadPhoto.click());
+    uploadPhoto.addEventListener('click',()=>{if(!active&&!uploadingPhoto)uploadInput.click();});
+  uploadInput.addEventListener('change',async()=>{
+    const file=uploadInput.files?.[0];uploadInput.value='';
+    if(!file||active||uploadingPhoto)return;
+    if(file.size>25*1024*1024){notice('Each photo must be 25 MB or smaller.');return;}
+    const form=new FormData();form.append('photo',file);
+    const uploadController=new AbortController(),uploadTimer=setTimeout(()=>uploadController.abort(),65000);
+    uploadingPhoto=true;busy(true);
+    try{
+      const response=await fetch('/api/images/upload',{method:'POST',credentials:'include',body:form,signal:uploadController.signal});
+      const result=await response.json();
+      if(!response.ok)throw new Error(result.error||result.message||'Unable to upload photo.');
+      if(!Number.isSafeInteger(Number(result.imageId))||Number(result.imageId)<1||typeof result.path!=='string'||!/^\/uploads\/[A-Za-z0-9._-]+$/.test(result.path))throw new Error('The uploaded photo could not be opened. Find it in Your Images.');
+      await new Promise((resolve,reject)=>{
+        const sourceImage=new Image(),timer=setTimeout(()=>reject(new Error('Photo uploaded, but its preview could not load. Find it in Your Images.')),15000);
+        sourceImage.onload=()=>{clearTimeout(timer);resolve();};sourceImage.onerror=()=>{clearTimeout(timer);reject(new Error('Photo uploaded, but its preview could not load. Find it in Your Images.'));};sourceImage.src=result.path;
+      });
+      const photo=result.path.split('/').pop();
+      uploadingPhoto=false;
+      open({id:Number(result.imageId),photo,uploadedPhoto:photo,original_name:file.name,original_path:result.path,current_path:result.path,versions:[]});
+      void window.refreshRestorationImages?.().catch(()=>{});
+    }catch(error){notice(error.name==='AbortError'?'Upload timed out. Check Your Images before retrying.':error.message);}
+    finally{clearTimeout(uploadTimer);uploadingPhoto=false;busy(!!active);}
+  });
+    const summary = document.createElement('div'); summary.className = 'rm-workspace-summary';
   summary.innerHTML = '<div><span></span><strong></strong></div><div><span></span><strong></strong></div>';
   const generatedResults = document.createElement('div'); generatedResults.className = 'rm-generated-results';
   const resultsLabel = document.createElement('span'); resultsLabel.textContent = 'Generated photos'; resultsLabel.dataset.i18nUi = '';
@@ -1655,7 +1765,13 @@
   statusLine.append(status, timing, originalBadge);
   const progressLane = document.createElement('div'); progressLane.className = 'rm-workspace-progress'; progressLane.append(el('restoreProgressRow'));
   const footerTools = document.createElement('div'); footerTools.className = 'rm-workspace-tools';
-  footerTools.append(el('restoreCompare'), el('restoreReset'));
+  footerTools.append(el('restoreReset'));
+  compare.removeAttribute('data-i18n-ui');
+  compare.setAttribute('aria-controls', 'restoreCompareImage');
+  compare.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M3 15l5-5 4 4"/></svg><span class="rm-compare-label"></span>';
+  previewHint.remove();
+  modal.querySelectorAll('.rm-card .rm-subtitle')[1].append(compare);
+  refreshCompareControl();
   const compareStatus = el('restoreCompareStatus'); compareStatus.classList.add('rm-workspace-compare-status');
   const primaryActions = document.createElement('div'); primaryActions.className = 'rm-workspace-primary';
   primaryActions.append(el('restoreDiscard'), el('applyRestoreBtn'), el('restoreSubmit'));
@@ -1663,6 +1779,207 @@
   modal.querySelector('.rm-compare-toolbar').remove();
   const emptyIcon = el('restoreAfterPlaceholder').querySelector('.rm-empty-icon');
   emptyIcon.innerHTML = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M28 9H11a4 4 0 0 0-4 4v24a4 4 0 0 0 4 4h26a4 4 0 0 0 4-4V22M8 33l10-10 11 11 6-6 6 6M35 4l2 7 7 2-7 2-2 7-2-7-7-2 7-2Z"/><circle cx="17" cy="17" r="2"/></svg>';
+  const {decorate,toolbar} = window.RestorationToolbar;
+  const originalPreview=document.createElement('button');originalPreview.type='button';originalPreview.id='restoreOriginalPreview';
+  decorate(originalPreview,'fit','Preview original photo','Xem trước ảnh gốc');
+  originalPreview.addEventListener('click',()=>viewImage(el('restoreBefore').src,'before'));
+  sourceSelect.before(originalPreview);
+  const enhancedPreview=document.createElement('button');enhancedPreview.type='button';enhancedPreview.id='restoreAfterOpen';enhancedPreview.disabled=true;
+  decorate(enhancedPreview,'fit','Preview enhanced photo','Xem trước ảnh nâng cấp');
+  enhancedPreview.addEventListener('click',()=>viewImage(el('restoreAfter').src,'after'));
+  compare.before(enhancedPreview);
+  function revealEditingSection(section){
+    section.open=true;
+    if(window.innerWidth>800)settingsPanel.scrollTop+=section.getBoundingClientRect().top-settingsPanel.getBoundingClientRect().top-12;
+  }
+  const photoTools = document.createElement('div'); photoTools.className = 'rm-photo-tools';
+  const iconBar = document.createElement('div'); iconBar.className = 'rm-iconbar';
+  const toolStatus = document.createElement('span'); toolStatus.className = 'rm-tool-status'; toolStatus.setAttribute('role','status'); toolStatus.setAttribute('aria-live','polite');
+  photoTools.append(iconBar,toolStatus); modal.querySelector('.rm-preview-pane').prepend(photoTools);
+  function iconTool(icon,en,vi,action,shortcut='') {
+    const button=document.createElement('button'); button.type='button'; button.className='btn';
+    decorate(button,icon,en,vi,shortcut);button.addEventListener('click',()=>{if(!active)action();});iconBar.append(button);return button;
+  }
+  function separator(){const line=document.createElement('span');line.className='rm-tool-separator';line.setAttribute('aria-hidden','true');iconBar.append(line);}
+  let editingContext=null;
+  const viewTool=iconTool('pointer','View photo','Xem ảnh',()=>{editingContext=null;peopleTools.stop();stopMaskEditing();clearUnusedAreaEdit();syncCanvasTools();},'V');
+  viewTool.setAttribute('aria-pressed','true');
+  for(const [id,icon,en,vi,key] of [
+    ['restoreEditMask','brush','Brush selection','Tô vùng chọn','B'],['restoreEraseMask','eraser','Erase selection','Xóa vùng chọn','E']
+  ]) {
+    const button=el(id);decorate(button,icon,en,vi,key);iconBar.append(button);
+    button.addEventListener('click',()=>{if(active)return;editingContext='area';if(!el('restoreRepair').checked){el('restoreRepair').checked=true;el('restoreRepair').dispatchEvent(new Event('change',{bubbles:true}));}},true);
+  }
+  const areaInstructionsTool=iconTool('instructions','Area correction instructions','Hướng dẫn chỉnh vùng chọn',()=>{editingContext='area';syncCanvasTools();correctionDialog.showModal();el('restoreRegionPrompt').focus();});
+  separator();
+  const addPersonTool=iconTool('selectPerson','Select another person','Chọn người khác',()=>{editingContext='person';peopleTools.section.open=true;peopleTools.section.querySelector('.rp-add').click();},'P');
+  const rectangleTool=iconTool('rectangle','Draw person rectangle','Vẽ khung người',()=>{editingContext='person';peopleTools.section.open=true;const count=JSON.parse(el('restorePeople').value||'[]').length;peopleTools.section.querySelector(count?'.rp-draw':'.rp-add').click();},'R');
+  rectangleTool.setAttribute('aria-pressed','false');
+  const movePersonTool=iconTool('move','Move or resize person','Di chuyển hoặc đổi kích thước khung người',()=>{editingContext='person';peopleTools.section.open=true;const mark=peopleTools.section.querySelector('.rp-mark');if(mark.getAttribute('aria-pressed')==='true')mark.click();mark.click();});
+  movePersonTool.setAttribute('aria-pressed','false');
+  iconTool('person','Person details','Chi tiết người',()=>{editingContext='person';peopleTools.section.open=true;peopleTools.section.querySelector('.rp-fields input')?.focus();});
+  separator();
+  for(const [id,icon,en,vi] of [['restoreUndoMask','undo','Undo selection stroke','Hoàn tác nét chọn'],['restoreRedoMask','redo','Redo selection stroke','Làm lại nét chọn'],['restoreClearMask','trash','Clear selected areas','Xóa tất cả vùng chọn'],['restoreFitMask','fit','Fit photo','Vừa khung ảnh']]){decorate(el(id),icon,en,vi);iconBar.append(el(id));}
+  const zoomOut=iconTool('zoomOut','Zoom out','Thu nhỏ',()=>setMaskZoom(zoom/1.25));
+  const zoomIn=iconTool('zoomIn','Zoom in','Phóng to',()=>setMaskZoom(zoom*1.25));
+  compare.classList.add('rm-icon-tool');
+  for(const [id,icon,en,vi] of [['restoreSuggestMask','spark','Suggest scratches and dust','Gợi ý vết xước và bụi'],['restoreAcceptSuggestions','check','Accept suggested areas','Chấp nhận vùng gợi ý'],['restoreDiscardSuggestions','close','Discard suggested areas','Bỏ vùng gợi ý']])decorate(el(id),icon,en,vi);
+  const areaControls=document.createElement('fieldset');
+  areaControls.id='restoreAreaToolbar';areaControls.className='rm-area-toolbar';
+  areaControls.setAttribute('aria-label','Selected-area editing controls');
+  for(const [id,label,description] of [['restoreMaskZoom','Zoom','Photo zoom'],['restoreBrushSize','Brush','Brush size in pixels'],['restoreFeather','Feather','Softness of selection edges'],['restoreScratchSensitivity','Detect','Scratch detection sensitivity']]){
+    const input=el(id),caption=input.closest('.rm-slider').querySelector('label');
+    caption.removeAttribute('data-i18n-ui');caption.title=description;
+    const name=document.createElement('span');name.textContent=label;name.dataset.i18nUi='';
+    let value=caption.querySelector('.rm-value');
+    if(!value){value=document.createElement('span');value.className='rm-value';value.id='restoreBrushSizeValue';value.textContent=input.value;}
+    caption.replaceChildren(name,value);
+    input.setAttribute('aria-label',description);
+  }
+  el('restoreBrushSize').addEventListener('input',()=>{el('restoreBrushSizeValue').textContent=el('restoreBrushSize').value;});
+  el('restoreMaskStatus').textContent='0%';el('restoreMaskStatus').title='Selected area coverage';
+  const repairToggle=el('restoreRepair').closest('label');
+  repairToggle.hidden=true;repairToggle.style.display='none';
+  areaControls.append(repairToggle,el('restoreRepairTools'));
+  areaControls.addEventListener('input',changedSetting);
+  areaControls.addEventListener('change',changedSetting);
+  const areaContext=document.createElement('div');
+  areaContext.className='rm-area-context';
+  areaContext.append(areaControls);photoTools.insertBefore(areaContext,toolStatus);
+  for(const id of ['restoreEditMask','restoreEraseMask'])el(id).setAttribute('aria-controls','restoreAreaToolbar');
+  // Context keys keep only the tools for the current task visible.
+  const areaIcons=document.createElement('div');areaIcons.className='rm-context-icons';
+  areaIcons.append(el('restoreEditMask'),el('restoreEraseMask'),areaInstructionsTool,el('restoreUndoMask'),el('restoreRedoMask'),el('restoreClearMask'));
+  areaControls.prepend(areaIcons);
+  const correctionDialog=document.createElement('dialog');
+  correctionDialog.id='restoreCorrectionDialog';correctionDialog.className='rm-correction-dialog';
+  correctionDialog.setAttribute('aria-labelledby','restoreCorrectionTitle');
+  correctionDialog.innerHTML='<header><h2 id="restoreCorrectionTitle" data-i18n-ui>Selected-area instructions</h2><button type="button" class="rm-correction-close" aria-label="Close">×</button></header><p data-i18n-ui>Describe what you want to change inside the selected area.</p><footer><button type="button" class="btn btn-primary" data-i18n-ui>Done</button></footer>';
+  correctionDialog.insertBefore(correction,correctionDialog.querySelector('footer'));
+  modal.append(correctionDialog);selectedArea.remove();
+  areaInstructionsTool.setAttribute('aria-haspopup','dialog');
+  areaInstructionsTool.setAttribute('aria-controls','restoreCorrectionDialog');
+  correctionDialog.querySelectorAll('button').forEach(button=>button.addEventListener('click',()=>correctionDialog.close()));
+  correctionDialog.addEventListener('keydown',event=>event.stopPropagation());
+  correctionDialog.addEventListener('input',changedSetting);
+  correctionDialog.addEventListener('change',changedSetting);
+  correctionDialog.addEventListener('close',()=>{if(!active)areaInstructionsTool.focus({preventScroll:true});});
+  correctionDialog.addEventListener('click',event=>{if(event.target===correctionDialog){const rect=correctionDialog.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)correctionDialog.close();}});
+  const personContext=document.createElement('div');personContext.className='rm-area-context rm-person-context';
+  const personControls=document.createElement('fieldset');personControls.id='restorePersonToolbar';personControls.className='rm-person-toolbar';
+  personControls.setAttribute('aria-label','Person-specific instructions');
+  const personContent=document.createElement('div');personContent.className='rm-person-content';
+  for(const child of [...peopleTools.section.children])if(child.tagName!=='SUMMARY')personContent.append(child);
+  const personScroller=document.createElement('div');personScroller.className='rm-people-scroll';
+  personContent.querySelector('.rm-repair-tools').append(personContent.querySelector('.rp-draw'));
+  personScroller.append(personContent.querySelector('.rp-fields'));
+  personContent.append(personScroller);
+  peopleTools.section.append(personContent);
+  peopleTools.section.open=true;personControls.append(peopleTools.section);personContext.append(personControls);
+  personControls.addEventListener('input',changedSetting);personControls.addEventListener('change',changedSetting);
+  photoTools.insertBefore(personContext,toolStatus);
+  const personDetailsProxy=iconBar.querySelector('[aria-label="Person details"], [aria-label="Chi tiết người"]');
+  for(const button of [addPersonTool,rectangleTool,movePersonTool,personDetailsProxy])button.remove();
+  iconBar.querySelectorAll('.rm-tool-separator').forEach(node=>node.remove());
+  function contextKey(icon,en,vi,kind,controls){
+    const button=iconTool(icon,en,vi,()=>{
+      const next=editingContext===kind?null:kind;
+      peopleTools.stop();stopMaskEditing();editingContext=next;
+      if(next==='person')peopleTools.startDrawing();
+      if(next!=='area')clearUnusedAreaEdit();
+      syncCanvasTools();
+    });
+    button.classList.add('rm-context-key');button.setAttribute('aria-controls',controls);
+    const label=document.createElement('span');label.textContent=en;label.dataset.i18nUi='';button.append(label);return button;
+  }
+  const areaKey=contextKey('brush','Area edit','Chỉnh vùng','area','restoreAreaToolbar');
+  const personKey=contextKey('person','People','Người','person','restorePersonToolbar');
+  const viewSeparator=document.createElement('span');viewSeparator.className='rm-tool-separator';viewSeparator.setAttribute('aria-hidden','true');
+  iconBar.replaceChildren(areaKey,personKey,viewSeparator,viewTool,el('restoreFitMask'),zoomOut,zoomIn);
+    selectedArea.id='restoreSelectedAreaSection';peopleTools.section.id='restorePeopleSection';
+  selectedArea.classList.add('rm-edit-section');peopleTools.section.classList.add('rm-edit-section');
+  const personDetailsTool=personDetailsProxy;
+  function syncCanvasTools(){
+    const disabled=uploadingPhoto||!!active||!el('restoreBefore').naturalWidth;
+    el('restoreAreaToolbar').disabled=disabled;
+    originalPreview.disabled=!el('restoreBefore').naturalWidth;
+    if(maskEditing)editingContext='area';
+    else if(originalSurface.dataset.personSelecting==='true')editingContext='person';
+    const showArea=editingContext==='area';
+    const showPerson=editingContext==='person';
+    personContext.classList.toggle('is-open',showPerson);personControls.inert=!showPerson;
+    personControls.disabled=disabled;personControls.setAttribute('aria-hidden',String(!showPerson));
+    for(const [button,shown] of [[areaKey,showArea],[personKey,showPerson]]){
+      button.setAttribute('aria-expanded',String(shown));button.setAttribute('aria-pressed',String(shown));
+    }
+    areaContext.classList.toggle('is-open',showArea);
+    areaControls.inert=!showArea;
+    areaControls.setAttribute('aria-hidden',String(!showArea));
+    for(const id of ['restoreEditMask','restoreEraseMask'])el(id).setAttribute('aria-expanded',String(showArea));
+    iconBar.querySelectorAll('button').forEach(button=>button.disabled=disabled);
+    compare.disabled=disabled||previewDirty||!preview;
+    if(!disabled){updateUndoButtons();let count=0;try{count=JSON.parse(el('restorePeople').value||'[]').length;}catch(_){}addPersonTool.disabled=count>=8;movePersonTool.disabled=!count;personDetailsTool.disabled=!count;}
+    const selecting=originalSurface.dataset.personSelecting==='true';
+    const drawing=peopleTools.section.querySelector('.rp-draw').getAttribute('aria-pressed')==='true';
+    viewTool.setAttribute('aria-pressed',String(!maskEditing&&!selecting));
+    rectangleTool.setAttribute('aria-pressed',String(selecting&&drawing));movePersonTool.setAttribute('aria-pressed',String(selecting&&!drawing));
+    const name=selecting?(drawing?'Draw person rectangle':'Move or resize person'):maskEditing?(maskErasing?'Erase selection':'Brush selection'):'View photo';
+    const labels={'Draw person rectangle':'Vẽ khung người','Move or resize person':'Di chuyển khung người','Erase selection':'Xóa vùng chọn','Brush selection':'Tô vùng chọn','View photo':'Xem ảnh'};
+    const label=document.documentElement.lang==='vi'?labels[name]:name;if(toolStatus.textContent!==label)toolStatus.textContent=label;
+  }
+  const toolStrip=document.createElement('div');toolStrip.className='rm-tool-strip';
+  toolStrip.append(areaContext,personContext);
+  function scrollArrow(direction,label){
+    const button=document.createElement('button');button.type='button';button.className='rm-tool-scroll';
+    button.setAttribute('aria-label',label);button.title=label;
+    button.innerHTML='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="'+(direction<0?'M12 5l-5 5 5 5':'M8 5l5 5-5 5')+'"/></svg>';
+    button.addEventListener('click',()=>scrollContextControl(direction));return button;
+  }
+  const scrollLeft=scrollArrow(-1,'Scroll context controls left'),scrollRight=scrollArrow(1,'Scroll context controls right');
+  photoTools.replaceChildren(iconBar,scrollLeft,toolStrip,scrollRight,toolStatus);
+  function contextScroller(){return editingContext==='person'?personScroller:toolStrip;}
+  function scrollContextControl(direction){
+    const scroller=contextScroller(),rect=scroller.getBoundingClientRect();
+    const max=Math.max(0,scroller.scrollWidth-scroller.clientWidth);
+    const padding=parseFloat(getComputedStyle(scroller).paddingLeft)||0;
+    const selector=editingContext==='person'?'.rp-field':'.rm-context-icons button, .rm-slider, #restoreSuggestMask, #restoreSuggestionActions button';
+    const stops=[0,max,...[...scroller.querySelectorAll(selector)].filter(control=>control.getClientRects().length).map(control=>Math.max(0,Math.min(max,control.getBoundingClientRect().left-rect.left+scroller.scrollLeft-padding)))].sort((a,b)=>a-b);
+    const current=scroller.scrollLeft;
+    const target=direction>0?stops.find(stop=>stop>current+1):stops.findLast(stop=>stop<current-1);
+    scroller.scrollTo({left:target??(direction>0?max:0),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  }
+  function updateToolScroll(){
+    if(editingContext==='person'&&scrollLeft.parentElement!==personContent){
+      personContent.insertBefore(scrollLeft,personScroller);personContent.append(scrollRight);
+    }else if(editingContext!=='person'&&scrollLeft.parentElement!==photoTools){
+      photoTools.insertBefore(scrollLeft,toolStrip);photoTools.insertBefore(scrollRight,toolStatus);
+    }
+    const scroller=contextScroller();
+    const overflow=scroller.scrollWidth>scroller.clientWidth+1;
+    photoTools.classList.toggle('has-overflow',overflow);
+    scrollLeft.disabled=scroller.scrollLeft<1;
+    scrollRight.disabled=scroller.scrollLeft+scroller.clientWidth>=scroller.scrollWidth-1;
+    photoTools.classList.toggle('can-scroll-left',overflow&&!scrollLeft.disabled);
+    photoTools.classList.toggle('can-scroll-right',overflow&&!scrollRight.disabled);
+  }
+  toolStrip.addEventListener('scroll',updateToolScroll,{passive:true});
+  personScroller.addEventListener('scroll',updateToolScroll,{passive:true});
+  new ResizeObserver(updateToolScroll).observe(personScroller);
+  toolStrip.addEventListener('transitionend',updateToolScroll);
+  new ResizeObserver(updateToolScroll).observe(toolStrip);
+  new MutationObserver(()=>requestAnimationFrame(updateToolScroll)).observe(toolStrip,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden']});
+  toolbar(iconBar,'Photo editing tools');
+  const toolObserver=new MutationObserver(syncCanvasTools);
+  for(const control of [el('restoreEditMask'),el('restoreEraseMask'),peopleTools.section.querySelector('.rp-mark'),peopleTools.section.querySelector('.rp-draw')])toolObserver.observe(control,{attributes:true,attributeFilter:['aria-pressed']});
+  toolObserver.observe(originalSurface,{attributes:true,attributeFilter:['data-person-selecting']});
+  iconBar.addEventListener('focusin',event=>{const button=event.target.closest('button');if(button&&toolStatus.textContent!==button.getAttribute('aria-label'))toolStatus.textContent=button.getAttribute('aria-label');});
+  iconBar.addEventListener('pointerover',event=>{const button=event.target.closest('button');if(button&&toolStatus.textContent!==button.getAttribute('aria-label'))toolStatus.textContent=button.getAttribute('aria-label');});
+  iconBar.addEventListener('pointerleave',syncCanvasTools);
+  modal.addEventListener('keydown',event=>{
+    if(active||event.ctrlKey||event.metaKey||event.altKey||event.target.closest('input,textarea,select,[contenteditable="true"]'))return;
+    const target={v:viewTool,b:el('restoreEditMask'),e:el('restoreEraseMask'),p:addPersonTool,r:rectangleTool}[event.key.toLowerCase()];
+    if(target&&!target.disabled){event.preventDefault();event.stopPropagation();target.click();}
+  });
   function populateSavedVersions() {
     const versions = [...(memorial?.versions || [])].filter(version => Number(version.version_num) > 1).sort((a,b) => b.version_num - a.version_num);
     el('restoreSavedVersion').replaceChildren(...versions.map(version => new Option(`${document.documentElement.lang === 'vi' ? 'Phiên bản' : 'Version'} ${version.version_num}`, String(version.version_num))));
@@ -1713,7 +2030,7 @@
   function updateWorkspaceChrome() {
     // Initialization finishes before a photo can be opened.
     const vi = document.documentElement.lang === 'vi';
-    const name = memorial?.original_name || memorial?.uploadedPhoto || '';
+    const name = memorial?.original_name || memorial?.uploadedPhoto || (vi?'Chưa chọn ảnh':'No photo selected');
     fileName.textContent = name; fileName.title = name;
     const ratio = el('restoreAiAspectRatio').value;
     const source = el('restoreBefore');
@@ -1723,15 +2040,15 @@
       [vi ? 'Khung hình' : 'Frame', ratio === 'original' ? originalFrame : ratio]
     ];
     [...summary.children].slice(0, 2).forEach((item, index) => { item.querySelector('span').textContent = fields[index][0]; item.querySelector('strong').textContent = fields[index][1]; });
-    const label = active ? (vi ? 'Đang xử lý ảnh' : 'Restoration in progress') : failed ? (vi ? 'Cần kiểm tra kết quả' : 'Restoration needs attention') : preview && !previewDirty ? (vi ? 'Sẵn sàng xem kết quả' : 'Ready to review') : preview ? (vi ? 'Cài đặt đã thay đổi' : 'Settings changed') : generativeAvailable ? (vi ? 'Sẵn sàng khôi phục' : 'Ready to restore') : (vi ? 'Đang kết nối dịch vụ AI' : 'Connecting to AI');
+    const label = !memorial?.photo ? (vi ? 'Tải ảnh lên để bắt đầu' : 'Upload a photo to begin') : uploadingPhoto ? (vi ? 'Đang tải ảnh lên' : 'Uploading photo…') : active ? (vi ? 'Đang xử lý ảnh' : 'Restoration in progress') : failed ? (vi ? 'Cần kiểm tra kết quả' : 'Restoration needs attention') : preview && !previewDirty ? (vi ? 'Sẵn sàng xem kết quả' : 'Ready to review') : preview ? (vi ? 'Cài đặt đã thay đổi' : 'Settings changed') : generativeAvailable ? (vi ? 'Sẵn sàng khôi phục' : 'Ready to restore') : (vi ? 'Đang kết nối dịch vụ AI' : 'Connecting to AI');
     if (statusText.textContent !== label) statusText.textContent = label;
-    status.dataset.state = active ? 'working' : failed ? 'error' : preview && !previewDirty ? 'review' : 'ready';
+    status.dataset.state = uploadingPhoto || active ? 'working' : failed ? 'error' : preview && !previewDirty ? 'review' : 'ready';
     modal.dataset.resultReady = String(!active && !!preview && !previewDirty);
     originalBadge.querySelector('span').textContent = vi ? 'Ảnh gốc được giữ nguyên' : 'Original preserved';
     timing.hidden = !active && !preview;
   }
   modal.addEventListener('change', event => { if (event.target.name === 'restoreAiCount') loadedRecipe = null; updateWorkspaceChrome(); });
-  new MutationObserver(updateWorkspaceChrome).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+  new MutationObserver(()=>{updateWorkspaceChrome();syncCanvasTools();refreshCompareControl();}).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   window.ImageEnhancement = {
     sharedSettings:()=>{const settings=serialize({...values(),restoreRepair:false,restorePeople:'[]',restoreRegionPrompt:''});for(const key of ['source_photo','ai_source_job','repair_mask','people','region_prompt'])delete settings[key];settings.repair_enabled=false;return settings;},
     open, close, reset, resize, viewImage, loadSavedVersion,

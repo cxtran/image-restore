@@ -1,5 +1,11 @@
 # Restoration editor migration
 
+The separate Restoration history UI, endpoints and duplicate archive writes have
+been retired. The library original, saved image versions, per-version generation
+recipes and temporary session recovery remain available. Existing legacy archive
+files are left untouched. The `data/restoration-history` directory name remains
+in use for session and timing files so existing sessions continue to recover.
+
 **Save enhanced image** now prepares the selected preview at the saved size and
 commits it in one action. The image is still finalized and validated before
 saving, and the per-version generation recipe is recorded. **Keep preview as
@@ -36,8 +42,11 @@ to Standard. Standard API endpoints remain available for existing integrations.
 The source is fitted without stretching into the generation canvas; generated
 output keeps its new frame through preview and saving. Qwen's composition check
 and source-position color matching are skipped for intentional reframing.
-Selected-area masks, person rectangles and Color Only cannot be combined with
-reframing because their coordinates and compositing depend on the original frame.
+People, selected-area corrections and Color Only support reframing. Source
+rectangles are mapped through the centered reference padding into the AI canvas.
+With pose or framing changes, selections identify source subjects for the AI to
+follow; the result may change outside those selections. Source-pixel mask
+compositing and luminance locking are used only with composition changes off.
 Presets and recovered sessions retain both settings. Existing API callers retain
 the original-frame behavior unless they opt in with `ai_allow_composition` or
 `ai_aspect_ratio`.
@@ -54,8 +63,8 @@ accounts and historical records are not imported or changed.
   quality settings, multiple candidate previews, standard-cleanup input, final
   review, exact-preview saving, cancellation and session recovery. The controls
   appear only while the configured ComfyUI service is reachable.
-- Presets, comparison, full-resolution viewing, progress, history and history
-  restoration are included.
+- Presets, comparison, full-resolution viewing, progress and saved library
+  versions are included.
 
 The authenticated endpoints live under `/api/images/:id/restore`. Ownership is
 checked against `images.user_id`. A save locks the image record, checks that its
@@ -72,12 +81,12 @@ a Standard preview as Generative AI input remains supported within the editor.
 
 Set `ESRGAN_URL` to the existing Standard restoration API and `COMFYUI_URL` to the
 existing ComfyUI service. The Docker configuration persists uploads and
-restoration history/session data in separate named volumes. Do not remove these
+restoration session data in separate named volumes. Do not remove these
 volumes during an update.
 
 Run `npm test`. Before deployment, exercise preview and full save with a test
-image, review/save a generative final, reopen history and restore an earlier
-version. Verify that the original and previous library versions remain available.
+image, save a generative final, reopen a saved version and reload its generation
+settings. Verify that the original and previous library versions remain available.
 The AI final must be reviewed before applying; reconstruction can alter detail.
 
 ## Latest AI Enhance updates (2026-12-14)

@@ -16,20 +16,23 @@
     el('cleanupDockerInfo').textContent=plan&&!plan.docker.available?tr(plan.docker.reason,'Chưa cấu hình hoặc không kết nối được dịch vụ dọn Docker.'):tr('Dangling images only. Tagged images, containers and volumes are kept.','Chỉ Docker image không gắn thẻ và không dùng. Giữ image có thẻ, container và volume.');
   }
   boxes.forEach(box=>box.addEventListener('change',updateButton));
-  el('cleanupScan').addEventListener('click',async()=>{
-    if(busy)return;busy=true;plan=null;clearTimeout(expiry);el('cleanupScan').disabled=true;boxes.forEach(box=>{box.disabled=true;box.checked=false;});updateButton();
+  async function refreshScan(summary='',selectDefaults=true){
+    plan=null;clearTimeout(expiry);boxes.forEach(box=>{box.disabled=true;box.checked=false;});updateButton();
     for(const id of ['cleanupPhotosCount','cleanupCacheCount','cleanupDockerCount'])el(id).textContent='—';
     el('cleanupExamplesWrap').hidden=true;
-    el('cleanupStatus').textContent=tr('Scanning storage. No files are being removed…','Đang quét bộ nhớ. Chưa xóa tệp nào…');
+    el('cleanupStatus').textContent=[summary,tr('Updating storage status…','Đang cập nhật trạng thái bộ nhớ…')].filter(Boolean).join(' ');
     try{
       plan=await api('/api/admin/cleanup/scan');
-      for(const [box,category] of [[boxes[0],'photos'],[boxes[1],'cache']]){box.disabled=!plan[category].count;box.checked=!box.disabled;el(category==='photos'?'cleanupPhotosCount':'cleanupCacheCount').textContent=`${plan[category].count} · ${bytes(plan[category].bytes)}`;}
+      for(const [box,category] of [[boxes[0],'photos'],[boxes[1],'cache']]){box.disabled=!plan[category].count;box.checked=selectDefaults&&!box.disabled;el(category==='photos'?'cleanupPhotosCount':'cleanupCacheCount').textContent=`${plan[category].count} · ${bytes(plan[category].bytes)}`;}
       boxes[2].disabled=!plan.docker.available||!plan.docker.count;el('cleanupDockerCount').textContent=plan.docker.available?String(plan.docker.count):tr('Unavailable','Chưa sẵn sàng');
       const list=el('cleanupExamples');list.replaceChildren();for(const item of plan.examples){const li=document.createElement('li');li.textContent=`${item.name} · ${bytes(item.bytes)}`;list.append(li);}el('cleanupExamplesWrap').hidden=!plan.examples.length;
-      el('cleanupStatus').textContent=tr('Scan complete. Choose categories and review before cleaning. This scan expires in 10 minutes.','Đã quét xong. Chọn và kiểm tra trước khi dọn. Lần quét có hiệu lực trong 10 phút.');language();
+      el('cleanupStatus').textContent=summary?`${summary} ${tr('Storage status updated.','Đã cập nhật trạng thái bộ nhớ.')}`:tr('Scan complete. Choose categories and review before cleaning. This scan expires in 10 minutes.','Đã quét xong. Chọn và kiểm tra trước khi dọn. Lần quét có hiệu lực trong 10 phút.');language();
       expiry=setTimeout(()=>{plan=null;updateButton();el('cleanupStatus').textContent=tr('Scan expired. Scan storage again.','Lần quét đã hết hạn. Vui lòng quét lại.');},Math.max(0,plan.expires-Date.now()));
-    }catch(error){el('cleanupStatus').textContent=error.message;}
-    finally{busy=false;el('cleanupScan').disabled=false;updateButton();}
+    }catch(error){plan=null;el('cleanupStatus').textContent=[summary,tr('Could not refresh storage status.','Không thể cập nhật trạng thái bộ nhớ.'),error.message].filter(Boolean).join(' ');}
+  }
+  el('cleanupScan').addEventListener('click',async()=>{
+    if(busy)return;busy=true;el('cleanupScan').disabled=true;
+    try{await refreshScan();}finally{busy=false;el('cleanupScan').disabled=false;updateButton();}
   });
   el('cleanupRun').addEventListener('click',async()=>{
     if(busy||!plan)return;
@@ -39,12 +42,13 @@
     busy=true;el('cleanupScan').disabled=true;updateButton();
     const confirmed=await askConfirm(tr(`Remove up to ${files} scanned unused files and ${docker} dangling Docker images? Saved photos, recipes and Docker volumes will be kept.`,`Xóa tối đa ${files} tệp không dùng và ${docker} Docker image đã quét? Giữ ảnh đã lưu, cài đặt tạo ảnh và Docker volume.`));
     if(!confirmed){busy=false;el('cleanupScan').disabled=false;updateButton();return;}
+    let summary='';
     try{
       const result=await api('/api/admin/cleanup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:snapshot.token,categories,confirm:true})});
       const dockerFailures=result.docker?.failed?.length||0;
-      el('cleanupStatus').textContent=tr(`Removed ${result.deletedFiles} files (${bytes(result.reclaimedBytes)}), ${result.docker?.deleted||0} Docker images. Skipped ${result.skipped+(result.docker?.skipped||0)}; failed ${result.failed.length+dockerFailures}. Scan again to refresh.`,`Đã xóa ${result.deletedFiles} tệp (${bytes(result.reclaimedBytes)}) và ${result.docker?.deleted||0} Docker image. Bỏ qua ${result.skipped+(result.docker?.skipped||0)}; lỗi ${result.failed.length+dockerFailures}. Quét lại để cập nhật.`);
-    }catch(error){el('cleanupStatus').textContent=error.message;}
-    finally{plan=null;clearTimeout(expiry);busy=false;boxes.forEach(box=>{box.checked=false;box.disabled=true;});el('cleanupScan').disabled=false;updateButton();}
+      summary=tr(`Removed ${result.deletedFiles} files (${bytes(result.reclaimedBytes)}), ${result.docker?.deleted||0} Docker images. Skipped ${result.skipped+(result.docker?.skipped||0)}; failed ${result.failed.length+dockerFailures}. `,`Đã xóa ${result.deletedFiles} tệp (${bytes(result.reclaimedBytes)}) và ${result.docker?.deleted||0} Docker image. Bỏ qua ${result.skipped+(result.docker?.skipped||0)}; lỗi ${result.failed.length+dockerFailures}. `);
+    }catch(error){summary=error.message;}
+    finally{await refreshScan(summary.trim(),false);busy=false;el('cleanupScan').disabled=false;updateButton();}
   });
   new MutationObserver(language).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});language();
 })();

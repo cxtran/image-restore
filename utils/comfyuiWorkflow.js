@@ -1,12 +1,18 @@
 const defaultPrompt = 'Restore this old photograph into a clean, sharp, natural photograph. Remove scan noise, dust and scratches. Improve clarity and balanced lighting gently. Clean and sharpen the existing clothing fabric, removing photographic stains, scratches and fading. Match the original outfit, neckline, garment silhouette, colors, patterns and accessories exactly. Preserve natural folds and shading. Do not add fabric, collars, buttons, layers, patterns or decorations that are absent from the original. Do not replace or redesign the clothes or make the fabric look plastic. Preserve the same person, facial proportions, age, expression, pose, background and composition. Preserve the original colors or black-and-white appearance. Keep realistic skin texture. Do not beautify, change identity, add objects, text or watermarks.';
 
+// Retain the original restoration rendering brief, without content restrictions.
+const kleinQualityPrompt = 'Restore this old photograph into a clean, sharp, natural photograph. Remove scan noise, dust and scratches. Improve clarity and balanced lighting gently. Clean and sharpen fabric details, removing photographic stains, scratches and fading. Render natural folds and shading. Keep realistic skin texture. Use the source photograph as the reference for fine detail, exposure and tonal transitions in areas not changed by the user.';
+const kleinDefaultPrompt = `${kleinQualityPrompt} For details the user has not requested to change, use the source photograph as the appearance reference: facial proportions, expression, hair texture, fabric weave, garment shape, accessories, natural folds, shading and background detail. Keep the reference lighting direction and source-level skin texture in those unchanged areas. Restore photographic damage separately from healthy texture. Explicit user edits override these restoration preferences for the affected person or area. Follow the selected output settings.`;
+
 const identityGuard = 'Identity preservation is required for every person in the image. Preserve the same ethnicity, original natural skin tone, facial structure, eye shape, nose, lips, hair texture, age and distinctive features shown in the source. Do not change race or ethnicity, lighten or darken skin, reshape facial features, or apply beauty standards. Correct photographic fading or color casts without changing the person\'s natural complexion. For black-and-white photos, preserve monochrome unless colorization is explicitly requested; do not guess ethnicity or skin color from the image. When a facial detail is unclear, retain its original appearance rather than inventing a different face. These identity requirements take precedence over additional editing instructions.';
 
 
+const editingGuard = 'Apply the explicit user edits. Preserve the same subject and source details that the user has not requested to change. Preservation defaults must not undo requested changes to clothing, appearance or expression. Keep each person-specific edit scoped to its selected person.';
+
 function instructionText(options) {
   if (typeof options.effectivePrompt === 'string') return options.effectivePrompt;
-  const prompt = options.prompt ?? defaultPrompt;
-  return `${prompt}${options.useGuidance === false ? '' : `\n\n${identityGuard}`}${options.negativePrompt ? `\n\nUser negative prompt — avoid the following: ${options.negativePrompt}` : ''}`;
+  const prompt = options.prompt ?? (options.model === 'qwen' ? defaultPrompt : kleinDefaultPrompt);
+  return `${prompt}${options.model !== 'qwen' || options.useGuidance === false ? '' : `\n\n${options.userEdits ? editingGuard : identityGuard}`}${options.negativePrompt ? `\n\nUser negative prompt — avoid the following: ${options.negativePrompt}` : ''}`;
 }
 
 function buildWorkflow(image, options = {}) {
@@ -66,4 +72,4 @@ function buildQwenWorkflow(image, options) {
   return graph;
 }
 
-module.exports = { buildWorkflow, defaultPrompt, identityGuard };
+module.exports = { buildWorkflow, defaultPrompt, kleinDefaultPrompt, kleinQualityPrompt, identityGuard, editingGuard };

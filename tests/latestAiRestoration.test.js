@@ -5,7 +5,7 @@ const os = require('os');
 const path = require('path');
 const sharp = require('sharp');
 const { createComfyuiRestoration } = require('../utils/comfyuiRestoration');
-const { identityGuard } = require('../utils/comfyuiWorkflow');
+const { identityGuard, editingGuard } = require('../utils/comfyuiWorkflow');
 
 test('Qwen final upscaling retains reviewed source colors instead of reintroducing warmth', async t => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'lotus-qwen-final-color-'));
@@ -130,8 +130,9 @@ test('ComfyUI adapter scopes jobs, guides with the source image, and cancels onl
   assert.equal(posts.filter(([url]) => url === '/prompt').length, 1, 'An ambiguous submission must not be submitted again');
   assert.equal(submitted.prompt['1'].inputs.image, 'lotus-input.png');
   assert.match(submitted.prompt['6'].inputs.text, /Repair the torn sleeve/);
-  assert.match(submitted.prompt['6'].inputs.text, /original outfit/);
-  assert.ok(submitted.prompt['6'].inputs.text.endsWith(identityGuard), 'Identity instructions must follow custom editing instructions');
+  assert.doesNotMatch(submitted.prompt['6'].inputs.text, /Match the original outfit/);
+  assert.ok(!submitted.prompt['6'].inputs.text.includes(identityGuard));
+  assert.ok(!submitted.prompt['6'].inputs.text.includes(editingGuard));
   assert.equal(submitted.prompt['2'].inputs.width, 576);
   assert.equal(submitted.prompt['2'].inputs.height, 768);
   assert.equal(submitted.prompt['15'].inputs.noise_seed, 48765);
@@ -265,18 +266,13 @@ test('wrinkle reduction defaults on and can be disabled in the generated Klein p
     await adapter.start({ file }, { ai_model: 'klein', ai_output_size: 1024, ai_seed: 42, ai_reduce_wrinkles: value,
       ai_profile: { mode: 'memorial', gender: 'Female', age: 89, ageBasis: 'at-death' } }, 'preview');
   }
-  assert.match(prompts[0], /Gently reduce existing facial lines/);
-  assert.match(prompts[0], /Add no new skin lines, pores, freckles or grain/);
-  assert.match(prompts[0], /Sharpen clothing only/);
-  assert.doesNotMatch(prompts[0], /clean, sharp, natural photograph/);
-  assert.doesNotMatch(prompts[1], /Gently reduce existing facial lines/);
+  assert.match(prompts[0], /Gently reduce excessive facial wrinkle artifacts/);
+  assert.match(prompts[0], /Follow explicit appearance instructions where they differ/);
+  assert.doesNotMatch(prompts[1], /reduce excessive facial wrinkle/);
   assert.match(prompts[1], /clean, sharp, natural photograph/);
-  assert.match(prompts[2], /same smoothness, apparent age and soft tonal transitions/);
-  assert.doesNotMatch(prompts[2], /orange or bronze tint/);
-  assert.match(prompts[2], /Source skin appearance takes priority over sharpening and added detail/);
-  assert.match(prompts[2], /neck and arms must remain as smooth as in the source/);
-  assert.doesNotMatch(prompts[2], /crosshatching|etched pores|crow's feet|age-appropriate expression lines/);
-  for (const prompt of prompts) assert.doesNotMatch(prompt, /"age":89|"ageBasis":"at-death"/);
+  assert.match(prompts[2], /reduce excessive facial wrinkle/);
+  for(const prompt of prompts)assert.doesNotMatch(prompt,/Sharpen clothing only|Add no new skin lines|Source skin appearance takes priority/);
+
 });
 
 test('only an explicit age in the photograph reaches model profile instructions', () => {

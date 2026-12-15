@@ -10,7 +10,7 @@ This app is structured similarly to `lotus-memories-db`:
 
 The Enhance button includes the complete Lotus Memories restoration editor:
 Standard and Generative AI restoration, damage masks, saved presets, comparisons,
-reviewed final images, resumable sessions and restoration history. Saved results
+reviewed final images, resumable sessions and saved image versions. Saved results
 become library versions while preserving each original. See
 [restoration migration](deploy/restoration-migration.md) for configuration and verification.
 - User register/login/logout (`/api/auth`)

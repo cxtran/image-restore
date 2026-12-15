@@ -13,12 +13,35 @@
     if (content) { content.id ||= 'siteContent'; skip.href = '#' + content.id; content.tabIndex = -1; }
     const eyebrow = document.createElement('p');
     eyebrow.className = 'site-eyebrow'; hero.prepend(eyebrow);
-    const tools = document.createElement('div'); tools.className = 'site-nav-tools';
-    const language = shell.querySelector('.language-toggle-wrap');
-    const theme = nav.querySelector('.studio-theme-picker');
-    if (language) tools.append(language);
-    if (theme) tools.append(theme);
-    nav.append(tools);
+    const tools=document.createElement('div');tools.className='site-corner-popover';tools.inert=true;
+    const language=shell.querySelector('.language-toggle-wrap');
+    const theme=nav.querySelector('.studio-theme-picker');
+    if(language)tools.append(language);if(theme)tools.append(theme);
+    const corner=document.createElement('div');corner.className='site-corner-tools';
+    corner.tabIndex=0;corner.setAttribute('role','group');corner.setAttribute('aria-controls','siteAppearanceControls');
+    tools.id='siteAppearanceControls';corner.append(tools);document.body.append(corner);
+    const touchOnly=matchMedia('(hover: none)').matches;
+    let selectingAppearance=false;
+    function showCorner(open){open=touchOnly||open;corner.classList.toggle('is-open',open);tools.inert=!open;corner.setAttribute('aria-expanded',String(open));if(!open)selectingAppearance=false;}
+    corner.addEventListener('pointerenter',event=>{if(event.pointerType==='mouse')showCorner(true);});
+    corner.addEventListener('pointerleave',event=>{if(event.pointerType==='mouse'&&!selectingAppearance)showCorner(false);});
+    corner.addEventListener('focusin',()=>showCorner(true));
+    corner.addEventListener('focusout',()=>queueMicrotask(()=>{if(!corner.contains(document.activeElement))showCorner(false);}));
+    for(const select of tools.querySelectorAll('select')){
+      select.addEventListener('pointerdown',()=>{selectingAppearance=true;});
+      select.addEventListener('change',()=>{selectingAppearance=false;if(!corner.matches(':hover')&&!select.matches(':focus-visible'))showCorner(false);});
+      select.addEventListener('blur',()=>{selectingAppearance=false;if(!corner.matches(':hover'))showCorner(false);});
+    }
+    corner.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();corner.focus();showCorner(false);}});
+    document.addEventListener('pointerdown',event=>{if(!corner.contains(event.target))showCorner(false);});
+    showCorner(false);
+    const logout=hero.querySelector('#heroLogout');
+    if(logout){logout.classList.remove('hero-logout','danger');logout.classList.add('site-nav-auth');nav.append(logout);}
+    shell.querySelector('#heroUser')?.remove();shell.querySelector('#accountLabel')?.remove();hero.querySelector('.hero-meta')?.remove();
+    let signIn=nav.querySelector('a[href="/login.html"]');
+    if(!signIn){signIn=document.createElement('a');signIn.href='/login.html';signIn.textContent='Sign in';nav.append(signIn);}
+    signIn.classList.add('site-nav-auth');
+    if(logout){const syncAuth=()=>{signIn.hidden=!logout.hidden;};syncAuth();new MutationObserver(syncAuth).observe(logout,{attributes:true,attributeFilter:['hidden']});}
     nav.setAttribute('aria-label', 'Main navigation');
     const path = location.pathname === '/' ? '/login.html' : location.pathname === '/index.html' ? '/your-images.html' : location.pathname;
     nav.querySelectorAll('a').forEach(link => {
@@ -61,6 +84,7 @@
       eyebrow.textContent = text[0]; footer.textContent = 'Image Restore Studio · ' + text[1]; skip.textContent = text[2];
       nav.setAttribute('aria-label', vi ? 'Điều hướng chính' : 'Main navigation');
       nav.querySelectorAll('a').forEach(link => { const label = links[link.getAttribute('href')]; if (label) (link.querySelector('.site-nav-label') || link).textContent = label[vi ? 1 : 0]; });
+      corner.setAttribute('aria-label',vi?'Ngôn ngữ và giao diện':'Language and theme');
       const languageLabel = language?.querySelector('label'); if (languageLabel) languageLabel.textContent = text[3];
       const themeLabel = theme?.querySelector('span'); if (themeLabel) themeLabel.textContent = text[4];
     }

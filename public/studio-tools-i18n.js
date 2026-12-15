@@ -7,6 +7,11 @@
         localStorage.getItem("ui_language") === "vi" ? "vi" : "en";
     } catch (_) {}
   const vi = {
+    "Selected result": "Kết quả đã chọn",
+    "Regenerate": "Tạo lại",
+    "Compare": "So sánh",
+    "Save preview size": "Lưu kích thước xem trước",
+    "Photo toolbar: B selects the brush, E the eraser, P selects another person, R redraws a person rectangle, and V returns to viewing. Arrow keys navigate toolbar icons; Enter or Space activates a tool. On a person rectangle, arrow keys move it and Shift plus arrows resize it; Ctrl or Command makes finer changes. Escape finishes selection.": "Thanh công cụ ảnh: B chọn cọ, E chọn tẩy, P chọn người khác, R vẽ lại khung người và V quay về xem ảnh. Dùng phím mũi tên để chọn biểu tượng; Enter hoặc Space kích hoạt công cụ. Trên khung người, mũi tên di chuyển, Shift và mũi tên đổi kích thước; Ctrl hoặc Command điều chỉnh nhỏ hơn. Escape kết thúc chọn.",
     "Save enhanced image": "Lưu ảnh đã nâng cấp",
     "Save preview image": "Lưu ảnh xem trước",
     "Save enhanced image prepares and saves the selected result in one step.": "Lưu ảnh đã nâng cấp sẽ chuẩn bị và lưu kết quả đã chọn trong một bước.",
@@ -23,7 +28,7 @@
     "Allow pose and composition changes": "Cho phép thay đổi tư thế và bố cục",
     "Output aspect ratio": "Tỷ lệ khung hình đầu ra",
     "Same as original": "Giống ảnh gốc",
-    "Enable composition changes for new poses or framing. A different aspect ratio also allows reframing. The original upload is preserved. Reframing cannot be combined with selected-area edits, person rectangles or Color Only.": "Bật thay đổi bố cục để đổi tư thế hoặc khung hình. Tỷ lệ khác cũng cho phép đổi khung hình. Ảnh gốc được giữ nguyên. Không kết hợp đổi khung hình với chỉnh vùng chọn, khung người hoặc Chỉ tô màu.",
+    "Enable composition changes for new poses or framing. A different aspect ratio also allows reframing. The original upload is preserved. People and area selections identify subjects in the source photo. With pose or framing changes enabled, the AI follows those subjects and may also change pixels outside selected areas.": "Bật thay đổi bố cục để đổi tư thế hoặc khung hình. Tỷ lệ khác cũng cho phép đổi khung hình. Ảnh gốc được giữ nguyên. Vùng chọn xác định người hoặc chi tiết trong ảnh gốc. Khi đổi tư thế hoặc bố cục, AI theo đối tượng đó và có thể thay đổi cả phần ngoài vùng chọn.",
     "Negative prompt (optional)": "Yêu cầu loại trừ (tùy chọn)",
     "Use automatic restoration guidance": "Dùng hướng dẫn khôi phục tự động",
     "Enhancement settings": "Cài đặt nâng cấp ảnh",
@@ -52,7 +57,6 @@
     "Use Download to save this file.": "Dùng Tải xuống để lưu tệp.",
     "Sharing unavailable. Use Download.":
       "Không thể chia sẻ. Hãy tải tệp xuống.",
-    "Rectangle coordinates (%)": "Tọa độ khung (%)",
     Left: "Trái",
     Top: "Trên",
     Width: "Rộng",
@@ -68,7 +72,24 @@
     "Selected correction": "Mô tả chỉnh sửa vùng chọn",
     "Person-specific instructions": "Hướng dẫn cho từng người",
     "Selected person": "Người được chọn",
-    "Add person": "Thêm người",
+    "Brush": "Cọ",
+    "Feather": "Mềm mép",
+    "Detect": "Phát hiện",
+    "Previous generated photo": "Ảnh đã tạo trước",
+    "Next generated photo": "Ảnh đã tạo tiếp theo",
+    "Generated photos": "Ảnh đã tạo",
+    "Start with a photo": "Bắt đầu với một ảnh",
+    "No photo selected": "Chưa chọn ảnh",
+    "Upload a photo to begin.": "Tải ảnh lên để bắt đầu.",
+    "Upload photo": "Tải ảnh lên",
+    "Upload a new photo to enhance": "Tải ảnh mới để nâng cấp",
+    "Continue previous work": "Tiếp tục công việc trước",
+    "Discard previous work": "Bỏ công việc trước",
+    "Previous work options": "Tùy chọn công việc trước",
+    "Area edit": "Chỉnh vùng",
+    "People": "Người",
+    "Select another person": "Chọn người khác",
+    "Remove person selection": "Bỏ vùng chọn người",
     "Adjust rectangle": "Điều chỉnh khung",
     "Remove person": "Xóa người",
     "Approximate age": "Tuổi ước tính",
@@ -84,8 +105,8 @@
       "Klein và Qwen vẫn sử dụng được với ảnh nguồn. Chưa xác minh hỗ trợ ảnh tham chiếu và xóa dữ liệu riêng tư trên máy chủ mô hình. Chức năng tải ảnh tham chiếu bị tắt; không gửi hoặc lưu ảnh tham chiếu.",
     "Source detail and dimensions are preserved. Changing strength reuses the generated color.":
       "Giữ nguyên chi tiết và kích thước ảnh nguồn. Thay đổi cường độ sử dụng lại màu đã tạo.",
-    "AI synthesizes details inside the mask. Review carefully; identity is not guaranteed. Pixels outside the selection are retained, apart from feathering.":
-      "AI tạo chi tiết trong vùng chọn. Kiểm tra kỹ; không đảm bảo giữ nguyên nhận dạng. Giữ nguyên điểm ảnh bên ngoài, trừ phần chuyển tiếp ở mép.",
+    "AI synthesizes details inside the mask. Review carefully; identity is not guaranteed. Without composition changes, pixels outside the selection are retained apart from feathering. With pose or framing changes, selections guide the AI and the whole image may change.":
+      "AI tạo chi tiết trong vùng chọn. Kiểm tra kỹ; không đảm bảo giữ nguyên nhận dạng. Khi không đổi bố cục, điểm ảnh ngoài vùng chọn được giữ nguyên, trừ mép chuyển tiếp. Khi đổi tư thế hoặc khung hình, vùng chọn hướng dẫn AI và toàn ảnh có thể thay đổi.",
     "Batch restore": "Khôi phục hàng loạt",
     "Batch restoration": "Khôi phục hàng loạt",
     "Upload up to 20 photos. Review each completed result before approval and download.":

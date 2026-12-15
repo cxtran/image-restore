@@ -93,6 +93,7 @@ test("person descriptions remain separate, spatially grounded, validated user fa
   const input = people([
     {
       id: "left",
+      name: " Woman on left ",
       rect: { x: 0.1, y: 0.2, width: 0.3, height: 0.6 },
       age: "about 70",
       hair: "white",
@@ -105,6 +106,10 @@ test("person descriptions remain separate, spatially grounded, validated user fa
     },
   ]);
   const instructions = personInstructions(input, { x: 0.96, y: 0.98 });
+  assert.equal(input[0].name, "Woman on left");
+  assert.equal(input[1].name, "");
+  assert.doesNotMatch(instructions, /Woman on left/);
+  assert.throws(() => people([{ ...input[0], name: 'x'.repeat(61) }]), /Selection names/);
   assert.match(instructions, /left, rectangle.*age: about 70; hair: white/);
   assert.match(
     instructions,

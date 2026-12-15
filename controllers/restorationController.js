@@ -18,7 +18,7 @@ function createRestorationController(deps = {}) {
   const comfy = deps.comfy || require('../utils/comfyuiRestoration').createComfyuiRestoration();
   const uploads = deps.uploads || path.resolve(process.env.UPLOAD_DIR || './uploads');
   const historyRoot = deps.historyRoot || path.join(__dirname, '..', 'data', 'restoration-history');
-  const history = require('../utils/restorationHistory').createRestorationHistory(historyRoot);
+  // Retain the storage directory name for existing sessions and timing data.
   const estimates = require('../utils/restorationEstimates').createRestorationEstimates(path.join(historyRoot, 'timings.json'));
   const jobs = new Map();
   const pending = new Map();
@@ -113,7 +113,6 @@ function createRestorationController(deps = {}) {
       const aspectRatio = body.ai_aspect_ratio ?? 'original';
       if (!['original','1:1','4:5','3:4','2:3','4:3','3:2','16:9','9:16'].includes(aspectRatio)) throw fail(422, 'Invalid output aspect ratio');
       const allowComposition = bool(body.ai_allow_composition) || aspectRatio !== 'original';
-      if (allowComposition && (generativeMask || persons.length || action === 'color_only')) throw fail(422, 'Pose and framing changes cannot be combined with selected-area edits, person rectangles or Color Only.');
       const outputSize = number(body.ai_output_size, 1536, 1024, 1536, true);
       if (![1024, 1536].includes(outputSize)) throw fail(422, 'Invalid AI output size');
       const seed = number(body.ai_seed, 20261202, 0, Number.MAX_SAFE_INTEGER, true);
@@ -280,7 +279,7 @@ function createRestorationController(deps = {}) {
       if (result.status !== 200) throw fail(409, 'Enhancement is not ready');
       await pipeline(result.data, fs.createWriteStream(file, { flags: 'wx' }));
       if (job.cancelRequested) throw fail(409, 'Enhancement was cancelled');
-      if (!job.previewBytes && job.settings.action === 'color_only') {
+      if (!job.previewBytes && job.settings.action === 'color_only' && !job.settings.ai_allow_composition) {
         job.guidanceBytes = await fsp.readFile(file);
         const sourceBytes = await fsp.readFile(filename(job.sourcePhoto));
         await fsp.writeFile(file, await require('../utils/restorationCompositing').colorOnly(sourceBytes, job.guidanceBytes, job.settings.color_strength));
@@ -288,7 +287,7 @@ function createRestorationController(deps = {}) {
         const sourceBytes = await fsp.readFile(filename(job.sourcePhoto));
         if (!await require('../utils/restorationColor').hasColor(sourceBytes)) await fsp.writeFile(file, await sharp(await fsp.readFile(file)).greyscale().toColourspace('srgb').toFormat(job.settings.format === 'png' ? 'png' : 'jpeg').toBuffer());
       }
-      if (!job.previewBytes && job.settings.generative_mask) {
+      if (!job.previewBytes && job.settings.generative_mask && !job.settings.ai_allow_composition) {
         await fsp.writeFile(file, await require('../utils/restorationCompositing').maskedEdit(await fsp.readFile(filename(job.sourcePhoto)), await fsp.readFile(file), Buffer.from(job.settings.generative_mask,'base64'),job.settings.repair_feather));
       }
       const meta = await sharp(await fsp.readFile(file)).metadata();
@@ -484,7 +483,8 @@ function createRestorationController(deps = {}) {
       const latest = candidates[candidates.length - 1], choices = new Map();
       for (const job of candidates.filter(job => job.batchId === latest.batchId)) {
         if (!job.localFile && ['error', 'cancelled'].includes(job.lastStatus.state)) continue;
-        choices.set(job.batchIndex || 0, { jobId: job.id, index: job.batchIndex || 0, preview: job.localFile || null,
+        const preview = job.localFile && await fsp.access(filename(job.localFile)).then(() => job.localFile, () => null);
+        choices.set(job.batchIndex || 0, { jobId: job.id, index: job.batchIndex || 0, preview: preview || null,
           outputSize: job.outputSize, state: job.lastStatus.state, hasMaster: !!job.masterFile });
       }
       if (!choices.size) return res.json({ session: null });
@@ -564,68 +564,6 @@ function createRestorationController(deps = {}) {
       const result = await client.post(`/api/suggest-mask?sensitivity=${sensitivity}`, form, { headers: form.getHeaders() });
       await source(req, { sourceStamp: input.stamp, sourcePhoto: input.photo });
       return res.json({ mask: result.data.mask, candidates: result.data.candidates, source: input.photo });
-    }),
-    history: handler(async (req, res) => {
-      res.set('Cache-Control', 'private, no-store');
-      const input = await source(req);
-      const original = await originals.find?.(input.photo);
-      let originalId;
-      if (original?.path) {
-        const preserved = await history.prepare(req.user.id, req.params.id, original.path, original.isOriginal ? 'Original' : 'Earliest available');
-        await preserved.publish();
-        if (original.isOriginal) originalId = preserved.entry.id;
-      }
-      await (await history.prepare(req.user.id, req.params.id, filename(path.basename(input.currentPhoto)), 'Current photo')).publish();
-      const entries = await history.list(req.user.id, req.params.id);
-      await source(req, { sourceStamp: input.stamp, sourcePhoto: input.photo });
-      const offset = number(req.query?.offset, 0, 0, 1000000, true);
-      return res.json({ photo: input.photo, hasMore: entries.length > offset + 50,
-        entries: entries.slice(offset, offset + 50).map(({ id, created, label }) => ({ id, created, label: id === originalId ? 'Original' : label })) });
-    }),
-    historyImage: handler(async (req, res) => {
-      await source(req);
-      const entry = await history.get(req.user.id, req.params.id, req.params.versionId);
-      if (!entry) throw fail(404, 'Restoration version not found');
-      const bytes = await fsp.readFile(entry.file), meta = await sharp(bytes).metadata();
-      res.set('Cache-Control', 'private, no-store');
-      if (['png', 'jpeg', 'webp'].includes(meta.format)) { res.type(meta.format); return res.send(bytes); }
-      res.type('png'); return res.send(await sharp(bytes).rotate().png().toBuffer());
-    }),
-    restoreVersion: handler(async (req, res) => {
-      const input = await source(req);
-      const entry = await history.get(req.user.id, req.params.id, req.body.versionId);
-      if (!entry) throw fail(404, 'Restoration version not found');
-      let bytes = await fsp.readFile(entry.file), meta = await sharp(bytes).metadata();
-      if ((meta.orientation && meta.orientation !== 1) || !['png', 'jpeg'].includes(meta.format)) {
-        bytes = await sharp(bytes).rotate().toFormat(meta.format === 'jpeg' ? 'jpeg' : 'png').toBuffer();
-        meta = await sharp(bytes).metadata();
-      }
-      const currentFile = filename(path.basename(input.currentPhoto));
-      const currentHash = crypto.createHash('sha256').update(await fsp.readFile(currentFile)).digest('hex');
-      const targetHash = crypto.createHash('sha256').update(bytes).digest('hex');
-      if (currentHash === targetHash) return res.json({ photo: path.basename(input.currentPhoto), message: 'Earlier version restored' });
-      if (req.body.source_photo !== input.photo) {
-        throw fail(409, 'The original photo changed. Reopen image enhancement.');
-      }
-      const name = `restored-${crypto.randomUUID()}.${meta.format === 'png' ? 'png' : 'jpg'}`;
-      let changed = false;
-      try {
-        await fsp.writeFile(filename(name), bytes, { flag: 'wx' });
-        const before = await history.prepare(req.user.id, req.params.id, currentFile, 'Before history restore');
-        await before.publish();
-        await originals.preserve(name, null, input.photo);
-        await sharp(bytes).resize(324, 432, { fit: 'cover' }).toFormat(meta.format === 'png' ? 'png' : 'jpeg').toFile(filename(`thumb-${name}`));
-        const [result] = await persistVersion(name, Number(req.params.id), req.user.id, input.photo, { history_restore: req.body.versionId }, input.currentPhoto);
-        if (result.affectedRows !== 1) throw fail(409, 'The original photo changed. Reload history.');
-        changed = true;
-        try {
-          const [[references]] = await db.query("SELECT ((SELECT COUNT(*) FROM images WHERE current_path=CONCAT('/uploads/', ?) OR original_path=CONCAT('/uploads/', ?)) + (SELECT COUNT(*) FROM image_versions WHERE file_path=CONCAT('/uploads/', ?) OR JSON_UNQUOTE(JSON_EXTRACT(operations_json, '$.source_photo'))=?)) AS count", [input.photo, input.photo, input.photo, input.photo]);
-          if (Number(references.count) === 0) await Promise.allSettled([fsp.unlink(input.file), fsp.unlink(filename(`thumb-${input.photo}`)), originals.remove(input.photo)]);
-        } catch (error) { console.error('History restore cleanup failed:', error.message); }
-        return res.json({ photo: name, message: 'Earlier version restored' });
-      } finally {
-        if (!changed) await Promise.allSettled([fsp.unlink(filename(name)), fsp.unlink(filename(`thumb-${name}`)), originals.remove(name)]);
-      }
     }),
     stage: handler(async (req, res) => {
       const job = owned(req);
@@ -714,7 +652,6 @@ function createRestorationController(deps = {}) {
       const keepPreview = job.mode === 'preview' && job.settings.backend === 'comfyui' && req.body.keep_preview === true;
       if (job.mode !== 'full' && !keepPreview) throw fail(409, 'A preview cannot be saved as the full-size image');
       if (job.committed) {
-        if (job.historyPending) { await job.historyPending.publish(); job.historyPending = null; }
         return res.json({ message: 'Restore applied', photo: job.localFile });
       }
       if (job.cancelRequested) throw fail(409, 'Enhancement was cancelled');
@@ -731,14 +668,11 @@ function createRestorationController(deps = {}) {
         const thumbHeight = Math.max(1, parseInt(process.env.THUMB_HEIGHT || '432', 10) || 432);
         await sharp(await fsp.readFile(file)).resize(thumbWidth, thumbHeight, { fit: 'cover' })
           .toFormat(job.settings.format === 'png' ? 'png' : 'jpeg', { quality: 80 }).toFile(filename(`thumb-${name}`));
-        await (await history.prepare(job.userId, job.memorialId, input.file, 'Before enhancement')).publish();
-        job.historyPending = await history.prepare(job.userId, job.memorialId, file, keepPreview ? 'Enhanced (AI preview)' : 'Enhanced');
         const savedSettings = await require('../services/restorationRecipe').recipeForSave(job, input, [meta.width, meta.height], keepPreview, jobs.get(job.parentId));
         const [result] = await persistVersion(name, job.memorialId, job.userId, input.photo, savedSettings, input.currentPhoto);
         if (result.affectedRows !== 1) throw fail(409, 'The original photo changed. Generate a new preview.');
         job.committed = true;
         await save(job);
-        await job.historyPending.publish(); job.historyPending = null;
         try {
           const [[references]] = await db.query("SELECT ((SELECT COUNT(*) FROM images WHERE current_path=CONCAT('/uploads/', ?) OR original_path=CONCAT('/uploads/', ?)) + (SELECT COUNT(*) FROM image_versions WHERE file_path=CONCAT('/uploads/', ?) OR JSON_UNQUOTE(JSON_EXTRACT(operations_json, '$.source_photo'))=?)) AS count", [input.photo, input.photo, input.photo, input.photo]);
           if (Number(references.count) === 0) {
@@ -747,7 +681,6 @@ function createRestorationController(deps = {}) {
         } catch (error) { console.error('Old enhancement photo cleanup failed:', error.message); }
         return res.json({ message: 'Restore applied', photo: name });
       } finally {
-        if (!job.committed && job.historyPending) { await job.historyPending.discard(); job.historyPending = null; }
         job.committing = false;
       }
     })

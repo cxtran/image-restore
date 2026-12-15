@@ -39,8 +39,6 @@
   }
   document.addEventListener('DOMContentLoaded', () => {
     makePicker(document.querySelector('.section-nav'), null, 'studioTheme');
-    const header = document.querySelector('#restoreModal .rm-header');
-    makePicker(header, header?.querySelector('#restoreClose'), 'restoreWorkspaceTheme');
     const slideshowHeader = document.querySelector('.slideshow-modal-dialog > .panel-head');
     makePicker(slideshowHeader, slideshowHeader?.querySelector('#closeCreateModal'), 'slideshowWorkspaceTheme');
   });

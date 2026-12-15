@@ -38,6 +38,9 @@ for (const keepPreview of [false, true]) {
         return [{affectedRows:1}];
       }};
     let controller = createRestorationController(deps);
+    assert.equal(controller.history,undefined);
+    assert.equal(controller.historyImage,undefined);
+    assert.equal(controller.restoreVersion,undefined);
     async function call(action,body={},user=42,versionNum) {
       const req={user:{id:user},params:{id:'7',versionNum},body};
       const res={statusCode:200,set(){return this;},status(code){this.statusCode=code;return this;},json(data){this.body=data;return this;}};
@@ -55,6 +58,7 @@ for (const keepPreview of [false, true]) {
       assert.equal((await call('finalize',{jobId})).statusCode,200);
     }
     assert.equal((await call('commit',{jobId,keep_preview:keepPreview})).statusCode,200);
+    assert.ok(!(await fs.readdir(deps.historyRoot)).includes('42'),'Saving a library version must not create a separate history archive');
     assert.equal(saved.ai_prompt,settings.ai_prompt); assert.equal(saved.ai_negative_prompt,settings.ai_negative_prompt);
     assert.equal(saved.ai_seed,876543); assert.equal(saved.ai_aspect_ratio,'4:5');
     assert.equal(saved.generation_recipe.seed,876543); assert.equal(saved.generation_recipe.batch_count,5);

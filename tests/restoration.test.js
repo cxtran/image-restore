@@ -98,16 +98,17 @@ async function fixture(t, comfy, protectOriginal = false) {
     shareSource: () => { references = 1; }, writes: () => writes, interrupt: () => { failDownload = true; } };
 }
 
-test('history labels a deduplicated source as Original after it was archived before enhancement', async t => {
+test('saving preserves the source and creates no separate history archive', async t => {
   const f = await fixture(t, undefined, true);
+  const original = await fs.readFile(path.join(f.uploads, 'source.png'));
   await f.originals.preserve('source.png');
   const preview = await f.call('start', f.settings);
   await f.call('finalize', { jobId: preview.body.jobId });
   const full = await f.call('render', { jobId: preview.body.jobId });
-  await f.call('commit', { jobId: full.body.jobId });
-  const history = await f.call('history');
-  assert.equal(history.statusCode, 200);
-  assert.equal(history.body.entries.filter(entry => entry.label === 'Original').length, 1);
+  assert.equal((await f.call('commit', { jobId: full.body.jobId })).statusCode, 200);
+  assert.equal(f.writes(), 1);
+  assert.deepEqual(await fs.readFile((await f.originals.find(f.row.photo)).path), original);
+  assert.ok(!(await fs.readdir(path.join(f.uploads, 'history'))).includes('42'));
 });
 
 test('enhancement after a save submits original bytes instead of the latest enhanced version', async t => {
@@ -490,7 +491,7 @@ test('explicitly keeping an AI preview saves its exact bytes even after a larger
   assert.equal((await f.call('commit', { jobId: id, keep_preview: true })).statusCode, 200);
   assert.equal(f.writes(), 1);
   assert.equal(f.preserved[0][2], 'source.png');
-  assert.ok((await f.call('history')).body.entries.some(entry => entry.label === 'Enhanced (AI preview)'));
+  assert.ok(!(await fs.readdir(path.join(f.uploads, 'history'))).includes('42'));
   const standard = (await f.call('start', { ...f.settings, request_key: 'standard-after' })).body.jobId;
   await f.call('finalize', { jobId: standard });
   assert.equal((await f.call('commit', { jobId: standard, keep_preview: true })).statusCode, 409);
@@ -652,50 +653,6 @@ test('cancelling an enlarged chained final does not regenerate or update the mem
   assert.equal((await f.call('start', { backend: 'comfyui', ai_source_job: standard })).statusCode, 409);
 });
 
-test('private history survives restart, compares versions and restores earlier bytes without deleting the newer archive', async t => {
-  const f = await fixture(t);
-  const original = await fs.readFile(path.join(f.uploads, 'source.png'));
-  const id = (await f.call('start', { ...f.settings, repair_feather: .005 })).body.jobId;
-  await f.call('finalize', { jobId: id });
-  const full = (await f.call('render', { jobId: id })).body.jobId;
-  assert.equal(f.submissions[1].repair_feather, '.005'.replace(/^\./, '0.'));
-  await f.call('commit', { jobId: full });
-  const enhanced = f.row.photo;
-  f.restart();
-  const entries = (await f.call('history')).body.entries;
-  assert.equal(entries.length, 2);
-  const before = entries.find(entry => entry.label === 'Before enhancement');
-  const compared = await f.call('historyImage', {}, 42, undefined, undefined, before.id);
-  assert.equal(compared.statusCode, 200); assert.deepEqual(compared.body, original);
-  assert.equal((await f.call('historyImage', {}, 99, undefined, undefined, before.id)).statusCode, 404);
-  assert.equal((await f.call('historyImage', {}, 42, undefined, undefined, '../bad')).statusCode, 404);
-  const restored = await f.call('restoreVersion', { versionId: before.id, source_photo: 'source.png' });
-  assert.equal(restored.statusCode, 200, JSON.stringify(restored.body));
-  assert.deepEqual(await fs.readFile(path.join(f.uploads, restored.body.photo)), original);
-  assert.equal(f.writes(), 2);
-  const duplicate = await f.call('restoreVersion', { versionId: before.id, source_photo: 'source.png' });
-  assert.equal(duplicate.statusCode, 200); assert.equal(f.writes(), 2);
-  assert.equal((await f.call('history')).body.entries.length, 2);
-});
-
-test('restoring an EXIF-oriented archive normalizes dimensions and can safely retry', async t => {
-  const f = await fixture(t);
-  const image = await sharp({ create: { width: 16, height: 24, channels: 3, background: '#a38164' } }).jpeg().withMetadata({ orientation: 6 }).toBuffer();
-  await fs.writeFile(path.join(f.uploads, 'rotated.jpg'), image);
-  f.row.photo = 'rotated.jpg';
-  f.row.originalPhoto = 'rotated.jpg';
-  const entry = (await f.call('history')).body.entries[0];
-  f.row.photo = 'source.png';
-  f.row.originalPhoto = 'source.png';
-  const body = { versionId: entry.id, source_photo: 'source.png' };
-  const result = await f.call('restoreVersion', body);
-  assert.equal(result.statusCode, 200);
-  const meta = await sharp(await fs.readFile(path.join(f.uploads, result.body.photo))).metadata();
-  assert.deepEqual([meta.width, meta.height], [24, 16]);
-  assert.equal((await f.call('restoreVersion', body)).statusCode, 200);
-  assert.equal(f.writes(), 1);
-});
-
 test('repair masks and deblur strength are validated, sent as multipart and frozen for full renders', async t => {
   const f = await fixture(t);
   assert.equal((await f.call('start', { ...f.settings, repair_enabled: true })).statusCode, 422);
@@ -823,4 +780,25 @@ test('saving does not remove an old photo still referenced by another memorial',
   assert.equal((await f.call('commit', { jobId: full })).statusCode, 200);
   await fs.access(path.join(f.uploads, 'source.png'));
   assert.equal(f.writes(), 1);
+});
+
+
+test('reframing accepts people, area masks and color-only without forcing results back to source dimensions',async t=>{
+  const output=await sharp({create:{width:800,height:450,channels:3,background:'#c48652'}}).png().toBuffer();
+  const f=await fixture(t,{start:async()=>({id:crypto.randomUUID(),remote:{}}),status:async()=>({state:'done',progress:100}),
+    download:async()=>({status:200,data:Readable.from(output)}),cleanup:async()=>{},cancel:async()=>{}});
+  const mask=await sharp({create:{width:300,height:400,channels:3,background:'black'}}).composite([{input:await sharp({create:{width:100,height:100,channels:3,background:'white'}}).png().toBuffer(),left:50,top:50}]).png().toBuffer();
+  for(const variant of [
+    {people:[{id:'selected',rect:{x:.1,y:.1,width:.5,height:.6},notes:'Keep the same expression'}]},
+    {repair_enabled:true,repair_mask:'data:image/png;base64,'+mask.toString('base64'),region_prompt:'Repair sleeve'},
+    {action:'color_only'},
+  ]){
+    const started=await f.call('start',{backend:'comfyui',mode:'preview',ai_allow_composition:true,ai_aspect_ratio:'16:9',...variant});
+    assert.equal(started.statusCode,200,JSON.stringify(started.body));
+    const finalized=await f.call('finalize',{jobId:started.body.jobId});
+    assert.equal(finalized.statusCode,200,JSON.stringify(finalized.body));
+    const master=await f.call('master',{},42,started.body.jobId);
+    const meta=await sharp(master.body).metadata();
+    assert.equal(meta.width,800);assert.equal(meta.height,450);
+  }
 });

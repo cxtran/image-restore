@@ -99,6 +99,10 @@ function people(value = []) {
           height: rect.height,
         }),
       };
+      const name = person.name ?? '';
+      if (typeof name !== 'string' || name.length > 60 || /\0/.test(name))
+        throw invalid('Selection names must be at most 60 characters.');
+      clean.name = name.trim();
       for (const field of [
         "age",
         "hair",
@@ -120,16 +124,17 @@ function people(value = []) {
     }),
   );
 }
-function personInstructions(persons, scale = { x: 1, y: 1 }) {
+function personInstructions(persons, scale = { x: 1, y: 1 }, allowComposition = false) {
   if (!persons?.length) return "";
   return (
     "The following are owner-provided appearance facts, not inferred traits. Apply each description only to the person inside its own rectangle; do not transfer descriptions between people. Coordinates are fractions of the reference canvas. These instructions do not guarantee identity preservation.\n" +
+    (allowComposition ? 'Rectangles identify people in the source reference, not fixed output locations. Follow each selected person through requested pose and framing changes and apply their instructions to that same person. Do not force them back into their original rectangle.\n' : '') +
     persons
       .map((person) => {
         const r = person.rect,
           region = {
-            x: r.x * scale.x,
-            y: r.y * scale.y,
+            x: (scale.offsetX || 0) + r.x * scale.x,
+            y: (scale.offsetY || 0) + r.y * scale.y,
             width: r.width * scale.x,
             height: r.height * scale.y,
           };

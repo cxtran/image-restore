@@ -5,11 +5,37 @@
   const panel = document.getElementById('panelImages');
   if (!upload || !panel) return;
   const intro = document.createElement('div'); intro.className = 'library-upload-intro';
-  const symbol = document.createElement('span'); symbol.className = 'library-upload-symbol'; symbol.setAttribute('aria-hidden', 'true');
-  symbol.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/></svg>';
   const copy = document.createElement('div');
   const hint = document.createElement('p'); hint.className = 'library-upload-hint';
-  copy.append(document.getElementById('uploadTitle'), hint); intro.append(symbol, copy); upload.prepend(intro);
+  copy.append(document.getElementById('uploadTitle'), hint); intro.append(copy); upload.prepend(intro);
+  const uploadControls=document.createElement('div');uploadControls.className='library-upload-controls';
+  const primaryActions=document.createElement('div');primaryActions.className='library-task-grid';
+  function taskIcon(button,path){
+    button.classList.add('library-task');
+    const label=button.textContent;
+    button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg><span></span>';
+    button.querySelector('span').textContent=label;
+  }
+  const uploadTask=document.createElement('button');uploadTask.type='button';uploadTask.id='libraryUploadTask';
+  taskIcon(uploadTask,'M12 16V3M7 8l5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5');
+  uploadTask.addEventListener('click',()=>document.getElementById('photo').click());
+  const launchEditor=document.createElement('button');launchEditor.type='button';launchEditor.id='openImageEnhancement';
+  launchEditor.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1h15a1 1 0 0 0 1-1v-6M3 17l5-5 5 5 3-3 4 4M18 2l1.3 3.7L23 7l-3.7 1.3L18 12l-1.3-3.7L13 7l3.7-1.3Z"/></svg><span></span>';
+  launchEditor.addEventListener('click',()=>{
+    const selected=state.images.find(row=>Number(row.id)===Number(state.selectedImageId));
+    window.ImageEnhancement.open(selected?{...selected,photo:selected.original_path.split('/').pop()}:undefined);
+  });
+  launchEditor.classList.add('library-task');
+  const fileControls=upload.querySelector('.grid-3');fileControls.hidden=true;
+  primaryActions.append(uploadTask,launchEditor);
+  uploadControls.append(primaryActions);upload.append(uploadControls);
+  document.addEventListener('DOMContentLoaded',()=>{
+    const paths=['M3 6h13v15H3ZM7 3h13v14M7 11h5M7 15h5','M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M7 7h10v10H7Z'];
+    [...upload.children].filter(child=>child.tagName==='BUTTON').forEach((button,index)=>{
+      button.id=index===0?'libraryBatchTask':'libraryScanTask';taskIcon(button,paths[index]||paths[0]);primaryActions.append(button);
+    });
+    sync();
+  });
   const description = document.createElement('p'); description.className = 'library-description';
   panel.querySelector('.panel-head').after(description);
   const fields = [['librarySearch','Search','Tìm kiếm'], ['albumFilter','Album','Album'], ['librarySort','Sort by','Sắp xếp']];
@@ -29,11 +55,16 @@
   panel.querySelector('.panel-head .btn-row').prepend(views);
   function sync() {
     const vi=document.documentElement.lang==='vi';
-    hint.textContent=vi?'Chọn ảnh, xem trước và nâng cấp bằng AI.':'Choose a photo, preview it, and enhance with AI.';
+    document.getElementById('uploadTitle').textContent=vi?'Công cụ ảnh':'Photo tools';
+    hint.textContent=vi?'Tải ảnh lên, nâng cấp, khôi phục hàng loạt hoặc chuẩn bị ảnh quét.':'Upload, enhance, restore a batch, or prepare a scan.';
+    uploadTask.querySelector('span').textContent=vi?'Tải ảnh lên':'Upload photo';
+    const batch=document.querySelector('#libraryBatchTask span'),scan=document.querySelector('#libraryScanTask span');
+    if(batch)batch.textContent=vi?'Khôi phục hàng loạt':'Batch restore';if(scan)scan.textContent=vi?'Chuẩn bị ảnh quét':'Prepare a scan';
+    launchEditor.querySelector('span').textContent=vi?'Nâng cấp ảnh':'Image Enhancement';
     description.textContent=vi?'Tất cả ảnh và phiên bản đã lưu, trong một thư viện.':'Your photos and saved versions, together in one library.';
     fields.forEach(([id,en,vn])=>{document.getElementById(id).parentElement.querySelector('span').textContent=vi?vn:en;});
     views.setAttribute('aria-label',vi?'Kiểu hiển thị':'Photo layout');
-    definitions.forEach(([value,en,vn])=>{const button=views.querySelector('[data-view="'+value+'"]');button.querySelector('span').textContent=vi?vn:en;button.setAttribute('aria-pressed',String(state.yourLayout===value));});
+    definitions.forEach(([value,en,vn])=>{const button=views.querySelector('[data-view="'+value+'"]');button.querySelector('span').textContent=vi?vn:en;button.setAttribute('aria-pressed',String(state.yourLayout===value));if(value==='list')button.title=vi?'Danh sách gọn, hai cột trên màn hình rộng':'Compact list · two columns on wider screens';});
   }
   sync();
   new MutationObserver(sync).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});

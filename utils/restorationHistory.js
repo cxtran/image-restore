@@ -1,3 +1,4 @@
+// Legacy archive format helper retained for offline migration; not used by the application.
 const fs = require('fs/promises');
 const path = require('path');
 const crypto = require('crypto');

@@ -40,7 +40,7 @@ state.showImageMetadata = (() => {
   const saved = String(window.localStorage.getItem(METADATA_VIS_KEY) || '').toLowerCase();
   if (saved === 'true') return true;
   if (saved === 'false') return false;
-  return false;
+  return document.body.classList.contains('page-your');
 })();
 state.sharedLayout = (() => {
   const saved = String(window.localStorage.getItem(SHARED_LAYOUT_KEY) || '').toLowerCase();
@@ -526,7 +526,14 @@ function updateCropModalTitle() {
 function syncMetadataToggleButtons() {
   const label = state.showImageMetadata ? t('hideMetadata') : t('showMetadata');
   if (!toggleMetadataEl) return;
-  toggleMetadataEl.textContent = label;
+  if(document.body.classList.contains('page-your')){
+    const caption=currentLang==='vi'?'Chi tiết ảnh':'Photo details';
+    toggleMetadataEl.innerHTML='<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 9v5M10 6v.1"/></svg><span>'+caption+'</span><span class="library-details-switch" aria-hidden="true"></span>';
+    toggleMetadataEl.setAttribute('role','switch');toggleMetadataEl.setAttribute('aria-checked',String(state.showImageMetadata));
+    toggleMetadataEl.setAttribute('aria-label',caption);toggleMetadataEl.title=currentLang==='vi'?(state.showImageMetadata?'Ẩn thông tin ảnh':'Hiện thông tin ảnh'):(state.showImageMetadata?'Hide photo details':'Show photo details');
+    return;
+  }
+    toggleMetadataEl.textContent = label;
   toggleMetadataEl.setAttribute('aria-label', label);
   toggleMetadataEl.title = label;
 }
@@ -572,7 +579,7 @@ function getVisibleImages() {
   const sort = document.getElementById('librarySort')?.value || 'newest';
   return [...rows].sort((a, b) => sort === 'name'
     ? String(a.original_name || '').localeCompare(String(b.original_name || ''))
-    : (sort === 'oldest' ? 1 : -1) * ((new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime()) || (Number(a.id) - Number(b.id))));
+    : (sort === 'oldest' ? 1 : -1) * ((new Date((sort === 'modified' ? a.updated_at || a.created_at : a.created_at) || 0).getTime() - new Date((sort === 'modified' ? b.updated_at || b.created_at : b.created_at) || 0).getTime()) || (Number(a.id) - Number(b.id))));
 }
 
 function syncAlbumFilterUI() {
@@ -657,7 +664,7 @@ function applyLanguage() {
     librarySearch.placeholder = label;
     librarySearch.setAttribute('aria-label', label);
     const sort = document.getElementById('librarySort');
-    const labels = currentLang === 'vi' ? ['Mới nhất', 'Cũ nhất', 'Tên A–Z'] : ['Newest first', 'Oldest first', 'Name A–Z'];
+    const labels = currentLang === 'vi' ? ['Mới nhất', 'Cũ nhất', 'Tên A–Z', 'Sửa đổi gần đây'] : ['Newest first', 'Oldest first', 'Name A–Z', 'Recently modified'];
     [...sort.options].forEach((option, index) => { option.textContent = labels[index]; });
     sort.setAttribute('aria-label', currentLang === 'vi' ? 'Sắp xếp ảnh' : 'Sort photos');
   }
@@ -1347,8 +1354,9 @@ function showVersionMenu(imageId, versionNum, filePath, sizeBytes, event, versio
   if (versionMenuDeleteBtnEl) {
     versionMenuDeleteBtnEl.hidden = Number(versionNum) <= 1;
   }
-  const menuW = 140;
-  const menuH = 118;
+  versionContextMenuEl.hidden=false;
+  const menuW=versionContextMenuEl.offsetWidth;
+  const menuH=versionContextMenuEl.offsetHeight;
   const vw = window.innerWidth || document.documentElement.clientWidth || 0;
   const vh = window.innerHeight || document.documentElement.clientHeight || 0;
   const margin = 8;
@@ -1551,6 +1559,7 @@ function buildAlbumMoveControl(row) {
 
 function renderImageList() {
   const list = document.getElementById('images');
+  list.dataset.details = String(state.showImageMetadata);
   list.innerHTML = '';
   syncImageCounts();
   syncYourLayoutUI();
@@ -1604,7 +1613,8 @@ function renderImageList() {
     icon.setAttribute('aria-label', `${t('view')}: ${row.original_name || `image-${row.id}`}`);
     const iconImg = document.createElement('img');
     iconImg.alt = row.original_name || `image-${row.id}`;
-    iconImg.src = document.body.classList.contains('page-your') ? getLatestDisplayPathForYourImageTile(row) : (row.icon_path || row.original_path || row.current_path || '');
+    let displayedPhotoPath=getLatestDisplayPathForYourImageTile(row);
+    iconImg.src = document.body.classList.contains('page-your') ? displayedPhotoPath : (row.icon_path || row.original_path || row.current_path || '');
     iconImg.loading = 'lazy';
     iconImg.onerror = () => {
       icon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM7 9a2 2 0 1 0 0.001 0zM6 17h12l-4-5-3 4-2-2z"/></svg>';
@@ -1614,7 +1624,7 @@ function renderImageList() {
       e.stopPropagation();
       const originalPath = getOriginalPathForImage(row.id);
       if (!originalPath) return;
-      openVersionViewModal(getLatestDisplayPathForYourImageTile(row), originalPath, row.id);
+      openVersionViewModal(displayedPhotoPath, originalPath, row.id);
     };
     icon.appendChild(iconImg);
 
@@ -1625,10 +1635,29 @@ function renderImageList() {
       size: formatBytes(row.current_size_bytes),
       time: formatUploadedAt(row.created_at)
     });
-    topRow.appendChild(icon);
+    if(document.body.classList.contains('page-your')){
+      const created=row.created_at?new Date(row.created_at):null;
+      const shortDate=created&&!Number.isNaN(created.getTime())?created.toLocaleDateString(getLocale(),{month:'short',day:'numeric',year:'numeric'}):'—';
+      meta.textContent=formatBytes(row.current_size_bytes)+' · '+(currentLang==='vi'?'Tải lên ':'Uploaded ')+shortDate;
+      meta.title=(currentLang==='vi'?'Tải lên: ':'Uploaded: ')+formatUploadedAt(row.created_at);
+    }
+    const isYourPhoto=document.body.classList.contains('page-your');
+    const photoPreview=isYourPhoto?document.createElement('div'):null;
+    if(photoPreview){photoPreview.className='library-photo-preview';photoPreview.append(icon);topRow.append(photoPreview);}else topRow.append(icon);
 
     const versions = document.createElement('div');
     versions.className = 'version-row';
+    function previewCardVersion(path){
+      if(state.yourLayout==='masonry'&&photoPreview&&!photoPreview.style.height){
+        photoPreview.style.height=photoPreview.getBoundingClientRect().height+'px';
+        icon.style.height='100%';iconImg.style.height='100%';
+      }
+      iconImg.src=path;
+    }
+    function restoreCardPreview(){
+      iconImg.src=displayedPhotoPath;
+      if(photoPreview){photoPreview.style.removeProperty('height');icon.style.removeProperty('height');iconImg.style.removeProperty('height');}
+    }
     const versionTitle = document.createElement('span');
     versionTitle.className = 'version-title';
     versionTitle.textContent = t('versions');
@@ -1638,21 +1667,29 @@ function renderImageList() {
       chip.type = 'button';
       chip.className = 'version-chip';
       chip.textContent = String(v.version_num);
+      chip.setAttribute('aria-label',`${currentLang==='vi'?'Phiên bản':'Version'} ${v.version_num}`);
       if (v.is_shared) {
         chip.classList.add('shared');
         chip.title = t('shared');
         chip.setAttribute('aria-label', `${t('shared')} ${v.version_num}`);
       }
       chip.onmouseenter = (e) => {
+        if(isYourPhoto){previewCardVersion(v.file_path);return;}
         clearVersionMenuHideTimer();
         showVersionMenu(row.id, v.version_num, v.file_path, v.size_bytes, e, v.is_shared);
       };
       chip.onmouseleave = () => {
+        if(isYourPhoto){restoreCardPreview();return;}
         scheduleHideVersionMenu();
       };
+      if(isYourPhoto){
+        chip.setAttribute('aria-pressed',String(v.file_path===displayedPhotoPath));
+        chip.onfocus=()=>previewCardVersion(v.file_path);chip.onblur=restoreCardPreview;
+      }
       chip.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
+        if(isYourPhoto){displayedPhotoPath=v.file_path;restoreCardPreview();versions.querySelectorAll('.version-chip').forEach(button=>button.setAttribute('aria-pressed',String(button===chip)));return;}
         const originalPath = Number(v.version_num) > 1 ? getOriginalPathForImage(row.id) : '';
         openVersionViewModal(v.file_path, originalPath, row.id);
       };
@@ -1675,7 +1712,13 @@ function renderImageList() {
     name.textContent = row.original_name || `Photo ${row.id}`;
     name.title = name.textContent;
     metaWrap.appendChild(name);
-    topRow.appendChild(versions);
+    if(photoPreview){
+      if((row.versions||[]).some(version=>Number(version.version_num)>1&&version.file_path)){
+        versions.classList.add('library-photo-versions');
+        versions.setAttribute('aria-label',currentLang==='vi'?'Phiên bản ảnh':'Photo versions');
+        versionTitle.hidden=true;photoPreview.append(versions);
+      }
+    }else topRow.appendChild(versions);
     metaWrap.appendChild(topRow);
     if (state.showImageMetadata) {
       metaWrap.appendChild(meta);
@@ -1686,7 +1729,22 @@ function renderImageList() {
       captionTextEl.textContent = row.caption;
       metaWrap.appendChild(captionTextEl);
     }
-    if (showAlbumUI && row.album_name) {
+    if(document.body.classList.contains('page-your')){
+      const facts=document.createElement('div');facts.className='library-photo-facts';
+      const album=document.createElement('span');album.className='library-photo-album';
+      const albumName=row.album_name||(currentLang==='vi'?'Chưa có album':'No album');
+      album.innerHTML='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5h6l2 2h8v9H2ZM2 5V3h6l2 2h6v2"/></svg>';
+      const albumText=document.createElement('span');albumText.textContent=albumName;album.append(albumText);
+      album.title=(currentLang==='vi'?'Album: ':'Album: ')+albumName;
+      const modified=document.createElement('span');modified.className='library-photo-modified';
+      modified.innerHTML='<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg>';
+      const modifiedLabel=document.createElement('span');modifiedLabel.textContent=currentLang==='vi'?'Đã sửa':'Modified';
+      const time=document.createElement('time');const value=row.updated_at||row.created_at;const date=value?new Date(value):null;
+      if(date&&!Number.isNaN(date.getTime())){time.dateTime=date.toISOString();time.textContent=date.toLocaleDateString(getLocale(),{year:'numeric',month:'short',day:'numeric'});modified.title=modifiedLabel.textContent+': '+formatUploadedAt(value);}
+      else{time.textContent='—';modified.title=currentLang==='vi'?'Không rõ ngày sửa đổi':'Modified date unavailable';}
+      modified.append(modifiedLabel,time);facts.append(album,modified);metaWrap.append(facts);
+    }
+    if (showAlbumUI && row.album_name && !document.body.classList.contains('page-your')) {
       const albumChipEl = document.createElement('span');
       albumChipEl.className = 'album-chip';
       albumChipEl.textContent = row.album_name;
@@ -1699,7 +1757,7 @@ function renderImageList() {
 
     const enhanceBtn = document.createElement('button');
     enhanceBtn.className = 'ghost';
-    enhanceBtn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6V3L8 7l4 4V8c2.8 0 5 2.2 5 5a5 5 0 0 1-5 5 5 5 0 0 1-4.9-4H5.1A7 7 0 0 0 12 20a7 7 0 0 0 0-14z"/></svg><span>${t('enhance')}</span>`;
+    enhanceBtn.innerHTML = `<svg class="ai-enhance-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1h15a1 1 0 0 0 1-1v-6M3 17l5-5 5 5 3-3 4 4M18 2l1.3 3.7L23 7l-3.7 1.3L18 12l-1.3-3.7L13 7l3.7-1.3Z"/><circle cx="7" cy="8" r="1.2"/></svg><span>${t('enhance')}</span>`;
     enhanceBtn.onclick = () => {
       state.suppressExistingEnhancedPreview = true;
       setSelectedImage(row, { showCurrentAsEnhanced: false });
@@ -1774,7 +1832,16 @@ function renderImageList() {
       actions.append(editOriginalBtn, deleteBtn);
     }
     li.appendChild(metaWrap);
-    li.appendChild(actions);
+    if(photoPreview){
+      const fullView=document.createElement('button');fullView.type='button';fullView.className='library-full-view';
+      fullView.setAttribute('aria-label',currentLang==='vi'?'Xem ảnh đầy đủ':'Open full-size photo');fullView.title=fullView.getAttribute('aria-label');
+      fullView.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M8 21H3v-5"/></svg>';
+      fullView.onclick=()=>openVersionViewModal(displayedPhotoPath,getOriginalPathForImage(row.id),row.id);
+      actions.insertBefore(fullView,actions.querySelector('.library-more'));
+      enhanceBtn.title=currentLang==='vi'?'Nâng cấp ảnh':'Enhance photo';enhanceBtn.setAttribute('aria-label',enhanceBtn.title);
+      actions.classList.add('library-photo-tools');actions.addEventListener('click',event=>event.stopPropagation());
+      photoPreview.append(actions);
+    }else li.appendChild(actions);
     list.appendChild(li);
   });
   const results = document.getElementById('libraryResults');

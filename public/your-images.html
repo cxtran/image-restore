@@ -110,6 +110,7 @@
             <option value="newest">Newest first</option>
             <option value="oldest">Oldest first</option>
             <option value="name">Name A–Z</option>
+            <option value="modified">Recently modified</option>
           </select>
         </div>
         <p id="libraryResults" class="library-results" aria-live="polite"></p>
@@ -314,7 +315,7 @@
               <figcaption class="rm-subtitle" data-i18n-ui>Original</figcaption>
               <div class="rm-frame">
                 <div id="restoreOriginalSurface" class="rm-original-surface">
-                <button type="button" class="rm-preview-button" aria-label="View original image" onclick="openImageView(document.getElementById('restoreBefore').src, 'before')"><img id="restoreBefore" class="rm-img" src="" alt="Original image"></button>
+                <div class="rm-preview-button"><img id="restoreBefore" class="rm-img" src="" alt="Original image"></div>
                 <canvas id="restoreMaskCanvas" class="rm-mask-canvas" tabindex="0" aria-label="Mark damaged areas on the original photo" hidden></canvas>
                 </div>
                 <div id="restoreBeforeFooter" class="rm-res">
@@ -325,7 +326,7 @@
             <figure class="rm-card">
               <figcaption class="rm-subtitle" data-i18n-ui>Enhanced</figcaption>
               <div class="rm-frame">
-                <button type="button" id="restoreAfterOpen" class="rm-preview-button" aria-label="View enhanced image" disabled onclick="openImageView(document.getElementById('restoreAfter').src, 'after')"><img id="restoreAfter" class="rm-img" src="" alt="Enhanced image"></button>
+                <div class="rm-preview-button"><img id="restoreAfter" class="rm-img" src="" alt="Enhanced image"></div>
                 <img id="restoreCompareImage" class="rm-compare-overlay" alt="Original comparison" hidden>
                 <div id="restoreAfterPlaceholder" class="rm-empty"><span class="rm-empty-icon" aria-hidden="true">✧</span><span data-i18n-ui>Your enhanced preview will appear here.</span></div>
                 <div id="restoreAfterFooter" class="rm-res" hidden>
@@ -337,7 +338,7 @@
             </figure>
           </div>
           <div class="rm-compare-toolbar">
-            <button type="button" id="restoreCompare" class="btn" aria-pressed="false" disabled data-i18n-ui>Hold to compare</button>
+            <button type="button" id="restoreCompare" class="btn" aria-pressed="false" disabled data-i18n-ui>Show original</button>
             <span id="restoreCompareStatus" class="rm-help" role="status" aria-live="polite" data-i18n-ui></span>
             <div id="restoreProgressRow" class="rm-progress" style="visibility:hidden;" role="status" aria-live="polite">
               <div class="rm-progress-wrap">
@@ -361,9 +362,9 @@
               <option value="comfyui" data-i18n-ui>Generative AI</option>
             </select>
             <div id="restoreSessionRecovery" class="rm-recovery" hidden>
-              <p class="rm-help" data-i18n-ui>A previous AI session is available.</p>
-              <button type="button" id="restoreResumeSession" class="btn" data-i18n-ui>Resume session</button>
-              <button type="button" id="restoreDiscardSession" class="btn" data-i18n-ui>Discard session</button>
+              <button type="button" id="restoreResumeSession" class="btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7M12 7v5l3 2"/></svg><span data-i18n-ui>Continue previous work</span></button>
+              <span id="restoreRecoveryCount" class="rm-recovery-count"></span>
+              <details class="rm-recovery-menu"><summary aria-label="Previous work options" title="Previous work options">•••</summary><div><button type="button" id="restoreDiscardSession" class="btn" data-i18n-ui>Discard previous work</button></div></details>
             </div>
             <button type="button" id="restoreUseStandardInput" class="btn" hidden data-i18n-ui>Use standard preview as AI input</button>
             <div id="restoreAiSettings" hidden>
@@ -605,19 +606,6 @@
             <div id="restoreStageLinks"></div>
             <p id="restoreTiming" class="rm-help" role="status" aria-live="polite"></p>
             <p id="restoreEstimate" class="rm-help" role="status" aria-live="polite"></p>
-          </details>
-          <details class="rm-section" id="restoreHistorySection">
-            <summary data-i18n-ui>Restoration history</summary>
-            <button type="button" id="restoreLoadHistory" class="btn" data-i18n-ui>Refresh history</button>
-            <label for="restoreHistoryVersion" class="rm-help" data-i18n-ui>Saved version</label>
-            <select id="restoreHistoryVersion" class="rm-select"></select>
-            <button type="button" id="restoreMoreHistory" class="btn" hidden data-i18n-ui>Load older versions</button>
-            <div class="rm-history-images" id="restoreHistoryImages" hidden>
-              <div><span class="rm-help" data-i18n-ui>Current photo</span><a id="restoreHistoryCurrentLink" target="_blank" rel="noopener" aria-label="Open current photo"><img id="restoreHistoryCurrent" alt="Current photo"></a></div>
-              <div><span class="rm-help" data-i18n-ui>Selected version</span><a id="restoreHistorySelectedLink" target="_blank" rel="noopener" aria-label="Open selected saved version"><img id="restoreHistorySelected" alt="Selected saved version"></a></div>
-            </div>
-            <button type="button" id="restoreUseVersion" class="btn" disabled data-i18n-ui>Restore selected version</button>
-            <p id="restoreHistoryStatus" class="rm-help" role="status" aria-live="polite"></p>
           </details>
         </fieldset>
       </div>

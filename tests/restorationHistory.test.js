@@ -5,7 +5,7 @@ const os = require('os');
 const path = require('path');
 const { createRestorationHistory } = require('../utils/restorationHistory');
 
-test('history publishes atomically, separates owners and removes only the named memorial archive', async t => {
+test('legacy archive helper preserves atomic storage and owner boundaries', async t => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lotus-history-'));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const root = path.join(dir, 'private'), source = path.join(dir, 'photo.png');

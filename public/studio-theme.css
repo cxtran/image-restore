@@ -142,7 +142,7 @@ tbody tr:nth-child(even) { background:var(--ui-raised); }
 .restore-modal .rm-photo-stage { background:var(--ui-canvas); border-color:var(--ui-line); }
 .restore-modal .rm-frame { background:transparent; box-shadow:0 3px 18px #0005; }
 .restore-modal .rm-res { background:var(--ui-raised); color:var(--ui-muted); border-color:var(--ui-line); }
-.restore-modal .rm-compare-overlay, .restore-modal .rm-history-images img, .restore-modal .rm-full-scroll { background:var(--ui-canvas); }
+.restore-modal .rm-compare-overlay, .restore-modal .rm-full-scroll { background:var(--ui-canvas); }
 .restore-modal .rm-empty { color:var(--ui-focus); }
 .restore-modal .rm-empty-icon { color:var(--ui-placeholder); }
 .restore-modal .rm-select, .restore-modal input[type=number], .restore-modal .rm-ai-prompt, .restore-modal .rm-presets select, .restore-modal #restorePresetName { background:var(--ui-field); color:var(--ui-ink); border-color:var(--ui-active); }
@@ -194,3 +194,22 @@ tbody tr:nth-child(even) { background:var(--ui-raised); }
   .restore-modal .rm-header .studio-theme-picker select { flex:1; max-width:none; }
   .slideshow-modal-dialog > .panel-head { flex-wrap:wrap; }
 }
+:root { --icon-blue:#8bbcff; --icon-teal:#69d8c3; --icon-violet:#c8a9ff; --icon-amber:#f0c478; --icon-rose:#ffa3ad; }
+:root[data-studio-theme=light] { --icon-blue:#245fa9; --icon-teal:#087968; --icon-violet:#7040ae; --icon-amber:#995b08; --icon-rose:#b8324a; }
+button svg, a > svg.site-nav-icon, .library-upload-symbol svg, .library-photo-facts svg { color:var(--icon-blue); }
+.section-nav a[href="/your-images.html"] svg { color:var(--icon-blue); }
+.section-nav a[href="/shared-images.html"] svg { color:var(--icon-teal); }
+.section-nav a[href="/slideshow.html"] svg { color:var(--icon-violet); }
+.section-nav a[href="/admin.html"] svg { color:var(--icon-amber); }
+.library-photo-album svg { color:var(--icon-teal); }
+.library-photo-modified svg { color:var(--icon-amber); }
+#openImageEnhancement svg, .library-enhance svg, .rm-empty-icon svg, .rm-context-key[aria-controls="restoreAreaToolbar"] svg { color:var(--icon-violet); }
+#libraryUploadTask svg, #restoreUploadPhoto svg, #libraryBatchTask svg, .rm-context-key[aria-controls="restorePersonToolbar"] svg, .rp-add svg, .rp-mark svg { color:var(--icon-teal); }
+#libraryScanTask svg, #restoreSuggestMask svg, #restoreUndoMask svg, #restoreRedoMask svg, .rm-settings-pin svg { color:var(--icon-amber); }
+#restoreEraseMask svg, #restoreClearMask svg, #restoreDiscardSuggestions svg, .rp-remove svg, button.danger svg { color:var(--icon-rose); }
+#restoreAcceptSuggestions svg { color:var(--icon-teal); }
+.library-photo-tools .library-enhance svg { color:#d5bbff; }
+.library-photo-tools .library-full-view svg { color:#a5cdff; }
+.library-photo-tools .library-more > summary { color:#f0cf93; }
+.restore-modal .rm-close, .rm-photo-close, .lv-close, .version-view-close { color:var(--icon-rose); }
+.site-corner-trigger svg { color:#a5cdff; }

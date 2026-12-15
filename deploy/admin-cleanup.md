@@ -9,7 +9,7 @@ Photos and temporary files must be at least 24 hours old. Only recognized app
 filenames are scanned. Database originals, current images, saved versions, icon
 paths, slideshow assets, recipe source images, and in-memory job files are kept.
 Expired finished session records and orphaned session buffers can be removed;
-active jobs, saved generation recipes and restoration history are preserved.
+active jobs, saved generation recipes and legacy archive files are preserved.
 Arbitrary directories, uploaded music, model weights, database files and Docker
 volumes are never cleaned. A subsequent scan can identify additional unused
 photos after expired sessions no longer reference them.
