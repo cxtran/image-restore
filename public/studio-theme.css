@@ -213,3 +213,16 @@ button svg, a > svg.site-nav-icon, .library-upload-symbol svg, .library-photo-fa
 .library-photo-tools .library-more > summary { color:#f0cf93; }
 .restore-modal .rm-close, .rm-photo-close, .lv-close, .version-view-close { color:var(--icon-rose); }
 .site-corner-trigger svg { color:#a5cdff; }
+
+/* Creative workspace palette. Saved theme preferences continue to work. */
+:root[data-studio-theme="light"] {
+  --ui-bg:#f8f8fb; --ui-panel:#ffffff; --ui-raised:#f5f4f9; --ui-field:#fff;
+  --ui-canvas:#f0eff5; --ui-line:#e8e6ee; --ui-control-line:#dcd8e7;
+  --ui-hover:#f0ebff; --ui-active:#e9e0ff; --ui-ink:#252333; --ui-muted:#747183;
+  --ui-link:#7952e8; --ui-primary:#8055f6; --ui-primary-hover:#6940db; --ui-primary-ink:#fff;
+  --ui-focus:#8055f6; --ui-placeholder:#9994a6; --ui-success-line:#b8a0fc;
+}
+:root:not([data-studio-theme="light"]) {
+  --ui-primary:#a78bfa; --ui-primary-hover:#c4b5fd; --ui-primary-ink:#171126;
+  --ui-link:#c4b5fd; --ui-focus:#a78bfa; --ui-active:#3d315b; --ui-success-line:#9d7ae8;
+}

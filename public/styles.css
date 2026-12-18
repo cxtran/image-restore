@@ -1109,6 +1109,11 @@ button.image-icon {
 #createSlideshowModal .slideshow-card-copy { min-width:0; display:grid; gap:5px; }
 #createSlideshowModal .slideshow-card-copy strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#1e293b; font-size:.8rem; font-weight:600; }
 #createSlideshowModal .slideshow-card-copy span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.68rem; color:#64748b; }
+#createSlideshowModal .slideshow-version-buttons { display:flex; flex-wrap:wrap; gap:5px; }
+#createSlideshowModal .slideshow-version-button { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; padding:0; border:1px solid #cbd5e1; border-radius:3px; background:#fff; color:#334155; font-size:.75rem; cursor:pointer; }
+#createSlideshowModal .slideshow-version-button[aria-pressed="true"] { background:#2563eb; border-color:#2563eb; color:#fff; }
+#createSlideshowModal .slideshow-version-button:disabled { opacity:.4; cursor:not-allowed; }
+#createSlideshowModal .slideshow-version-button:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
 #createSlideshowModal .slideshow-card-indicator { text-align:center; font-size:1.3rem; color:#2563eb; }
 #createSlideshowModal .selected .slideshow-card-indicator { color:#dc2626; }
 #createSlideshowModal .slideshow-card-grid::-webkit-scrollbar { width:7px; height:0; }

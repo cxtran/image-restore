@@ -15,9 +15,9 @@ let currentLang = (() => {
 
 const i18n = {
   en: {
-    title: 'Image Restore Studio - Login',
-    heroTitle: 'Image Restore Studio',
-    heroSubtitle: 'Sign in to upload and enhance your photos with AI.',
+    title: 'Photo Studio - Login',
+    heroTitle: 'Photo Studio',
+    heroSubtitle: 'Sign in to generate, enhance, and restore images with AI.',
     language: 'Language',
     loginTitle: 'Login',
     login: 'Login',
@@ -28,8 +28,8 @@ const i18n = {
     loginFailed: 'Login failed. Check your email and password, then try again.'
   },
   vi: {
-    title: 'Image Restore Studio - Dang nhap',
-    heroTitle: 'Image Restore Studio',
+    title: 'Photo Studio - Dang nhap',
+    heroTitle: 'Photo Studio',
     heroSubtitle: 'Đăng nhập để tải lên và nâng cấp ảnh bằng AI.',
     language: 'Ngon ngu',
     loginTitle: 'Dang nhap',

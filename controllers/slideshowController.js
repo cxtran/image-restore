@@ -73,6 +73,7 @@ function sanitizeConfig(input) {
       image_id: Number(s.image_id) || null,
       version_num: Number(s.version_num) || null,
       path: String(s.path || ''),
+      thumbnail_path: String(s.thumbnail_path || ''),
       name: String(s.name || ''),
       caption: String(s.caption || ''),
       owner: String(s.owner || '')

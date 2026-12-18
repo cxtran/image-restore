@@ -110,6 +110,11 @@ function applyTheme() {
 function applyNativeResolutionLimit(imgEl) {
   if (!imgEl) return;
   const update = () => {
+    if (imgEl.dataset.preview === 'true') {
+      imgEl.style.maxWidth = '100%';
+      imgEl.style.maxHeight = '100%';
+      return;
+    }
     if (!imgEl.naturalWidth || !imgEl.naturalHeight) return;
     imgEl.style.maxWidth = `${imgEl.naturalWidth}px`;
     imgEl.style.maxHeight = `${imgEl.naturalHeight}px`;
@@ -165,7 +170,7 @@ function getSlidePath(slide) {
 function renderSingleSlide() {
   const slide = config.slides[state.index];
   if (!slide) return;
-  slideImageEl.src = getSlidePath(slide);
+  loadSlideshowImage(slideImageEl, slide, true);
   slideImageEl.alt = String(slide.name || 'slide');
   applyNativeResolutionLimit(slideImageEl);
   applyEffect();
@@ -194,7 +199,7 @@ function renderGridSlides() {
     card.className = 'player-grid-item';
     const img = document.createElement('img');
     img.className = `player-grid-image effect-${state.effect}`;
-    img.src = getSlidePath(slide);
+    loadSlideshowImage(img, slide, true);
     img.alt = String(slide.name || 'slide');
     applyNativeResolutionLimit(img);
     card.appendChild(img);

@@ -17,7 +17,7 @@
       try { localStorage.setItem(storageKey, theme); } catch (_) { /* The current page still switches when storage is unavailable. */ }
     }
   }
-  let initial = 'charcoal';
+  let initial = 'light';
   try { initial = localStorage.getItem(storageKey) || initial; } catch (_) {}
   apply(initial);
   function makePicker(container, before, id) {

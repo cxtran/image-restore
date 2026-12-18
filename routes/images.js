@@ -22,6 +22,7 @@ router.post('/upload', verifyToken, imageController.uploadMiddleware, imageContr
 router.post('/uploads', verifyToken, imageController.multipleUploadMiddleware, imageController.uploadMultiplePhotos);
 router.get('/albums', verifyToken, imageController.listAlbums);
 router.post('/albums', verifyToken, imageController.createAlbum);
+router.post('/albums/:albumId/cover', verifyToken, require('../controllers/albumCoverController').createAlbumCoverController());
 router.get('/', verifyToken, imageController.listMyImages);
 router.get('/shared', verifyToken, imageController.listSharedImages);
 router.post('/:id/original', verifyToken, imageController.uploadMiddleware, imageController.replaceOriginalImage);

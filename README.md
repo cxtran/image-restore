@@ -1,4 +1,20 @@
-# Image Restore Studio (Lotus-style backend)
+# Photo Studio
+
+Create new images from text, enhance existing photos, and restore older photographs.
+The **Generate** workspace offers FLUX.2 Klein 4B and Qwen Image on the configured `COMFYUI_URL`,
+without requiring a source photo. Choose a prompt, aspect ratio and 1–4 images.
+Completed results are automatically saved as new photos in **Your Images**, with
+their prompt, model and seed recorded. A background worker saves completed jobs
+even after the page is closed; generation history resumes after a restart.
+The app creates the additive `image_generations` table during startup.
+The ComfyUI host needs the same Klein model, text encoder and VAE as restoration.
+Qwen text-to-image additionally requires `qwen_image_fp8_e4m3fn.safetensors`,
+`qwen_2.5_vl_7b_fp8_scaled.safetensors`, and `qwen_image_vae.safetensors`.
+The Qwen generation checkpoint is separate from the Qwen Image Edit restoration model.
+Generate also accepts an optional reference photo. The upload is kept in Your Images;
+each new result is saved separately. Klein uses reference conditioning, while Qwen
+switches to the existing Image Edit 2511 workflow and its Lightning LoRA. The selected
+aspect ratio controls the new output without cropping or overwriting the reference.
 #
 
 This app is structured similarly to `lotus-memories-db`:

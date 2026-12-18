@@ -21,7 +21,7 @@ let currentLang = (() => {
 
 const i18n = {
   en: {
-    adminTitle: 'Admin - Image Restore Studio',
+    adminTitle: 'Admin - Photo Studio',
     language: 'Language',
     administration: 'Administration',
     adminHeroSubtitle: 'Manage users, roles, and all images on the server.',
@@ -65,7 +65,7 @@ const i18n = {
     passwordReset: 'Password reset for user {userId}.'
   },
   vi: {
-    adminTitle: 'Quản trị - Image Restore Studio',
+    adminTitle: 'Quản trị - Photo Studio',
     language: 'Ngôn ngữ',
     administration: 'Quản trị',
     adminHeroSubtitle: 'Quản lý người dùng, vai trò và toàn bộ ảnh trên máy chủ.',

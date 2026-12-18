@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Image Restore Studio - Slideshow Builder</title>
+    <title>Photo Studio - Slideshow Builder</title>
     <link rel="stylesheet" href="/styles.css?v=__ASSET_VERSION__" />
     <link rel="stylesheet" href="/studio-theme.css?v=__ASSET_VERSION__" />
     <script src="/studio-theme.js?v=__ASSET_VERSION__"></script>
@@ -13,7 +13,7 @@
   <body>
     <main class="app-shell">
       <header class="hero">
-        <h1 id="heroTitle">Image Restore Studio</h1>
+        <h1 id="heroTitle">Photo Studio</h1>
         <p id="heroSubtitle">Create and play rich slideshows from shared images.</p>
         <div class="hero-meta">
           <p id="heroUser" class="hero-user" hidden></p>
@@ -87,7 +87,7 @@
               <h2>Selected Slides</h2>
               <span id="selectedCount" class="section-count">Slides: 0</span>
             </div>
-            <p class="slideshow-panel-help">Drag to reorder. Click a slide to remove it.</p>
+            <p class="slideshow-panel-help">Choose the version to play for each slide. Drag to reorder. Click a slide to remove it.</p>
             <div id="selectedGrid" class="slideshow-card-grid"></div>
           </section>
           </div>
@@ -115,6 +115,7 @@
       <p id="builderStatus" class="status">Ready.</p>
     </main>
 
+    <script src="/slideshow-images.js?v=__ASSET_VERSION__"></script>
     <script src="/slideshow-builder.js?v=__ASSET_VERSION__"></script>
   </body>
 </html>

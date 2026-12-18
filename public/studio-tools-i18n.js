@@ -7,6 +7,8 @@
         localStorage.getItem("ui_language") === "vi" ? "vi" : "en";
     } catch (_) {}
   const vi = {
+    "Automatically save all AI results": "Tự động lưu tất cả kết quả AI",
+    "Save every generated image as a full-size library version without confirmation.": "Lưu mọi ảnh được tạo thành phiên bản đầy đủ kích thước trong thư viện mà không cần xác nhận.",
     "Selected result": "Kết quả đã chọn",
     "Regenerate": "Tạo lại",
     "Compare": "So sánh",

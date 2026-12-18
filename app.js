@@ -62,6 +62,7 @@ function getAssetVersion() {
     'login.js',
     'slideshow.js',
     'slideshow-builder.js',
+    'slideshow-images.js',
     'slideshow-player.js',
     'slideshow-player-offline.js',
     'styles.css',
@@ -79,6 +80,10 @@ function getAssetVersion() {
     'studio-theme.js',
     'site-shell.css',
     'site-shell.js',
+    'generate.html',
+    'generate.js',
+    'generation-models.js',
+    'generate.css',
     'library.css',
     'library-ui.js',
     'admin.html',
@@ -99,12 +104,12 @@ function getAssetVersion() {
   return latestMs || Date.now();
 }
 
-function serveTemplateWithVersion(templatePath, errorMessage) {
+function serveTemplateWithVersion(templatePath, errorMessage, transform = html => html) {
   return (_req, res) => {
     fs.readFile(templatePath, 'utf8', (err, html) => {
       if (err) return res.status(500).send(errorMessage);
       const version = String(getAssetVersion());
-      return res.type('html').send(html.replaceAll('__ASSET_VERSION__', version));
+      return res.type('html').send(transform(html).replaceAll('__ASSET_VERSION__', version));
     });
   };
 }
@@ -122,6 +127,10 @@ app.get('/', serveLoginWithVersion);
 app.get('/login.html', serveLoginWithVersion);
 app.get('/index.html', serveIndexWithVersion);
 app.get('/your-images.html', serveYourImagesWithVersion);
+app.get('/generate.html', serveTemplateWithVersion(path.join(publicDir, 'generate.html'), 'Failed to load image generation'));
+app.get('/photo-tools.html', serveTemplateWithVersion(yourImagesTemplatePath, 'Failed to load photo tools', html =>
+  html.replace('<body class="page-your">', '<body class="page-your page-photo-tools">')
+    .replace('<title>Photo Studio</title>', '<title>Restore image · Photo Studio</title>')));
 app.get('/shared-images.html', serveSharedImagesWithVersion);
 app.get('/slideshow.html', serveSlideshowWithVersion);
 app.get('/slideshow-player.html', serveSlideshowPlayerWithVersion);
@@ -131,6 +140,7 @@ app.use(express.static(publicDir));
 
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/images', require('./routes/images'));
+app.use('/api/generations', require('./routes/generations'));
 app.use('/api/batches', require('./routes/batches'));
 app.use('/api/reviews', require('./routes/reviews'));
 app.use('/api/admin', require('./routes/admin'));
@@ -191,11 +201,14 @@ async function ensureAlbumsTable() {
       id INT AUTO_INCREMENT PRIMARY KEY,
       user_id INT NOT NULL,
       name VARCHAR(100) NOT NULL,
+      cover_image_id INT NULL,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       UNIQUE KEY uq_album_user_name (user_id, name),
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     )`
   );
+  const [columns] = await db.query("SHOW COLUMNS FROM albums LIKE 'cover_image_id'");
+  if (!columns.length) await db.query('ALTER TABLE albums ADD COLUMN cover_image_id INT NULL');
 }
 
 async function ensureImageAlbumColumn() {
@@ -203,6 +216,18 @@ async function ensureImageAlbumColumn() {
   if (rows.length === 0) {
     await db.query('ALTER TABLE images ADD COLUMN album_id INT NULL');
   }
+}
+
+async function ensureImageGenerationsTable() {
+  await db.query(`CREATE TABLE IF NOT EXISTS image_generations (
+    id CHAR(36) PRIMARY KEY, user_id INT NOT NULL, request_key CHAR(36) NOT NULL,
+    state VARCHAR(20) NOT NULL DEFAULT 'queued', config_json JSON NOT NULL,
+    image_id INT NULL, error TEXT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_generation_request (user_id, request_key),
+    INDEX idx_generation_user (user_id, created_at),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (image_id) REFERENCES images(id) ON DELETE SET NULL
+  )`);
 }
 
 async function ensurePrivateSlideshowsTable() {
@@ -230,9 +255,10 @@ async function bootstrap() {
     await ensureImageVersionSharedColumn();
     await ensureAlbumsTable();
     await ensureImageAlbumColumn();
+    await ensureImageGenerationsTable();
     await ensurePrivateSlideshowsTable();
     server.listen(PORT, () => {
-      console.log(`Image Restore Studio running on port ${PORT}`);
+      console.log(`Photo Studio running on port ${PORT}`);
     });
   } catch (error) {
     console.error('Startup failed:', error.message);

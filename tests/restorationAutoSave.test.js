@@ -1,0 +1,69 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+function harness(autoSave, failCommit = false) {
+  const source = fs.readFileSync(require.resolve('../public/restoration.js'), 'utf8');
+  const calls = [], elements = new Map(), committed = new Set();
+  let serial = 0;
+  const settings = { restoreBackend: 'comfyui', restoreAiSeed: '10' };
+  const context = vm.createContext({
+    console, settings, calls,
+    memorial: { id: 7 }, active: null, generativeAvailable: true, loadedRecipe: null,
+    failed: null, preview: null, aiPreview: null, aiOptions: [], session: 1, operationId: 0,
+    autoSaveInput: { checked: autoSave },
+    values: () => settings, serialize: () => ({}), key: () => String(++serial),
+    settingsKey: () => JSON.stringify(settings),
+    isCurrent: op => op.session === 1,
+    el: id => { if (!elements.has(id)) elements.set(id, { style: {}, naturalWidth: 100, naturalHeight: 100 }); return elements.get(id); },
+    clearAiOptions() {}, busy() {}, progress() {}, notice() {}, dirty() {}, renderAiOptions() {},
+    cancelRemote: async () => {}, delay: async () => {},
+    watch: async () => true, ensureOriginal: async () => {},
+    loadPreview: async op => { context.preview = { jobId: op.jobId, file: op.jobId + '.png' }; },
+    request: async (url, body) => {
+      calls.push({ url, body });
+      if (url.endsWith('/start')) return { jobId: 'preview-' + serial++ };
+      if (url.endsWith('/render')) return { jobId: 'full-' + body.jobId };
+      if (url.endsWith('/finalize')) return { preview: body.jobId + '.png' };
+      if (url.endsWith('/commit')) {
+        committed.add(body.jobId);
+        if (failCommit) { failCommit = false; throw new Error('Lost save response'); }
+      }
+      return {};
+    },
+    close: () => calls.push({ url: 'close' }),
+    window: { refreshRestorationImages: async () => {}, restorationNotice() {} }
+  });
+  vm.runInContext(source.slice(source.indexOf('  async function run('), source.indexOf('  async function cancel()')), context);
+  return { context, calls, committed };
+}
+
+test('opt-in saves every generated option at full size without manual apply', async () => {
+  const { context, calls, committed } = harness(true);
+  await context.run('preview', null, 3);
+  assert.equal(committed.size, 3);
+  assert.equal(calls.filter(call => call.url.endsWith('/start')).length, 3);
+  assert.equal(calls.filter(call => call.url.endsWith('/render')).length, 3);
+  assert.ok([...committed].every(id => id.startsWith('full-')));
+  assert.equal(calls.at(-1).url, 'close');
+});
+
+test('manual review remains the default when automatic save is off', async () => {
+  const { context, calls } = harness(false);
+  await context.run('preview', null, 2);
+  assert.equal(calls.filter(call => call.url.endsWith('/commit')).length, 0);
+  assert.equal(calls.some(call => call.url === 'close'), false);
+});
+
+test('lost save response retries the same full-size job without regenerating or duplicating it', async () => {
+  const { context, calls, committed } = harness(true, true);
+  await context.run('preview', null, 2);
+  assert.ok(context.failed);
+  await context.run('preview', context.failed);
+  assert.equal(committed.size, 2);
+  assert.equal(calls.filter(call => call.url.endsWith('/start')).length, 2);
+  const saves = calls.filter(call => call.url.endsWith('/commit'));
+  assert.equal(saves[0].body.jobId, saves[1].body.jobId);
+  assert.equal(calls.at(-1).url, 'close');
+});

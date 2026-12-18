@@ -5,11 +5,43 @@
     const hero = shell?.querySelector('.hero');
     const nav = shell?.querySelector('.section-nav');
     if (!hero || !nav) return;
+    if (!nav.querySelector('a[href="/photo-tools.html"]')) {
+      const photoTools = document.createElement('a');
+      photoTools.href = '/photo-tools.html'; photoTools.textContent = 'Restore';
+      const libraryLink = nav.querySelector('a[href="/your-images.html"]');
+      if (libraryLink) libraryLink.after(photoTools); else nav.prepend(photoTools);
+    }
+    if (!nav.querySelector('a[href="/generate.html"]')) {
+      const generate = document.createElement('a'); generate.href = '/generate.html'; generate.textContent = 'Generate';
+      nav.prepend(generate);
+    }
     document.body.classList.add('photo-studio');
+    const brand = document.createElement('a');
+    brand.href = '/your-images.html'; brand.className = 'site-brand';
+    brand.innerHTML = '<span class="site-brand-mark" aria-hidden="true">✳</span><span>Photo Studio<small>CREATE · ENHANCE · RESTORE</small></span>';
+    nav.prepend(brand);
+    const navCaption = document.createElement('span'); navCaption.className = 'site-nav-caption';
+    navCaption.textContent = 'WORKSPACE'; brand.after(navCaption);
+    const menuButton = document.createElement('button'); menuButton.type = 'button';
+    menuButton.className = 'site-menu-toggle'; menuButton.setAttribute('aria-label', 'Open navigation');
+    menuButton.setAttribute('aria-expanded', 'false'); nav.id = 'workspaceNavigation';
+    menuButton.setAttribute('aria-controls', nav.id); menuButton.textContent = '☰';
+    hero.prepend(menuButton);
+    const setMenu = open => {
+      if (!open && nav.contains(document.activeElement)) menuButton.focus();
+      nav.classList.toggle('is-expanded', open);
+      menuButton.setAttribute('aria-expanded', String(open));
+      menuButton.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+    };
+    menuButton.onclick = () => setMenu(menuButton.getAttribute('aria-expanded') !== 'true');
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') setMenu(false); });
+    document.addEventListener('click', event => {
+      if (!nav.contains(event.target) && !menuButton.contains(event.target)) setMenu(false);
+    });
     const skip = document.createElement('a');
     skip.className = 'site-skip'; skip.href = '#siteContent';
     document.body.prepend(skip);
-    const content = shell.querySelector('section.panel');
+    const content = document.body.classList.contains('page-photo-tools') ? shell.querySelector('#panelUpload') : document.body.classList.contains('page-your') ? shell.querySelector('#panelImages') : shell.querySelector('section.panel');
     if (content) { content.id ||= 'siteContent'; skip.href = '#' + content.id; content.tabIndex = -1; }
     const eyebrow = document.createElement('p');
     eyebrow.className = 'site-eyebrow'; hero.prepend(eyebrow);
@@ -18,21 +50,18 @@
     const theme=nav.querySelector('.studio-theme-picker');
     if(language)tools.append(language);if(theme)tools.append(theme);
     const corner=document.createElement('div');corner.className='site-corner-tools';
-    corner.tabIndex=0;corner.setAttribute('role','group');corner.setAttribute('aria-controls','siteAppearanceControls');
+    corner.setAttribute('role','group');corner.setAttribute('aria-controls','siteAppearanceControls');
     tools.id='siteAppearanceControls';corner.append(tools);document.body.append(corner);
-    const touchOnly=matchMedia('(hover: none)').matches;
-    let selectingAppearance=false;
-    function showCorner(open){open=touchOnly||open;corner.classList.toggle('is-open',open);tools.inert=!open;corner.setAttribute('aria-expanded',String(open));if(!open)selectingAppearance=false;}
-    corner.addEventListener('pointerenter',event=>{if(event.pointerType==='mouse')showCorner(true);});
-    corner.addEventListener('pointerleave',event=>{if(event.pointerType==='mouse'&&!selectingAppearance)showCorner(false);});
-    corner.addEventListener('focusin',()=>showCorner(true));
-    corner.addEventListener('focusout',()=>queueMicrotask(()=>{if(!corner.contains(document.activeElement))showCorner(false);}));
-    for(const select of tools.querySelectorAll('select')){
-      select.addEventListener('pointerdown',()=>{selectingAppearance=true;});
-      select.addEventListener('change',()=>{selectingAppearance=false;if(!corner.matches(':hover')&&!select.matches(':focus-visible'))showCorner(false);});
-      select.addEventListener('blur',()=>{selectingAppearance=false;if(!corner.matches(':hover'))showCorner(false);});
-    }
-    corner.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();corner.focus();showCorner(false);}});
+    const appearanceButton = document.createElement('button'); appearanceButton.type = 'button';
+    appearanceButton.className = 'site-appearance-button'; appearanceButton.textContent = '◐';
+    appearanceButton.setAttribute('aria-label', 'Appearance and language');
+    appearanceButton.setAttribute('aria-controls', tools.id);
+    corner.prepend(appearanceButton);
+    // Native select menus can move pointer/focus outside the popover while open.
+    // Dismiss only on an explicit toggle, outside click, or Escape.
+    function showCorner(open){corner.classList.toggle('is-open',open);tools.inert=!open;corner.setAttribute('aria-expanded',String(open));appearanceButton.setAttribute('aria-expanded',String(open));}
+    appearanceButton.onclick = () => showCorner(!corner.classList.contains('is-open'));
+    corner.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();showCorner(false);appearanceButton.focus();}});
     document.addEventListener('pointerdown',event=>{if(!corner.contains(event.target))showCorner(false);});
     showCorner(false);
     const logout=hero.querySelector('#heroLogout');
@@ -45,27 +74,33 @@
     nav.setAttribute('aria-label', 'Main navigation');
     const path = location.pathname === '/' ? '/login.html' : location.pathname === '/index.html' ? '/your-images.html' : location.pathname;
     nav.querySelectorAll('a').forEach(link => {
+      if (link === brand) return;
       if (link.getAttribute('href') === path) link.setAttribute('aria-current', 'page');
     });
     const footer = document.createElement('footer'); footer.className = 'site-footer';
     shell.append(footer);
     const labels = {
-      en: ['AI photo enhancement', 'Upload. Enhance. Download.', 'Skip to content', 'Language', 'Theme'],
-      vi: ['Nâng cấp ảnh bằng AI', 'Tải ảnh lên. Nâng cấp. Tải xuống.', 'Đến nội dung chính', 'Ngôn ngữ', 'Giao diện']
+      en: ['AI image creation', 'Create. Enhance. Restore.', 'Skip to content', 'Language', 'Theme'],
+      vi: ['Sáng tạo ảnh bằng AI', 'Tạo ảnh. Nâng cấp. Khôi phục.', 'Đến nội dung chính', 'Ngôn ngữ', 'Giao diện']
     };
     const links = {
       '/login.html': ['Sign in', 'Đăng nhập'], '/your-images.html': ['Your Images', 'Ảnh của bạn'],
+      '/photo-tools.html': ['Restore', 'Khôi phục'],
+      '/generate.html': ['Generate', 'Tạo ảnh'],
       '/shared-images.html': ['Shared Images', 'Ảnh chia sẻ'], '/slideshow.html': ['Slide Show', 'Trình chiếu'],
       '/admin.html': ['Administration', 'Quản trị']
     };
     const icons = {
       '/login.html': 'M10 17l5-5-5-5M15 12H3M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5',
       '/your-images.html': 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 17l6-6 4 4 3-3 5 5M8 7h.01',
+      '/photo-tools.html': 'M4 20l12-12M14 4l1-3 1 3 3 1-3 1-1 3-1-3-3-1ZM5 6l1-3 1 3 3 1-3 1-1 3-1-3-3-1Z',
+      '/generate.html': 'M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z',
       '/shared-images.html': 'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM8.6 10.5l6.8-4M8.6 13.5l6.8 4',
       '/slideshow.html': 'M3 3h18M4 3v13h16V3M12 16v5M8 21l4-3 4 3M10 7l5 3-5 3Z',
       '/admin.html': 'M12 3l8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6l8-3ZM9 12l2 2 4-4'
     };
     nav.querySelectorAll('a').forEach(link => {
+      if (link === brand) return;
       const path = icons[link.getAttribute('href')];
       if (!path) return;
       const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -81,9 +116,25 @@
     });
     function translate() {
       const vi = document.documentElement.lang === 'vi'; const text = labels[vi ? 'vi' : 'en'];
-      eyebrow.textContent = text[0]; footer.textContent = 'Image Restore Studio · ' + text[1]; skip.textContent = text[2];
+      const headings = {
+        '/your-images.html': ['Your creative library', 'Thư viện sáng tạo của bạn', 'Every memory. Every version. All in one place.', 'Mọi kỷ niệm, mọi phiên bản, trong một thư viện.'],
+        '/generate.html': ['Create something new', 'Sáng tạo ảnh mới', 'Create from a prompt, with an optional reference photo.', 'Tạo ảnh từ mô tả, có thể thêm ảnh tham chiếu.'],
+        '/photo-tools.html': ['Bring your photos back to life', 'Mang sức sống trở lại cho ảnh', 'Your next restoration starts here.', 'Bắt đầu khôi phục ảnh tại đây.'],
+        '/shared-images.html': ['A little inspiration, shared', 'Cùng chia sẻ cảm hứng', 'Explore photos from your community.', 'Khám phá ảnh từ cộng đồng.'],
+        '/slideshow.html': ['Your memories, in motion', 'Kỷ niệm của bạn, trong từng khung hình', 'Create a slideshow worth coming back to.', 'Tạo trình chiếu cho những kỷ niệm đáng nhớ.'],
+        '/admin.html': ['Studio administration', 'Quản trị studio', 'Manage your workspace.', 'Quản lý không gian làm việc.'],
+        '/login.html': ['Your ideas. Your images.', 'Ý tưởng của bạn. Hình ảnh của bạn.', 'Generate new images, enhance your photos, and restore memories.', 'Tạo ảnh mới, nâng cấp ảnh và khôi phục kỷ niệm.']
+      };
+      const heading = headings[path];
+      if (heading) {
+        const title = hero.querySelector('h1'); const subtitle = hero.querySelector('#heroSubtitle') || hero.querySelector('h1 + p');
+        if (title) title.textContent = heading[vi ? 1 : 0];
+        if (subtitle) subtitle.textContent = heading[vi ? 3 : 2];
+      }
+      eyebrow.textContent = text[0]; footer.textContent = 'Photo Studio · ' + text[1]; skip.textContent = text[2];
       nav.setAttribute('aria-label', vi ? 'Điều hướng chính' : 'Main navigation');
-      nav.querySelectorAll('a').forEach(link => { const label = links[link.getAttribute('href')]; if (label) (link.querySelector('.site-nav-label') || link).textContent = label[vi ? 1 : 0]; });
+      navCaption.textContent = vi ? 'KHÔNG GIAN LÀM VIỆC' : 'WORKSPACE';
+      nav.querySelectorAll('a').forEach(link => { if (link === brand) return; const label = links[link.getAttribute('href')]; if (label) (link.querySelector('.site-nav-label') || link).textContent = label[vi ? 1 : 0]; if (link.getAttribute('href') === '/photo-tools.html') link.title = vi ? 'Khôi phục ảnh' : 'Restore image'; });
       corner.setAttribute('aria-label',vi?'Ngôn ngữ và giao diện':'Language and theme');
       const languageLabel = language?.querySelector('label'); if (languageLabel) languageLabel.textContent = text[3];
       const themeLabel = theme?.querySelector('span'); if (themeLabel) themeLabel.textContent = text[4];

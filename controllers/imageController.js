@@ -173,11 +173,11 @@ exports.uploadMultiplePhotos=async(req,res)=>{
 exports.listAlbums = async (req, res) => {
   try {
     const [rows] = await db.query(
-      `SELECT a.id, a.name, a.created_at, COUNT(i.id) AS image_count
+      `SELECT a.id, a.name, a.created_at, a.cover_image_id, COUNT(i.id) AS image_count
        FROM albums a
        LEFT JOIN images i ON i.album_id = a.id
        WHERE a.user_id = ?
-       GROUP BY a.id, a.name, a.created_at
+       GROUP BY a.id, a.name, a.created_at, a.cover_image_id
        ORDER BY a.name ASC`,
       [req.user.id]
     );
@@ -185,6 +185,7 @@ exports.listAlbums = async (req, res) => {
       id: Number(row.id),
       name: row.name,
       created_at: row.created_at,
+      cover_image_id: row.cover_image_id ? Number(row.cover_image_id) : null,
       image_count: Number(row.image_count || 0)
     })));
   } catch (error) {
@@ -584,7 +585,7 @@ exports.downloadImage = async (req, res) => {
     const abs = relPathToAbs(targetPath);
     if (!fs.existsSync(abs)) return res.status(404).json({ message: 'File missing on disk' });
 
-    return res.download(abs, `restored-${image.original_name}`);
+    return res.download(abs, /^\/uploads\/generated-/.test(targetPath) ? path.basename(targetPath) : `restored-${image.original_name}`);
   } catch (error) {
     return res.status(500).json({ message: 'Download failed', error: error.message });
   }

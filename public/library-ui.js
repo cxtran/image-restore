@@ -29,6 +29,30 @@
   const fileControls=upload.querySelector('.grid-3');fileControls.hidden=true;
   primaryActions.append(uploadTask,launchEditor);
   uploadControls.append(primaryActions);upload.append(uploadControls);
+  if (document.body.classList.contains('page-photo-tools')) {
+    document.getElementById('panelAlbums').open = true;
+    const sourceLabel = document.createElement('label');
+    sourceLabel.className = 'library-tools-source';
+    const sourceText = document.createElement('span');
+    const source = document.createElement('select'); source.id = 'photoToolsSource';
+    sourceLabel.append(sourceText, source); uploadControls.prepend(sourceLabel);
+    const syncSource = () => {
+      const vi = document.documentElement.lang === 'vi';
+      sourceText.textContent = vi ? 'Ảnh để nâng cấp' : 'Photo to enhance';
+      source.setAttribute('aria-label', sourceText.textContent);
+      source.replaceChildren(new Option(vi ? 'Tải ảnh mới hoặc chọn ảnh trong thư viện' : 'Upload a new photo or choose from your library', ''));
+      for (const photo of state.images) source.add(new Option(photo.original_name || `Photo ${photo.id}`, String(photo.id)));
+      source.value = state.selectedImageId ? String(state.selectedImageId) : '';
+    };
+    source.onchange = () => {
+      state.selectedImageId = source.value ? Number(source.value) : null;
+    };
+    document.addEventListener('library:refreshed', syncSource);
+    new MutationObserver(syncSource).observe(document.documentElement, {attributes:true,attributeFilter:['lang']});
+    syncSource();
+    const back = document.createElement('a'); back.href = '/your-images.html'; back.className = 'library-tools-back';
+    back.textContent = 'View your images →'; uploadControls.append(back);
+  }
   document.addEventListener('DOMContentLoaded',()=>{
     const paths=['M3 6h13v15H3ZM7 3h13v14M7 11h5M7 15h5','M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M7 7h10v10H7Z'];
     [...upload.children].filter(child=>child.tagName==='BUTTON').forEach((button,index)=>{
@@ -55,8 +79,8 @@
   panel.querySelector('.panel-head .btn-row').prepend(views);
   function sync() {
     const vi=document.documentElement.lang==='vi';
-    document.getElementById('uploadTitle').textContent=vi?'Công cụ ảnh':'Photo tools';
-    hint.textContent=vi?'Tải ảnh lên, nâng cấp, khôi phục hàng loạt hoặc chuẩn bị ảnh quét.':'Upload, enhance, restore a batch, or prepare a scan.';
+    document.getElementById('uploadTitle').textContent=vi?'Khôi phục ảnh':'Restore image';
+    hint.textContent=vi?'Nâng cấp ảnh có sẵn. Chọn Tạo ảnh trong menu để sáng tạo ảnh mới.':'Enhance an existing photo, or choose Generate in the menu to create a new image.';
     uploadTask.querySelector('span').textContent=vi?'Tải ảnh lên':'Upload photo';
     const batch=document.querySelector('#libraryBatchTask span'),scan=document.querySelector('#libraryScanTask span');
     if(batch)batch.textContent=vi?'Khôi phục hàng loạt':'Batch restore';if(scan)scan.textContent=vi?'Chuẩn bị ảnh quét':'Prepare a scan';

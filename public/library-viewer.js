@@ -100,7 +100,11 @@
     for (const version of versions) {
       const button = document.createElement('button'); button.type = 'button';
       button.setAttribute('aria-label', version.name);
-      const thumb = document.createElement('img'); thumb.src = version.path; thumb.alt = ''; thumb.loading = 'lazy';
+      const thumb = document.createElement('img'); thumb.alt = ''; thumb.loading = 'lazy';
+      if (typeof loadSlideshowImage === 'function') {
+        const originalIcon = version.path === row.original_path && String(row.icon_path || '').startsWith('/uploads/icons/') ? row.icon_path : '';
+        loadSlideshowImage(thumb, { path: version.path, thumbnail_path: originalIcon });
+      } else thumb.src = version.path;
       const label = document.createElement('span'); label.textContent = version.name;
       button.append(thumb, label); button.onclick = () => selectVersion(version.path);
       el('filmstrip').appendChild(button);

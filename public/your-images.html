@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Image Restore Studio</title>
+    <title>Photo Studio</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cropperjs@1.6.2/dist/cropper.min.css" />
     <link rel="stylesheet" href="/styles.css?v=__ASSET_VERSION__" />
     <link rel="stylesheet" href="/restoration.css?v=__ASSET_VERSION__">
@@ -26,8 +26,8 @@
         </select>
       </div>
       <header class="hero">
-        <h1 id="heroTitle">Image Restore Studio</h1>
-        <p id="heroSubtitle">Upload your photos, enhance with AI, and download the results.</p>
+        <h1 id="heroTitle">Photo Studio</h1>
+        <p id="heroSubtitle">Generate new images, enhance your photos, and restore memories.</p>
         <div class="hero-meta">
           <p id="heroUser" class="hero-user" hidden></p>
           <button id="heroLogout" class="ghost danger hero-logout" type="button" hidden>Logout</button>
@@ -89,6 +89,7 @@
           <input id="albumName" type="text" placeholder="Album name" maxlength="100" />
           <button id="createAlbum" type="button">Create Album</button>
         </div>
+        <div id="albumCovers" class="library-album-covers"></div>
       </details>
 
       <section id="panelImages" class="panel auth-only">
@@ -96,6 +97,7 @@
           <h2 id="yourImagesTitle">Your Images</h2>
           <span id="yourImagesCount" class="section-count">Total Images: 0</span>
           <div class="btn-row">
+            <button id="toggleAllVersions" class="ghost subtle-btn" type="button" aria-pressed="false">Show all versions</button>
             <button id="toggleYourLayout" class="ghost subtle-btn" type="button">Layout: Edit</button>
             <button id="toggleMetadata" class="ghost subtle-btn" type="button">Hide Image Info</button>
             <button id="refresh" class="icon-btn ghost" aria-label="Refresh Library" title="Refresh Library">
@@ -636,6 +638,7 @@
     <script src="/restoration-geometry.js?v=__ASSET_VERSION__"></script>
     <script src="/restoration-people.js?v=__ASSET_VERSION__"></script>
     <script src="/restoration.js?v=__ASSET_VERSION__"></script>
+    <script src="/slideshow-images.js?v=__ASSET_VERSION__"></script>
     <script src="/library-viewer.js?v=__ASSET_VERSION__"></script>
     <script src="/app.js?v=__ASSET_VERSION__"></script>
     <script src="/library-ui.js?v=__ASSET_VERSION__"></script>

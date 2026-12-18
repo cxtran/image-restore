@@ -87,7 +87,7 @@ function createSlideCard(row, selected, index = 0) {
   const frame = document.createElement('div');
   frame.className = 'slideshow-film-frame';
   const image = document.createElement('img');
-  image.src = row.path;
+  loadSlideshowImage(image, row);
   image.alt = '';
   image.loading = 'lazy';
   frame.appendChild(image);
@@ -105,6 +105,7 @@ function createSlideCard(row, selected, index = 0) {
   action.setAttribute('aria-hidden', 'true');
   card.append(frame, copy, action);
   card.addEventListener('keydown', event => {
+    if (event.target !== card) return;
     if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); card.click(); }
   });
   return card;
@@ -118,6 +119,41 @@ function renderSelected() {
   if (!state.selected.length) selectedGridEl.textContent = 'Your selected slides will appear here.';
   state.selected.forEach((row, index) => {
     const card = createSlideCard(row, true, index);
+    const versions = new Map();
+    [...state.availableShared, ...state.availableMine, row].forEach((candidate) => {
+      if (Number(candidate.image_id) === Number(row.image_id)) {
+        versions.set(toSlideKey(candidate), candidate);
+      }
+    });
+    const versionButtons = document.createElement('div');
+    versionButtons.className = 'slideshow-version-buttons';
+    versionButtons.setAttribute('role', 'group');
+    versionButtons.setAttribute('aria-label', `Version to play for slide ${index + 1}, ${row.name || 'photo'}`);
+    versionButtons.addEventListener('click', event => event.stopPropagation());
+    versionButtons.addEventListener('dragstart', event => { event.preventDefault(); event.stopPropagation(); });
+    [...versions.values()]
+      .sort((a, b) => Number(a.version_num) - Number(b.version_num))
+      .forEach((candidate) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'slideshow-version-button';
+        button.dataset.versionKey = toSlideKey(candidate);
+        button.textContent = String(candidate.version_num);
+        button.title = `Version ${candidate.version_num}${Number(candidate.version_num) === 1 ? ' (Original)' : ''}`;
+        button.setAttribute('aria-label', button.title);
+        button.setAttribute('aria-pressed', String(toSlideKey(candidate) === toSlideKey(row)));
+        button.disabled = state.selected.some((slide, slideIndex) => slideIndex !== index && toSlideKey(slide) === toSlideKey(candidate));
+        button.addEventListener('click', () => {
+          if (button.disabled) return;
+          state.selected[index] = { ...candidate, key: toSlideKey(candidate) };
+          renderSelected();
+          renderAvailable();
+          const buttons = selectedGridEl.children[index]?.querySelectorAll('.slideshow-version-button');
+          [...(buttons || [])].find(item => item.dataset.versionKey === toSlideKey(candidate))?.focus();
+        });
+        versionButtons.appendChild(button);
+      });
+    card.querySelector('.slideshow-card-copy').appendChild(versionButtons);
     card.draggable = true;
     card.dataset.key = row.key;
     card.addEventListener('click', () => {
@@ -323,6 +359,7 @@ async function loadSharedSlides() {
         image_id: Number(img.id),
         version_num: Number(v.version_num),
         path: String(v.file_path),
+        thumbnail_path: img.current_path === v.file_path ? String(img.icon_path || '') : '',
         name: String(img.original_name || ''),
         caption: String(img.caption || ''),
         owner: String(img.owner_email || '')
@@ -344,6 +381,7 @@ async function loadMySlides() {
         image_id: Number(img.id),
         version_num: Number(v.version_num),
         path: String(v.file_path),
+        thumbnail_path: img.current_path === v.file_path ? String(img.icon_path || '') : '',
         name: String(img.original_name || ''),
         caption: String(img.caption || ''),
         owner: String(state.user?.email || ''),

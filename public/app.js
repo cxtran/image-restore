@@ -31,6 +31,8 @@ const SHARED_LAYOUT_KEY = 'shared_images_layout';
 const SHARED_CAPTION_VIS_KEY = 'show_shared_captions';
 const YOUR_LAYOUT_KEY = 'your_images_layout';
 const ALBUM_FILTER_KEY = 'album_filter';
+const ALL_VERSIONS_KEY = 'your_images_all_versions';
+state.showAllVersions = localStorage.getItem(ALL_VERSIONS_KEY) === 'true';
 const supportedLanguages = new Set(['en', 'vi']);
 let currentLang = (() => {
   const saved = String(window.localStorage.getItem(LANG_KEY) || 'en').toLowerCase();
@@ -64,7 +66,7 @@ state.albumFilter = (() => {
 
 const i18n = {
   en: {
-    title: 'Image Restore Studio',
+    title: 'Photo Studio',
     language: 'Language',
     account: 'Account',
     register: 'Register',
@@ -200,10 +202,10 @@ const i18n = {
     newPasswordConfirmMismatch: 'New password confirmation does not match.',
     passwordUpdated: 'Password updated successfully.',
     processingFailed: 'Processing failed',
-    heroSubtitle: 'Upload your photos, enhance with AI, and download the results.'
+    heroSubtitle: 'Generate new images, enhance your photos, and restore memories.'
   },
   vi: {
-    title: 'Image Restore Studio',
+    title: 'Photo Studio',
     language: 'Ngôn ngữ',
     account: 'Tài khoản',
     register: 'Đăng ký',
@@ -600,8 +602,75 @@ function syncAlbumFilterUI() {
   });
 
   const exists = options.some((opt) => opt.value === prev);
-  state.albumFilter = exists ? prev : 'all';
+  state.albumFilter = exists || !state.albumDataLoaded ? prev : 'all';
   albumFilterEl.value = state.albumFilter;
+  renderAlbumCovers();
+}
+
+function renderAlbumCovers() {
+  const grid = document.getElementById('albumCovers');
+  if (!grid) return;
+  grid.replaceChildren();
+  if (!document.body.classList.contains('page-photo-tools')) return;
+  const vi = currentLang === 'vi';
+  state.albums.forEach(album => {
+    const photos = state.images.filter(photo => Number(photo.album_id) === Number(album.id));
+    const cover = photos.find(photo => Number(photo.id) === Number(album.cover_image_id)) || photos[0];
+    const card = document.createElement('article');
+    card.className = 'library-album-card';
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'library-album-open';
+    open.setAttribute('aria-label', `${vi ? 'Mở album' : 'Open album'}: ${album.name}`);
+    if (cover) {
+      const image = document.createElement('img');
+      image.alt = ''; image.loading = 'lazy';
+      loadLibraryThumbnail(image, cover, getLatestDisplayPathForYourImageTile(cover));
+      open.append(image);
+    } else {
+      const empty = document.createElement('span');
+      empty.className = 'library-album-empty';
+      empty.textContent = vi ? 'Chưa có ảnh' : 'No photos yet';
+      open.append(empty);
+    }
+    const name = document.createElement('strong');
+    name.textContent = album.name;
+    const count = document.createElement('span');
+    count.textContent = `${photos.length} ${vi ? 'ảnh' : 'photos'}`;
+    open.append(name, count);
+    open.onclick = () => {
+      state.albumFilter = `id:${album.id}`;
+      localStorage.setItem(ALBUM_FILTER_KEY, state.albumFilter);
+      if (document.body.classList.contains('page-photo-tools')) {
+        window.location.href = '/your-images.html';
+        return;
+      }
+      syncAlbumFilterUI(); renderImageList();
+      document.getElementById('panelImages')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    const label = document.createElement('label');
+    label.textContent = vi ? 'Ảnh bìa' : 'Cover photo';
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', `${label.textContent}: ${album.name}`);
+    const automatic = document.createElement('option');
+    automatic.value = ''; automatic.textContent = vi ? 'Tự động (ảnh mới nhất)' : 'Automatic (newest photo)';
+    select.append(automatic);
+    photos.forEach(photo => {
+      const option = document.createElement('option');
+      option.value = String(photo.id); option.textContent = photo.original_name || `Photo ${photo.id}`;
+      select.append(option);
+    });
+    select.value = photos.some(photo => Number(photo.id) === Number(album.cover_image_id)) ? String(album.cover_image_id) : '';
+    select.disabled = !photos.length;
+    select.onchange = async () => {
+      select.disabled = true;
+      try {
+        await api(`/api/images/albums/${album.id}/cover`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image_id: select.value ? Number(select.value) : null }) });
+        await refreshImages();
+      } catch (error) { log(error.message); renderAlbumCovers(); }
+    };
+    label.append(select); card.append(open, label); grid.append(card);
+  });
 }
 
 function syncSharedLayoutUI() {
@@ -959,6 +1028,9 @@ function closeEnhanceModal() {
 
 function setAuthUI(user) {
   const loggedIn = Boolean(user && user.email);
+  if (loggedIn && !state.currentUser) {
+    state.albumFilter = normalizeAlbumFilterValue(localStorage.getItem(ALBUM_FILTER_KEY) || 'all');
+  }
   const role = (user && user.role) ? String(user.role).toLowerCase() : 'user';
   forcePasswordRequired = Boolean(user && user.force_password_change);
   state.currentUser = loggedIn ? user : null;
@@ -988,6 +1060,7 @@ function setAuthUI(user) {
   if (!loggedIn) resetProgress();
   if (!loggedIn) {
     state.albums = [];
+    state.albumDataLoaded = false;
     state.albumFilter = 'all';
     syncAlbumFilterUI();
     closeEnhanceModal();
@@ -1557,13 +1630,60 @@ function buildAlbumMoveControl(row) {
   return wrap;
 }
 
+function loadLibraryThumbnail(image, row, path) {
+  const originalIcon = path === row.original_path && String(row.icon_path || '').startsWith('/uploads/icons/')
+    ? row.icon_path : '';
+  loadSlideshowImage(image, { path, thumbnail_path: originalIcon });
+}
+
+function createLibraryVersionGallery(row) {
+  const gallery = document.createElement('div');
+  gallery.className = 'library-version-gallery';
+  gallery.setAttribute('role', 'group');
+  gallery.setAttribute('aria-label', `${currentLang === 'vi' ? 'Phiên bản' : 'Versions'}: ${row.original_name || 'Photo'}`);
+  const versions = [...(row.versions || [])].filter(version => version.file_path).sort((a, b) => Number(a.version_num) - Number(b.version_num));
+  if (!versions.length && row.original_path) versions.push({ version_num: 1, file_path: row.original_path });
+  versions.forEach(version => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    const label = `${currentLang === 'vi' ? 'Phiên bản' : 'Version'} ${version.version_num}`;
+    button.setAttribute('aria-label', `${label}: ${row.original_name || 'Photo'}`);
+    const image = document.createElement('img');
+    image.alt = ''; image.loading = 'lazy';
+    loadLibraryThumbnail(image, row, version.file_path);
+    const caption = document.createElement('span');
+    caption.className = 'library-version-label';
+    caption.textContent = label;
+    const frame = document.createElement('div');
+    frame.className = 'library-photo-preview';
+    const imageFrame = document.createElement('span');
+    imageFrame.className = 'image-icon';
+    imageFrame.append(image); frame.append(imageFrame);
+    button.append(frame, caption);
+    button.onclick = event => {
+      event.stopPropagation();
+      openVersionViewModal(version.file_path, getOriginalPathForImage(row.id), row.id);
+    };
+    gallery.append(button);
+  });
+  return gallery;
+}
+
 function renderImageList() {
+  const toggleVersions = document.getElementById('toggleAllVersions');
+  if (toggleVersions) {
+    toggleVersions.textContent = currentLang === 'vi' ? 'Hiển thị mọi phiên bản' : 'Show all versions';
+    toggleVersions.setAttribute('aria-pressed', String(state.showAllVersions));
+  }
   const list = document.getElementById('images');
   list.dataset.details = String(state.showImageMetadata);
   list.innerHTML = '';
   syncImageCounts();
   syncYourLayoutUI();
   const visibleImages = getVisibleImages();
+  if (document.body.classList.contains('page-photo-tools')) {
+    return;
+  }
   const showAlbumUI = Boolean(albumFilterEl);
 
   if (!document.body.classList.contains('page-your') && (state.yourLayout === 'tile' || state.yourLayout === 'masonry')) {
@@ -1614,11 +1734,15 @@ function renderImageList() {
     const iconImg = document.createElement('img');
     iconImg.alt = row.original_name || `image-${row.id}`;
     let displayedPhotoPath=getLatestDisplayPathForYourImageTile(row);
-    iconImg.src = document.body.classList.contains('page-your') ? displayedPhotoPath : (row.icon_path || row.original_path || row.current_path || '');
     iconImg.loading = 'lazy';
-    iconImg.onerror = () => {
+    if (document.body.classList.contains('page-your')) {
+      loadLibraryThumbnail(iconImg, row, displayedPhotoPath);
+    } else {
+      iconImg.src = row.icon_path || row.original_path || row.current_path || '';
+      iconImg.onerror = () => {
       icon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM7 9a2 2 0 1 0 0.001 0zM6 17h12l-4-5-3 4-2-2z"/></svg>';
-    };
+      };
+    }
     icon.onclick = (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -1652,10 +1776,12 @@ function renderImageList() {
         photoPreview.style.height=photoPreview.getBoundingClientRect().height+'px';
         icon.style.height='100%';iconImg.style.height='100%';
       }
-      iconImg.src=path;
+      if (isYourPhoto) loadLibraryThumbnail(iconImg, row, path);
+      else iconImg.src=path;
     }
     function restoreCardPreview(){
-      iconImg.src=displayedPhotoPath;
+      if (isYourPhoto) loadLibraryThumbnail(iconImg, row, displayedPhotoPath);
+      else iconImg.src=displayedPhotoPath;
       if(photoPreview){photoPreview.style.removeProperty('height');icon.style.removeProperty('height');iconImg.style.removeProperty('height');}
     }
     const versionTitle = document.createElement('span');
@@ -1751,6 +1877,7 @@ function renderImageList() {
       metaWrap.appendChild(albumChipEl);
     }
     metaWrap.onclick = () => setSelectedImage(row);
+    if (isYourPhoto && state.showAllVersions) metaWrap.append(createLibraryVersionGallery(row));
 
     const actions = document.createElement('div');
     actions.className = 'row-actions';
@@ -2199,6 +2326,7 @@ async function refreshImages() {
     state.albums = Array.isArray(albums)
       ? [...albums].sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')))
       : [];
+    state.albumDataLoaded = true;
     syncAlbumFilterUI();
     renderImageList();
     renderSharedImageList();
@@ -2214,6 +2342,7 @@ async function refreshImages() {
     if (!state.selectedImageId && state.images.length > 0) {
       setSelectedImage(state.images[0]);
     }
+    document.dispatchEvent(new Event('library:refreshed'));
   } finally {
     isRefreshingImages = false;
   }
@@ -2675,6 +2804,11 @@ window.submitRestore = () => window.ImageEnhancement.preview();
 window.openImageView = (src, side) => window.ImageEnhancement.viewImage(src, side);
 
 document.getElementById('librarySearch')?.addEventListener('input', renderImageList);
+document.getElementById('toggleAllVersions')?.addEventListener('click', () => {
+  state.showAllVersions = !state.showAllVersions;
+  localStorage.setItem(ALL_VERSIONS_KEY, String(state.showAllVersions));
+  renderImageList();
+});
 document.getElementById('librarySort')?.addEventListener('change', renderImageList);
 document.addEventListener('click', event => {
   for (const menu of document.querySelectorAll('.library-more[open]')) if (!menu.contains(event.target)) menu.open = false;

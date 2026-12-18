@@ -607,6 +607,7 @@
     el('restoreUploadPhoto').disabled=value;
     el('restoreEmptyUpload').disabled=value;
     el('restoreAiCount').querySelectorAll('input').forEach(input => { input.disabled = value; });
+    el('restoreAutoSave').disabled = value;
     if(value)peopleTools.stop();
     if (value) endCompare();
     sourceSelect.disabled = value;
@@ -907,6 +908,8 @@
     const op = resume || {
       mode, settings: Object.freeze({ ...settings }), key: key(), session, count, index: 0,
       completedIndices: new Set(), failedIndices: new Map(), optionRetries: 0,
+      autoSave: mode === 'preview' && settings.restoreBackend === 'comfyui' && autoSaveInput.checked,
+      savedCount: 0,
       batchId: replacement?.batchId || (mode !== 'preview' ? preview?.batchId : null) || key(), replacement,
       seedBase: settings.restoreAiSeed === '' ? window.crypto.getRandomValues(new Uint32Array(1))[0] : Number(settings.restoreAiSeed),
       base: `/api/images/${memorial.id}/restore`, parent: preview?.jobId,
@@ -981,6 +984,10 @@
             if (!isCurrent(op) || op.cancelRequested) return;
             await loadPreview(op, result);
             if (!isCurrent(op) || op.cancelRequested) return;
+            if (op.autoSave) {
+              await saveAiResultAutomatically(op);
+              if (!isCurrent(op) || op.cancelRequested) return;
+            }
             if (op.replacement) {
               const index = aiOptions.findIndex(option => option.jobId === op.replacement.jobId);
               if (index >= 0) aiOptions[index] = { ...preview };
@@ -996,9 +1003,12 @@
             op.completedIndices.add(op.index);
             op.failedIndices.delete(op.index);
             op.optionRetries = 0;
+            if (op.autoSave) op.jobId = null;
           }
         } catch (error) {
           if (!isCurrent(op) || op.cancelRequested) return;
+          // Keep the generated result and full-size job for an idempotent save retry.
+          if (op.autoSaveJobId || op.autoSavePending) throw error;
           const rejected = op.terminal || (error.status === 422 && op.phase === 'finalize') || (error.status === 404 && op.phase !== 'start');
           const transient = !error.status || error.status === 408 || error.status === 429 || error.status >= 500;
           if (mode !== 'preview' || op.count === 1 || (!rejected && !transient)) throw error;
@@ -1036,10 +1046,14 @@
         const summary = (window.LotusI18n?.text(summaryTemplate) || summaryTemplate).replace('{completed}', op.completedIndices.size).replace('{total}', op.count);
         progress(summary, op.completedIndices.size / op.count * 100);
         notice(`${summary} ${op.failedIndices.values().next().value}`);
+      } else if (op.autoSave && isCurrent(op) && !op.cancelRequested) {
+        active = null;
+        close(true);
+        window.restorationNotice?.(`Automatically saved ${op.savedCount} AI image${op.savedCount === 1 ? '' : 's'}.`);
       }
     } catch (error) {
       if (isCurrent(op) && !op.cancelRequested) {
-        if (mode === 'preview' && (error.status === 404 || (error.status === 422 && op.phase === 'finalize'))) op.terminal = true;
+        if (mode === 'preview' && !op.autoSavePending && (error.status === 404 || (error.status === 422 && op.phase === 'finalize'))) op.terminal = true;
         failed = op;
         if (mode === 'preview' && !op.completedIndices.size && !op.replacement) el('applyRestoreBtn').style.visibility = 'hidden';
         el('restoreRetry').hidden = false;
@@ -1056,8 +1070,37 @@
       if (active === op) active = null;
       if (isCurrent(op)) {
         busy(false);
-        if (op.cancelRequested) progress('Cancelled. Your photo was not changed.');
+        if (op.cancelRequested) progress(op.savedCount ? `Cancelled. ${op.savedCount} AI images already saved.` : 'Cancelled. Your photo was not changed.');
       }
+    }
+  }
+  async function saveAiResultAutomatically(op) {
+    const previewJobId = op.jobId;
+    op.autoSavePending = true;
+    try {
+      if (!op.autoSaveJobId) {
+        op.phase = 'render';
+        const rendered = await request(`${op.base}/render`, { jobId: previewJobId });
+        op.autoSaveJobId = rendered.jobId;
+      }
+      op.jobId = op.autoSaveJobId;
+      if (!isCurrent(op) || op.cancelRequested) { await cancelRemote(op); return; }
+      op.phase = 'process';
+      if (!await watch(op) || !isCurrent(op) || op.cancelRequested) return;
+      op.phase = 'finalize';
+      await request(`${op.base}/finalize`, { jobId: op.jobId });
+      if (!isCurrent(op) || op.cancelRequested) return;
+      op.phase = 'commit';
+      busy(true);
+      progress(`Automatically saving image ${op.index + 1}/${op.count}…`, 100);
+      await request(`${op.base}/commit`, { jobId: op.jobId });
+      op.savedCount++;
+      op.autoSaveJobId = null;
+      op.autoSavePending = false;
+      op.phase = 'saved';
+      await window.refreshRestorationImages().catch(() => {});
+    } finally {
+      op.jobId = previewJobId;
     }
   }
   async function cancel() {
@@ -1070,7 +1113,7 @@
     el('restoreCancel').disabled = true;
     await cancelRemote(op);
     if (active === op && isCurrent(op)) {
-      active = null; busy(false); progress('Cancelled. Your photo was not changed.');
+      active = null; busy(false); progress(op.savedCount ? `Cancelled. ${op.savedCount} AI images already saved.` : 'Cancelled. Your photo was not changed.');
     }
   }
   function restoreOriginal() {
@@ -1668,11 +1711,24 @@
   moveField('restoreAiModel', photoGrid); moveField('restoreAiColorMode', photoGrid);
   photoSettings.append(el('restoreAiReduceWrinkles').closest('label'), el('restoreAiWarmthControl'));
   const outputSettings = settingsGroup('Output');
+  const autoSaveControl = document.createElement('label');
+  autoSaveControl.className = 'rm-toggle';
+  const autoSaveInput = document.createElement('input');
+  autoSaveInput.type = 'checkbox';
+  autoSaveInput.id = 'restoreAutoSave';
+  try { autoSaveInput.checked = localStorage.getItem('imageRestore.autoSaveAi.v1') === 'true'; } catch (_) { }
+  autoSaveInput.addEventListener('change', () => {
+    try { localStorage.setItem('imageRestore.autoSaveAi.v1', String(autoSaveInput.checked)); } catch (_) { }
+  });
+  const autoSaveCopy = document.createElement('span');
+  autoSaveCopy.innerHTML = '<strong data-i18n-ui>Automatically save all AI results</strong><span class="rm-help" data-i18n-ui>Save every generated image as a full-size library version without confirmation.</span>';
+  autoSaveControl.append(autoSaveInput, autoSaveCopy);
   outputSettings.append(el('restoreAiAllowComposition').closest('label'));
   moveField('restoreAiAspectRatio', outputSettings);
   framingControls.remove();
   moveField('restoreAiOutputSize', outputSettings);
   outputSettings.append(el('restoreAiHighQuality').closest('label'), el('restoreAiCountLabel'), el('restoreAiCount'));
+  outputSettings.append(autoSaveControl);
   const photoDetails = settingsGroup('Photo details', true);
   moveField('restoreAiEthnicGroup', photoDetails); moveField('restoreProfileMode', photoDetails);
   photoDetails.append(el('restoreProfileSummary'), el('restoreProfileFields'));

@@ -62,3 +62,78 @@ body.photo-studio .app-shell { max-width:1380px; margin:0 auto; padding:0 28px 2
 }
 @media(prefers-reduced-motion:reduce) { .site-corner-popover { transition:none; } }
 @media(hover:none) and (max-width:540px) { .photo-studio .hero { padding-top:54px; } }
+
+/* A compact, gallery-first creative workspace. */
+body.photo-studio .section-nav a .site-nav-icon { color:inherit; }
+body.page-photo-tools .library-tools-source select { min-height:40px; padding:8px 12px; }
+body.photo-studio { background:var(--ui-bg); font-family:Inter,"Segoe UI",Arial,sans-serif; }
+body.photo-studio .app-shell { max-width:none; margin:0 0 0 242px; padding:0 30px 28px; }
+body.photo-studio .section-nav { position:fixed; inset:16px auto 16px 16px; z-index:90; width:204px; box-sizing:border-box; margin:0; padding:16px 12px; display:flex; flex-direction:column; align-items:stretch; flex-wrap:nowrap; gap:7px; border:1px solid var(--ui-line); border-radius:24px; background:var(--ui-panel); box-shadow:none; overflow-y:auto; }
+body.photo-studio .section-nav > a { justify-content:flex-start; flex:none; min-height:43px; padding:11px 13px; border-radius:13px; border:1px solid transparent; font-size:13px; font-weight:500; color:var(--ui-muted); }
+body.photo-studio .section-nav > a[aria-current=page] { background:var(--ui-active); border-color:var(--ui-control-line); color:var(--ui-link); box-shadow:none; }
+body.photo-studio .section-nav > a:hover { background:var(--ui-hover); color:var(--ui-link); }
+body.photo-studio .section-nav > .site-brand { display:flex; gap:9px; padding:7px 5px 23px; min-height:70px; color:var(--ui-link); font-weight:750; font-size:16px; letter-spacing:-.5px; }
+.site-brand-mark { font-size:34px; line-height:1; }
+.site-brand small { display:block; margin-top:6px; color:var(--ui-muted); font-size:8px; letter-spacing:1.5px; font-weight:500; }
+.site-nav-caption { margin:9px 12px 7px; color:var(--ui-muted); font-size:10px; letter-spacing:1.1px; }
+body.photo-studio .section-nav > .site-nav-auth { margin: auto 0 0; justify-content:flex-start; }
+body.photo-studio .section-nav > button.site-nav-auth { padding:12px; border:0; border-top:1px solid var(--ui-line); border-radius:0; }
+body.photo-studio .hero,body.page-your:not(.page-photo-tools).photo-studio .hero { min-height:105px; padding:24px 110px 24px 0; margin:0 0 22px; align-items:flex-start; text-align:left; overflow:visible; background:transparent; border:0; border-radius:0; box-shadow:none; border-bottom:1px solid var(--ui-line); }
+body.photo-studio .hero::before,body.photo-studio .hero::after { display:none; }
+body.photo-studio .hero h1,body.page-your:not(.page-photo-tools).photo-studio .hero h1 { color:var(--ui-ink); font:650 25px/1.3 Inter,"Segoe UI",sans-serif; letter-spacing:-.8px; margin:0; }
+body.photo-studio .hero #heroSubtitle { display:block; margin:7px 0 0; color:var(--ui-muted); font-size:12px; line-height:1.5; }
+body.photo-studio .hero .site-eyebrow { display:none; }
+body.photo-studio .panel { border:1px solid var(--ui-line); border-radius:18px; box-shadow:none; padding:24px; }
+body.photo-studio #panelImages,body.photo-studio #panelSharedImages { padding:0; border:0; background:transparent; }
+body.photo-studio .panel-head h2 { font-size:20px; letter-spacing:-.5px; font-weight:650; }
+body.photo-studio .section-count { border:0; background:var(--ui-raised); color:var(--ui-muted); padding:5px 10px; font-size:10px; }
+body.photo-studio input,body.photo-studio select,body.photo-studio textarea { border-radius:10px; border-color:var(--ui-control-line); }
+body.photo-studio button { border-radius:10px; }
+body.photo-studio .site-corner-tools { top:30px; right:30px; width:40px; height:40px; padding:0; }
+.site-appearance-button { width:40px; height:40px; padding:0; font-size:22px; border:1px solid var(--ui-line); background:var(--ui-panel); color:var(--ui-muted); border-radius:50% !important; }
+body.photo-studio .site-corner-popover { position:absolute; right:0; top:46px; width:330px; max-width:calc(100vw - 32px); border-radius:14px; padding:14px; box-shadow:0 12px 40px #16102b15; }
+.site-menu-toggle { display:none; }
+body.photo-studio .site-footer { text-align:left; font-size:11px; opacity:.75; }
+body.page-your #panelImages > .panel-head { gap:12px; padding:0; }
+body.page-your .library-description { margin:8px 0 22px; font-size:12px; }
+body.page-your .library-toolbar { background:var(--ui-panel); border:1px solid var(--ui-line); border-radius:14px; padding:14px 16px; gap:18px; }
+body.page-your #images > li { border:1px solid var(--ui-line); border-radius:16px; background:var(--ui-panel); box-shadow:none; }
+body.page-your #images .library-photo-preview { box-shadow:none; background:var(--ui-canvas); border-radius:15px 15px 0 0; }
+body.page-your #images .library-photo-preview > .image-icon img { filter:none; }
+body.page-your #images.your-layout-tile { grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:20px; }
+body.page-your #images.your-layout-tile .library-photo-preview { height:280px; }
+body.page-your #images .library-photo-name { font-weight:600; color:var(--ui-ink); }
+body.page-your #images .library-version-gallery { gap:16px; }
+body.page-your .library-view-options { border:1px solid var(--ui-line); border-radius:11px; background:var(--ui-panel); }
+body.page-your .library-view-options button[aria-pressed=true] { background:var(--ui-active); color:var(--ui-link); }
+body.page-your #toggleAllVersions { font-size:11px; padding:8px 12px; min-height:36px; }
+body.page-your #toggleAllVersions[aria-pressed=true] { background:var(--ui-primary); color:var(--ui-primary-ink); }
+body.page-photo-tools #panelUpload { background:linear-gradient(125deg,var(--ui-panel),var(--ui-hover)); border:1px solid var(--ui-line); }
+body.page-photo-tools .library-task-grid > button.library-task { min-height:120px; border-radius:16px; border-color:var(--ui-line); background:var(--ui-panel); transition:transform .15s,border-color .15s; }
+body.page-photo-tools .library-task-grid > button.library-task:hover { border-color:var(--ui-primary); transform:translateY(-2px); }
+body.photo-studio .library-album-card { border-color:var(--ui-line); border-radius:16px; background:var(--ui-panel); }
+body.photo-studio .private-item { border-radius:16px; border-color:var(--ui-line); background:var(--ui-panel); }
+body.photo-studio.page-login .login-panel { margin:55px auto; max-width:460px; padding:36px; }
+body.photo-studio.page-login .login-panel h2 { font-family:inherit; font-size:26px; font-weight:650; }
+@media(max-width:1050px) {
+ body.photo-studio .app-shell { margin-left:218px; padding:0 22px 24px; }
+ body.photo-studio .section-nav { width:186px; }
+ body.page-your #panelImages > .panel-head .btn-row { margin-left:0; width:100%; flex-wrap:wrap; }
+}
+@media(max-width:760px) {
+ body.photo-studio .app-shell { margin:0; padding:0 16px 24px; }
+ body.photo-studio .hero,body.page-your:not(.page-photo-tools).photo-studio .hero { min-height:94px; padding:22px 46px 18px 46px; margin:0 0 20px; }
+ body.photo-studio .hero h1,body.page-your:not(.page-photo-tools).photo-studio .hero h1 { font-size:20px; }
+ body.photo-studio .hero #heroSubtitle { font-size:11px; }
+ .site-menu-toggle { display:block; position:absolute; left:0; top:27px; width:36px; height:36px; padding:0; background:var(--ui-panel); color:var(--ui-ink); border:1px solid var(--ui-line); }
+ body.photo-studio .section-nav { display:none; inset:100px 16px auto 16px; width:auto; max-height:calc(100dvh - 120px); padding:14px; border-radius:18px; box-shadow:0 18px 60px #10092533; }
+ body.photo-studio .section-nav.is-expanded { display:flex; }
+ body.photo-studio .section-nav > a { flex:none; }
+ body.photo-studio .section-nav > .site-brand { min-height:54px; padding-bottom:12px; }
+ body.photo-studio .section-nav > .site-nav-auth { margin-top:12px; }
+ body.photo-studio .site-corner-tools { top:27px; right:16px; }
+ body.photo-studio .panel { padding:18px; }
+ body.page-your #images.your-layout-tile { grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); }
+ body.page-photo-tools .library-task-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(prefers-reduced-motion:reduce) { body.page-photo-tools .library-task-grid > button.library-task { transition:none; } }
