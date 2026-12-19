@@ -20,9 +20,16 @@
   taskIcon(uploadTask,'M12 16V3M7 8l5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5');
   uploadTask.addEventListener('click',()=>document.getElementById('photo').click());
   const launchEditor=document.createElement('button');launchEditor.type='button';launchEditor.id='openImageEnhancement';
+  let requestedRestorePhoto = Number(new URLSearchParams(location.search).get('photo'));
   launchEditor.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1h15a1 1 0 0 0 1-1v-6M3 17l5-5 5 5 3-3 4 4M18 2l1.3 3.7L23 7l-3.7 1.3L18 12l-1.3-3.7L13 7l3.7-1.3Z"/></svg><span></span>';
   launchEditor.addEventListener('click',()=>{
-    const selected=state.images.find(row=>Number(row.id)===Number(state.selectedImageId));
+    const selected=state.images.find(row=>Number(row.id)===requestedRestorePhoto)||state.images.find(row=>Number(row.id)===Number(state.selectedImageId));
+    requestedRestorePhoto = 0;
+    if (selected) {
+      state.selectedImageId = selected.id;
+      const picker = document.getElementById('photoToolsSource');
+      if (picker) picker.value = String(selected.id);
+    }
     window.ImageEnhancement.open(selected?{...selected,photo:selected.original_path.split('/').pop()}:undefined);
   });
   launchEditor.classList.add('library-task');
@@ -30,7 +37,6 @@
   primaryActions.append(uploadTask,launchEditor);
   uploadControls.append(primaryActions);upload.append(uploadControls);
   if (document.body.classList.contains('page-photo-tools')) {
-    document.getElementById('panelAlbums').open = true;
     const sourceLabel = document.createElement('label');
     sourceLabel.className = 'library-tools-source';
     const sourceText = document.createElement('span');
@@ -50,8 +56,28 @@
     document.addEventListener('library:refreshed', syncSource);
     new MutationObserver(syncSource).observe(document.documentElement, {attributes:true,attributeFilter:['lang']});
     syncSource();
-    const back = document.createElement('a'); back.href = '/your-images.html'; back.className = 'library-tools-back';
-    back.textContent = 'View your images →'; uploadControls.append(back);
+    const back = document.createElement('a'); back.href = '/library.html'; back.className = 'library-tools-back';
+    back.textContent = 'Open library →'; uploadControls.append(back);
+    let restoreOpened = false;
+    const openRestore = () => {
+      if (restoreOpened || !state.currentUser || !state.albumDataLoaded || !window.ImageEnhancement) return;
+      restoreOpened = true;
+      const editOriginal = new URLSearchParams(location.search).get('edit') === 'original';
+      if (editOriginal) {
+        const photo = state.images.find(row => Number(row.id) === requestedRestorePhoto);
+        if (photo) {
+          loadImageAsFile(photo.original_path, photo.original_name || 'original.jpg').then(file => {
+            openCropModal(URL.createObjectURL(file), { mode: 'edit-original', imageId: photo.id, sourceFile: file, caption: photo.caption || '' });
+          }).catch(error => log(error.message));
+          return;
+        }
+      }
+      launchEditor.click();
+      const version = Number(new URLSearchParams(location.search).get('version'));
+      if (version > 1) void window.ImageEnhancement.loadSavedVersion(version);
+    };
+    document.addEventListener('library:refreshed', openRestore);
+    openRestore();
   }
   document.addEventListener('DOMContentLoaded',()=>{
     const paths=['M3 6h13v15H3ZM7 3h13v14M7 11h5M7 15h5','M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M7 7h10v10H7Z'];

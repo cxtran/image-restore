@@ -14,33 +14,35 @@
 <main class="app-shell">
   <div class="language-toggle-wrap"><label for="languageToggle">Language</label><select id="languageToggle"><option value="en">English</option><option value="vi">Tiếng Việt</option></select></div>
   <header class="hero"><h1>Create something new</h1><p id="heroSubtitle">Create from a prompt, with an optional reference photo.</p><div class="hero-meta"><button id="heroLogout" hidden>Logout</button></div></header>
-  <nav class="section-nav"><a href="/your-images.html">Your Images</a><a href="/photo-tools.html" title="Restore image">Restore</a><a href="/shared-images.html">Shared Images</a><a href="/slideshow.html">Slide Show</a><a href="/admin.html">Admin</a></nav>
+  <nav class="section-nav"><a href="/library.html">Library</a><a href="/photo-tools.html" title="Restore image">Restore</a><a href="/shared-images.html">Shared Images</a><a href="/slideshow.html">Slide Show</a><a href="/admin.html" hidden>Admin</a></nav>
   <section class="panel generation-composer" aria-labelledby="generateTitle">
-    <div><span class="generation-eyebrow">TEXT TO IMAGE</span><h2 id="generateTitle">What would you like to create?</h2><p>Describe a subject, setting, lighting, and style.</p></div>
+    <div class="generation-composer-heading"><div><span class="generation-eyebrow">YOUR CREATIVE SPACE</span><h2 id="generateTitle">Turn an idea into an image.</h2></div><span class="generation-autosave"><span aria-hidden="true">✓</span> Auto-saved to Library</span></div>
     <form id="generationForm">
-      <label for="generationPrompt">Your prompt</label>
-      <textarea id="generationPrompt" maxlength="2000" rows="4" required placeholder="A peaceful lakeside cabin at sunrise, soft mist above the water, warm natural light, realistic photography…"></textarea>
+      <div class="generation-prompt-editor"><label for="generationPrompt">Describe your image</label>
+      <textarea id="generationPrompt" maxlength="2000" rows="3" required aria-describedby="generationPromptCount" placeholder="A peaceful lakeside cabin at sunrise, soft mist on the water, warm natural light, realistic photography…"></textarea>
+      <div class="generation-prompt-footer"><div id="generationStarters" class="generation-starters" role="group" aria-label="Prompt ideas"><span>Try an idea</span><button type="button" data-prompt-idea="portrait">Portrait</button><button type="button" data-prompt-idea="landscape">Landscape</button><button type="button" data-prompt-idea="product">Product</button></div><div class="generation-prompt-tools"><span id="generationPromptCount">0 / 2,000</span><button type="button" id="generationClearPrompt" class="ghost" aria-label="Clear prompt" title="Clear prompt" hidden>×</button></div></div></div>
+      <details id="generationNegativeDetails" class="generation-negative"><summary>Negative prompt <span>(optional)</span><span id="generationNegativeIndicator" hidden>Added</span></summary><label for="generationNegativePrompt">What should the image avoid?</label><textarea id="generationNegativePrompt" maxlength="2000" rows="2" placeholder="Blur, low quality, unwanted text, watermarks…" aria-describedby="generationNegativeCount"></textarea><span id="generationNegativeCount">0 / 2,000</span></details>
       <div class="generation-reference">
         <button type="button" id="generationReferencePick" class="ghost" aria-controls="generationReference">＋ Reference photo <span>(optional)</span></button>
         <input type="file" id="generationReference" class="generation-reference-input" accept="image/jpeg,image/png,image/webp,image/tiff" aria-label="Reference photo" tabindex="-1">
         <div id="generationReferencePreview" hidden><img id="generationReferenceImage" alt="Reference photo"><span id="generationReferenceName"></span><button type="button" id="generationReferenceRemove" class="ghost" aria-label="Remove reference" title="Remove reference">×</button></div>
         <span id="generationReferenceHint" hidden title="Qwen uses Image Edit when a reference photo is selected.">Qwen Image Edit</span>
-        <details class="generation-reference-help"><summary aria-label="Reference photo information" title="Reference photo information">ⓘ</summary><p>Guide the image with a photo and describe the changes in your prompt. Reference uploads are added to Your Images. JPEG, PNG, WebP or TIFF, up to 25 MB.</p></details>
+        <details class="generation-reference-help"><summary aria-label="Reference photo information" title="Reference photo information">ⓘ</summary><p>Guide the image with a photo and describe the changes in your prompt. Reference uploads are added to Library. JPEG, PNG, WebP or TIFF, up to 25 MB.</p></details>
       </div>
       <div class="generation-settings">
         <label>Model<select id="generationModel"><option value="klein">FLUX.2 Klein 4B</option><option value="qwen">Qwen Image</option></select></label>
         <label>Aspect ratio<select id="generationRatio"><option value="1:1">Square · 1:1</option><option value="4:3">Landscape · 4:3</option><option value="3:4">Portrait · 3:4</option><option value="16:9">Wide · 16:9</option><option value="9:16">Tall · 9:16</option></select></label>
         <label>Images<select id="generationCount"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
-        <button type="submit" id="generationSubmit">✦ Generate images</button>
+        <button type="submit" id="generationSubmit" disabled><span aria-hidden="true">✦</span><span id="generationSubmitLabel">Generate image</span></button>
       </div>
-      <p class="generation-save-note">Results are automatically saved to Your Images. Your uploaded originals stay unchanged.</p>
+      <div class="generation-composer-notes"><p id="generationModelHint" class="generation-save-note"></p><span class="generation-shortcut"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> to generate</span></div>
     </form>
     <p id="generationStatus" role="status" aria-live="polite"></p>
   </section>
-  <section class="generation-history" aria-labelledby="generationHistoryTitle"><div class="panel-head"><h2 id="generationHistoryTitle">Your creations</h2><a href="/your-images.html">Open library →</a></div><div id="generationResults" class="generation-results"></div></section>
+  <section class="generation-history" aria-labelledby="generationHistoryTitle"><div class="panel-head"><div><h2 id="generationHistoryTitle">Your creations <span id="generationHistoryCount"></span></h2><p id="generationHistorySummary" role="status" aria-live="polite">Loading your creations…</p></div><div class="generation-history-tools"><button type="button" id="generationHistoryRefresh" class="ghost" aria-label="Refresh creations" title="Refresh creations" disabled>↻</button><a href="/library.html">Open Library <span aria-hidden="true">↗</span></a></div></div><div id="generationResults" class="generation-results" aria-busy="true"></div></section>
 </main>
-<dialog id="generationViewer" class="generation-viewer"><button type="button" aria-label="Close image">×</button><img alt="Generated image"></dialog>
-<dialog id="generationDeleteConfirm" class="generation-delete-dialog" aria-labelledby="generationDeleteTitle"><h2 id="generationDeleteTitle">Delete generated photo?</h2><p>This removes the photo and its saved versions from Your Images and generation history.</p><p id="generationDeleteError" role="alert"></p><div><button type="button" id="generationDeleteCancel" class="ghost">Cancel</button><button type="button" id="generationDeleteAccept" class="danger">Delete photo</button></div></dialog>
+<dialog id="generationViewer" class="generation-viewer" aria-labelledby="generationViewerTitle"><header><div><h2 id="generationViewerTitle">Generated image</h2><p id="generationViewerMeta"></p></div><button type="button" id="generationViewerClose" class="ghost" aria-label="Close image">×</button></header><div class="generation-viewer-stage"><button type="button" id="generationViewerPrevious" class="ghost" aria-label="Previous generated image">‹</button><img id="generationViewerImage" alt="Generated image"><button type="button" id="generationViewerNext" class="ghost" aria-label="Next generated image">›</button></div><footer><p id="generationViewerPrompt"></p><a id="generationViewerDownload" class="generation-viewer-download">↓ Download</a></footer></dialog>
+<dialog id="generationDeleteConfirm" class="generation-delete-dialog" aria-labelledby="generationDeleteTitle"><h2 id="generationDeleteTitle">Delete generated photo?</h2><p>This removes the photo and its saved versions from Library and generation history.</p><p id="generationDeleteError" role="alert"></p><div><button type="button" id="generationDeleteCancel" class="ghost">Cancel</button><button type="button" id="generationDeleteAccept" class="danger">Delete photo</button></div></dialog>
 <script src="/slideshow-images.js?v=__ASSET_VERSION__"></script>
 <script src="/generation-models.js?v=__ASSET_VERSION__"></script>
 <script src="/generate.js?v=__ASSET_VERSION__"></script>

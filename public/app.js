@@ -88,7 +88,7 @@ const i18n = {
     layoutTile: 'View: Gallery',
     layoutMasonry: 'View: Masonry',
     totalImages: 'Total Images: {count}',
-    yourImages: 'Your Images',
+    yourImages: 'Library',
     sharedImages: 'Shared Images',
     albums: 'Albums',
     createAlbum: 'Create Album',
@@ -168,7 +168,7 @@ const i18n = {
     loginFailed: 'Login failed. Check your email and password, then try again.',
     loggedOut: 'Logged out',
     selectImageFirst: 'Select an image first',
-    selectImageFromList: 'Select an image first from Your Images',
+    selectImageFromList: 'Select an image first from Library',
     uploaded: 'Uploaded "{name}"',
     imageWord: 'image',
     startingJob: 'Starting job',
@@ -225,7 +225,7 @@ const i18n = {
     layoutMasonry: 'Bố cục: Masonry',
     totalImages: 'Tổng số ảnh: {count}',
     sharedImages: 'Ảnh chia sẻ',
-    yourImages: 'Ảnh của bạn',
+    yourImages: 'Thư viện',
     refreshLibrary: 'Làm mới thư viện',
     notification: 'Thông báo',
     close: 'Đóng',
@@ -642,7 +642,7 @@ function renderAlbumCovers() {
       state.albumFilter = `id:${album.id}`;
       localStorage.setItem(ALBUM_FILTER_KEY, state.albumFilter);
       if (document.body.classList.contains('page-photo-tools')) {
-        window.location.href = '/your-images.html';
+        window.location.href = `/library.html?album=${album.id}`;
         return;
       }
       syncAlbumFilterUI(); renderImageList();

@@ -5,19 +5,31 @@
     const hero = shell?.querySelector('.hero');
     const nav = shell?.querySelector('.section-nav');
     if (!hero || !nav) return;
+    for (const link of nav.querySelectorAll('a[href="/your-images.html"]')) {
+      if (nav.querySelector('a[href="/library.html"]')) link.remove();
+      else { link.href = '/library.html'; link.textContent = 'Library'; }
+    }
     if (!nav.querySelector('a[href="/photo-tools.html"]')) {
       const photoTools = document.createElement('a');
       photoTools.href = '/photo-tools.html'; photoTools.textContent = 'Restore';
-      const libraryLink = nav.querySelector('a[href="/your-images.html"]');
+      const libraryLink = nav.querySelector('a[href="/library.html"]');
       if (libraryLink) libraryLink.after(photoTools); else nav.prepend(photoTools);
     }
     if (!nav.querySelector('a[href="/generate.html"]')) {
       const generate = document.createElement('a'); generate.href = '/generate.html'; generate.textContent = 'Generate';
       nav.prepend(generate);
     }
+    if (!nav.querySelector('a[href="/library.html"]')) {
+      const library = document.createElement('a'); library.href = '/library.html'; library.textContent = 'Library';
+      nav.prepend(library);
+    }
+    if (!nav.querySelector('a[href="/video.html"]')) {
+      const video = document.createElement('a'); video.href = '/video.html'; video.textContent = 'Video';
+      nav.querySelector('a[href="/generate.html"]').after(video);
+    }
     document.body.classList.add('photo-studio');
     const brand = document.createElement('a');
-    brand.href = '/your-images.html'; brand.className = 'site-brand';
+    brand.href = '/library.html'; brand.className = 'site-brand';
     brand.innerHTML = '<span class="site-brand-mark" aria-hidden="true">✳</span><span>Photo Studio<small>CREATE · ENHANCE · RESTORE</small></span>';
     nav.prepend(brand);
     const navCaption = document.createElement('span'); navCaption.className = 'site-nav-caption';
@@ -87,6 +99,8 @@
       '/login.html': ['Sign in', 'Đăng nhập'], '/your-images.html': ['Your Images', 'Ảnh của bạn'],
       '/photo-tools.html': ['Restore', 'Khôi phục'],
       '/generate.html': ['Generate', 'Tạo ảnh'],
+      '/video.html': ['Video', 'Tạo video'],
+      '/library.html': ['Library', 'Thư viện'],
       '/shared-images.html': ['Shared Images', 'Ảnh chia sẻ'], '/slideshow.html': ['Slide Show', 'Trình chiếu'],
       '/admin.html': ['Administration', 'Quản trị']
     };
@@ -95,6 +109,8 @@
       '/your-images.html': 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 17l6-6 4 4 3-3 5 5M8 7h.01',
       '/photo-tools.html': 'M4 20l12-12M14 4l1-3 1 3 3 1-3 1-1 3-1-3-3-1ZM5 6l1-3 1 3 3 1-3 1-1 3-1-3-3-1Z',
       '/generate.html': 'M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z',
+      '/video.html': 'M3 5h12v14H3ZM15 10l6-4v12l-6-4Z',
+      '/library.html': 'M3 5h6l2 2h10v13H3ZM5 5V3h6l2 2h6M7 12h10M7 16h6',
       '/shared-images.html': 'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM8.6 10.5l6.8-4M8.6 13.5l6.8 4',
       '/slideshow.html': 'M3 3h18M4 3v13h16V3M12 16v5M8 21l4-3 4 3M10 7l5 3-5 3Z',
       '/admin.html': 'M12 3l8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6l8-3ZM9 12l2 2 4-4'
@@ -119,6 +135,8 @@
       const headings = {
         '/your-images.html': ['Your creative library', 'Thư viện sáng tạo của bạn', 'Every memory. Every version. All in one place.', 'Mọi kỷ niệm, mọi phiên bản, trong một thư viện.'],
         '/generate.html': ['Create something new', 'Sáng tạo ảnh mới', 'Create from a prompt, with an optional reference photo.', 'Tạo ảnh từ mô tả, có thể thêm ảnh tham chiếu.'],
+        '/video.html': ['Bring an idea to life', 'Biến ý tưởng thành chuyển động', 'Create a short video from a prompt or animate a photo.', 'Tạo video ngắn từ mô tả hoặc tạo chuyển động cho ảnh.'],
+        '/library.html': ['Your image library', 'Thư viện ảnh của bạn', 'Your uploaded photos, restorations, and creations, together.', 'Ảnh tải lên, ảnh khôi phục và ảnh sáng tạo, trong một thư viện.'],
         '/photo-tools.html': ['Bring your photos back to life', 'Mang sức sống trở lại cho ảnh', 'Your next restoration starts here.', 'Bắt đầu khôi phục ảnh tại đây.'],
         '/shared-images.html': ['A little inspiration, shared', 'Cùng chia sẻ cảm hứng', 'Explore photos from your community.', 'Khám phá ảnh từ cộng đồng.'],
         '/slideshow.html': ['Your memories, in motion', 'Kỷ niệm của bạn, trong từng khung hình', 'Create a slideshow worth coming back to.', 'Tạo trình chiếu cho những kỷ niệm đáng nhớ.'],

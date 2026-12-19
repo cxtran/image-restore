@@ -54,6 +54,10 @@ function getAssetVersion() {
     'index.html',
     'login.html',
     'your-images.html',
+    'library.html',
+    'photo-library.js',
+    'photo-library.css',
+    'library-groups.js',
     'shared-images.html',
     'slideshow.html',
     'slideshow-player.html',
@@ -85,6 +89,9 @@ function getAssetVersion() {
     'generate.html',
     'generate.js',
     'generation-models.js',
+    'video.html',
+    'video.js',
+    'video.css',
     'generate.css',
     'library.css',
     'library-ui.js',
@@ -127,9 +134,11 @@ const serveSlideshowPlayerOfflineWithVersion = serveTemplateWithVersion(slidesho
 
 app.get('/', serveLoginWithVersion);
 app.get('/login.html', serveLoginWithVersion);
-app.get('/index.html', serveIndexWithVersion);
-app.get('/your-images.html', serveYourImagesWithVersion);
+app.get('/index.html', (_req, res) => res.redirect(302, '/library.html'));
+app.get('/your-images.html', (req, res) => res.redirect(302, `/library.html${req.originalUrl.slice('/your-images.html'.length)}`));
+app.get('/library.html', serveTemplateWithVersion(path.join(publicDir, 'library.html'), 'Failed to load library'));
 app.get('/generate.html', serveTemplateWithVersion(path.join(publicDir, 'generate.html'), 'Failed to load image generation'));
+app.get('/video.html', serveTemplateWithVersion(path.join(publicDir, 'video.html'), 'Failed to load video generation'));
 app.get('/photo-tools.html', serveTemplateWithVersion(yourImagesTemplatePath, 'Failed to load photo tools', html =>
   html.replace('<body class="page-your">', '<body class="page-your page-photo-tools">')
     .replace('<title>Photo Studio</title>', '<title>Restore image · Photo Studio</title>')));
@@ -143,6 +152,7 @@ app.use(express.static(publicDir));
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/images', require('./routes/images'));
 app.use('/api/generations', require('./routes/generations'));
+app.use('/api/videos', require('./routes/videos'));
 app.use('/api/batches', require('./routes/batches'));
 app.use('/api/reviews', require('./routes/reviews'));
 app.use('/api/admin', require('./routes/admin'));
@@ -247,6 +257,18 @@ async function ensurePrivateSlideshowsTable() {
   );
 }
 
+async function ensureVideoGenerationsTable() {
+  await db.query(`CREATE TABLE IF NOT EXISTS video_generations (
+    id CHAR(36) PRIMARY KEY, user_id INT NOT NULL, request_key CHAR(36) NOT NULL,
+    state VARCHAR(20) NOT NULL DEFAULT 'queued', config_json JSON NOT NULL,
+    error TEXT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_video_request (user_id, request_key),
+    INDEX idx_video_user (user_id, created_at),
+    INDEX idx_video_state (state, created_at),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  )`);
+}
+
 async function bootstrap() {
   try {
     await ensureRoleColumn();
@@ -258,6 +280,7 @@ async function bootstrap() {
     await ensureAlbumsTable();
     await ensureImageAlbumColumn();
     await ensureImageGenerationsTable();
+    await ensureVideoGenerationsTable();
     await ensurePrivateSlideshowsTable();
     server.listen(PORT, () => {
       console.log(`Photo Studio running on port ${PORT}`);

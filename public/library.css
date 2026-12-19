@@ -337,6 +337,7 @@
 .page-your #images:not(.your-layout-tile):not(.your-layout-masonry)[data-details=false] .library-version-gallery { grid-template-columns:1fr; }
 #toggleAllVersions[aria-pressed="true"] { background:var(--ui-primary); color:var(--ui-primary-ink); border-color:var(--ui-primary); }
 .page-your:not(.page-photo-tools) #panelUpload,
+.page-photo-tools #panelAlbums { display:none !important; }
 .page-your:not(.page-photo-tools) #panelAlbums,
 .page-photo-tools #panelImages { display:none !important; }
 .page-photo-tools #panelUpload { flex-direction:column; align-items:stretch; }

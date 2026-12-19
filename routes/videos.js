@@ -1,0 +1,13 @@
+const router = require('express').Router();
+const { verifyToken } = require('../middlewares/authMiddleware');
+const controller = require('../controllers/videoController').createVideoController();
+router.use(verifyToken);
+router.get('/models', controller.models);
+router.get('/', controller.list);
+router.post('/', controller.start);
+router.post('/:id/retry', controller.retry);
+router.get('/:id/file', controller.file);
+router.get('/:id/download', controller.download);
+router.get('/:id', controller.status);
+router.delete('/:id', controller.remove);
+module.exports = router;

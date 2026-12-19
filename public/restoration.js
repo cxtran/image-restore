@@ -149,7 +149,7 @@
     el('restoreKeepPreview').checked = false;
     el('restoreAfter').src = `/uploads/${preview.file}`;
     window.lastRestorePreview = preview.file;
-    el('restoreAfterRes').textContent = `${preview.outputSize.join('×')} · ${window.LotusI18n?.text(preview.fullJobId ? 'Ready to apply' : 'Preview') || (preview.fullJobId ? 'Ready to apply' : 'Preview')}`;
+    el('restoreAfterRes').textContent = `${preview.outputSize.join('×')} · ${window.LotusI18n?.text(preview.saved ? 'Saved' : preview.fullJobId ? 'Ready to apply' : 'Preview') || (preview.saved ? 'Saved' : preview.fullJobId ? 'Ready to apply' : 'Preview')}`;
     previewDirty = false; dirty(true); renderAiOptions(); schedulePreviewFit();
     try { sessionStorage.setItem(`lotus.restore.selection.${memorial.id}`, option.jobId); } catch (_) { }
   }
@@ -615,7 +615,7 @@
     el('restoreSettings').disabled = value;
     el('restoreSubmit').disabled = value || !generativeAvailable || !el('restoreBefore').naturalWidth;
     el('restoreReset').disabled = value;
-    el('applyRestoreBtn').disabled = value || failed?.mode === 'full';
+    el('applyRestoreBtn').disabled = value || failed?.mode === 'full' || !!preview?.saved;
     el('restoreCancel').hidden = !value;
     el('restoreCancel').disabled = active?.phase === 'commit' || !!active?.cancelRequested;
     el('restoreRegenerateChoice').disabled = value;
@@ -707,7 +707,7 @@
     const canKeep = matches && el('restoreBackend').value === 'comfyui' && aiPreview?.key === settingsKey();
     el('restoreRegenerateChoice').hidden = !canKeep;
     el('restoreFullCompare').hidden = !matches;
-    el('restoreKeepPreviewControl').hidden = !canKeep;
+    el('restoreKeepPreviewControl').hidden = !canKeep || !!preview?.saved;
     el('restoreResultTools').hidden = !matches;
     const size = aiPreview?.outputSize || preview?.outputSize;
     el('restoreResultSizeInfo').textContent = canKeep && el('restoreKeepPreview').checked && size ?
@@ -715,7 +715,7 @@
       `${el('restoreAiOutputSize').value} px · ${document.documentElement.lang === 'vi' ? 'Cạnh dài ảnh đã lưu' : 'Saved image long edge'}`;
     if (!canKeep) el('restoreKeepPreview').checked = false;
     el('restoreUseStandardInput').hidden = true;
-    el('applyRestoreBtn').style.visibility = matches ? 'visible' : 'hidden';
+    el('applyRestoreBtn').style.visibility = matches && !preview.saved ? 'visible' : 'hidden';
     el('applyRestoreBtn').textContent = canKeep && el('restoreKeepPreview').checked ? 'Save preview image' : 'Save enhanced image';
     if (!active && !partialBatch) el('restoreProgressRow').style.visibility = 'hidden';
     el('restorePreviewNote').textContent = preview && !matches ?
@@ -729,6 +729,10 @@
     el('restorePreviewNote').title = el('restorePreviewNote').textContent;
     if (canKeep && el('restoreKeepPreview').checked) {
       el('restorePreviewNote').textContent = 'The exact preview will be saved at its displayed resolution. No new AI generation.';
+      el('restorePreviewNote').title = el('restorePreviewNote').textContent;
+    }
+    if (matches && preview.saved) {
+      el('restorePreviewNote').textContent = window.LotusI18n?.text('Saved to Library. You can review the result or generate another image.') || 'Saved to Library. You can review the result or generate another image.';
       el('restorePreviewNote').title = el('restorePreviewNote').textContent;
     }
     updateWorkspaceChrome();
@@ -972,12 +976,12 @@
             op.phase = 'commit';
             busy(true);
             progress(mode === 'preview-save' ? 'Saving preview image…' : 'Saving full-size image…', 100);
-            await request(`${op.base}/commit`, { jobId: op.jobId, ...(mode === 'preview-save' ? { keep_preview: true } : {}) });
+            const saved = await request(`${op.base}/commit`, { jobId: op.jobId, ...(mode === 'preview-save' ? { keep_preview: true } : {}) });
             if (!isCurrent(op)) return;
+            markResultSaved(op, saved);
             active = null;
-            close(true);
             notice('Restore applied successfully', 'success');
-            await window.refreshRestorationImages();
+            await window.refreshRestorationImages().catch(() => {});
           } else {
             op.phase = 'finalize';
             const result = await request(`${op.base}/finalize`, { jobId: op.jobId });
@@ -1048,8 +1052,8 @@
         notice(`${summary} ${op.failedIndices.values().next().value}`);
       } else if (op.autoSave && isCurrent(op) && !op.cancelRequested) {
         active = null;
-        close(true);
-        window.restorationNotice?.(`Automatically saved ${op.savedCount} AI image${op.savedCount === 1 ? '' : 's'}.`);
+        dirty(true);
+        notice(`Automatically saved ${op.savedCount} AI image${op.savedCount === 1 ? '' : 's'}.`, 'success');
       }
     } catch (error) {
       if (isCurrent(op) && !op.cancelRequested) {
@@ -1074,6 +1078,27 @@
       }
     }
   }
+  function markResultSaved(op, saved = {}, final = {}) {
+    if (!preview) return;
+    const sourceJob = op.mode === 'preview' ? preview.jobId : op.parent || aiPreview?.jobId;
+    preview.saved = true;
+    preview.file = saved.photo || final.preview || preview.file;
+    preview.outputSize = final.outputSize || preview.outputSize;
+    preview.fullJobId = op.jobId;
+    if (aiPreview && (aiPreview.jobId === sourceJob || aiPreview.jobId === preview.jobId)) {
+      aiPreview.saved = true; aiPreview.full = { ...preview };
+    }
+    for (const option of aiOptions) {
+      if (option.jobId === sourceJob || option.jobId === preview.jobId || option.full?.jobId === op.jobId) {
+        option.saved = true; option.full = { ...preview };
+      }
+    }
+    el('restoreAfter').src = `/uploads/${preview.file}`;
+    window.lastRestorePreview = preview.file;
+    const size = preview.outputSize || [el('restoreAfter').naturalWidth, el('restoreAfter').naturalHeight];
+    el('restoreAfterRes').textContent = `${size.join('×')} · ${window.LotusI18n?.text('Saved') || 'Saved'}`;
+    dirty(true); renderAiOptions();
+  }
   async function saveAiResultAutomatically(op) {
     const previewJobId = op.jobId;
     op.autoSavePending = true;
@@ -1088,12 +1113,14 @@
       op.phase = 'process';
       if (!await watch(op) || !isCurrent(op) || op.cancelRequested) return;
       op.phase = 'finalize';
-      await request(`${op.base}/finalize`, { jobId: op.jobId });
+      const final = await request(`${op.base}/finalize`, { jobId: op.jobId });
       if (!isCurrent(op) || op.cancelRequested) return;
       op.phase = 'commit';
       busy(true);
       progress(`Automatically saving image ${op.index + 1}/${op.count}…`, 100);
-      await request(`${op.base}/commit`, { jobId: op.jobId });
+      const saved = await request(`${op.base}/commit`, { jobId: op.jobId });
+      if (!isCurrent(op)) return;
+      markResultSaved(op, saved, final);
       op.savedCount++;
       op.autoSaveJobId = null;
       op.autoSavePending = false;
@@ -1418,7 +1445,7 @@
     el('restoreAfter').src = `/uploads/${selected.file}`;
     window.lastRestorePreview = selected.file;
     const size = selected.outputSize || [];
-    el('restoreAfterRes').textContent = `${size.join('×')} · ${window.LotusI18n?.text(selected.fullJobId ? 'Ready to apply' : 'Preview') || (selected.fullJobId ? 'Ready to apply' : 'Preview')}`;
+    el('restoreAfterRes').textContent = `${size.join('×')} · ${window.LotusI18n?.text(selected.saved ? 'Saved' : selected.fullJobId ? 'Ready to apply' : 'Preview') || (selected.saved ? 'Saved' : selected.fullJobId ? 'Ready to apply' : 'Preview')}`;
     dirty(true); busy(false); schedulePreviewFit();
   });
   el('restoreUseStandardInput').addEventListener('click', () => {
@@ -1789,16 +1816,16 @@
       const response=await fetch('/api/images/upload',{method:'POST',credentials:'include',body:form,signal:uploadController.signal});
       const result=await response.json();
       if(!response.ok)throw new Error(result.error||result.message||'Unable to upload photo.');
-      if(!Number.isSafeInteger(Number(result.imageId))||Number(result.imageId)<1||typeof result.path!=='string'||!/^\/uploads\/[A-Za-z0-9._-]+$/.test(result.path))throw new Error('The uploaded photo could not be opened. Find it in Your Images.');
+      if(!Number.isSafeInteger(Number(result.imageId))||Number(result.imageId)<1||typeof result.path!=='string'||!/^\/uploads\/[A-Za-z0-9._-]+$/.test(result.path))throw new Error('The uploaded photo could not be opened. Find it in Library.');
       await new Promise((resolve,reject)=>{
-        const sourceImage=new Image(),timer=setTimeout(()=>reject(new Error('Photo uploaded, but its preview could not load. Find it in Your Images.')),15000);
-        sourceImage.onload=()=>{clearTimeout(timer);resolve();};sourceImage.onerror=()=>{clearTimeout(timer);reject(new Error('Photo uploaded, but its preview could not load. Find it in Your Images.'));};sourceImage.src=result.path;
+        const sourceImage=new Image(),timer=setTimeout(()=>reject(new Error('Photo uploaded, but its preview could not load. Find it in Library.')),15000);
+        sourceImage.onload=()=>{clearTimeout(timer);resolve();};sourceImage.onerror=()=>{clearTimeout(timer);reject(new Error('Photo uploaded, but its preview could not load. Find it in Library.'));};sourceImage.src=result.path;
       });
       const photo=result.path.split('/').pop();
       uploadingPhoto=false;
       open({id:Number(result.imageId),photo,uploadedPhoto:photo,original_name:file.name,original_path:result.path,current_path:result.path,versions:[]});
       void window.refreshRestorationImages?.().catch(()=>{});
-    }catch(error){notice(error.name==='AbortError'?'Upload timed out. Check Your Images before retrying.':error.message);}
+    }catch(error){notice(error.name==='AbortError'?'Upload timed out. Check Library before retrying.':error.message);}
     finally{clearTimeout(uploadTimer);uploadingPhoto=false;busy(!!active);}
   });
     const summary = document.createElement('div'); summary.className = 'rm-workspace-summary';
@@ -2110,7 +2137,7 @@
     open, close, reset, resize, viewImage, loadSavedVersion,
     preview: () => run('preview', null, el('restoreBackend').value === 'comfyui' ? Number(el('restoreAiCount').querySelector('input:checked')?.value || 1) : 1),
     apply: () => {
-      if (!previewDirty && preview && preview.key === settingsKey()) {
+      if (!previewDirty && preview && !preview.saved && preview.key === settingsKey()) {
         if (el('restoreKeepPreview').checked && aiPreview?.key === settingsKey()) return run('preview-save');
         return run('full');
       }

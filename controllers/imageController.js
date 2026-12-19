@@ -245,7 +245,9 @@ exports.listMyImages = async (req, res) => {
     const [rows] = await db.query(
       `SELECT i.id, i.original_name, i.caption, i.icon_path, i.original_path, i.current_path,
               i.album_id, a.name AS album_name, i.created_at, i.updated_at,
-              v.id AS version_id, v.version_num, v.file_path, v.is_shared AS version_is_shared, v.created_at AS version_created_at
+              v.id AS version_id, v.version_num, v.file_path, v.is_shared AS version_is_shared, v.created_at AS version_created_at,
+              JSON_CONTAINS_PATH(v.operations_json, 'one', '$.generation') AS version_is_generated,
+              JSON_CONTAINS_PATH(v.operations_json, 'one', '$.scan_preparation', '$.manual_preparation') AS version_is_prepared
        FROM images i
        LEFT JOIN albums a ON a.id = i.album_id
        LEFT JOIN image_versions v ON v.image_id = i.id
@@ -280,6 +282,7 @@ exports.listMyImages = async (req, res) => {
           id: row.version_id,
           version_num: row.version_num,
           file_path: row.file_path,
+          kind: require('../utils/photoKind').photoKind({ version_num: row.version_num, file_path: row.file_path, is_generated: row.version_is_generated, is_prepared: row.version_is_prepared }),
           is_shared: Number(row.version_is_shared) === 1,
           size_bytes: getFileSizeBytesFromRelPath(row.file_path),
           created_at: row.version_created_at

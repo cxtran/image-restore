@@ -1,0 +1,353 @@
+const crypto = require('crypto');
+const path = require('path');
+const fs = require('fs/promises');
+const { createWriteStream } = require('fs');
+const { Readable, Transform } = require('stream');
+const { pipeline } = require('stream/promises');
+const { videoModels, buildVideoWorkflow, installedVideoModels, sizes, videoDimensions, videoOutputDimensions, planVideoSegments, videoDurations, workflowVersion } = require('../utils/videoWorkflow');
+const { createVideoMedia, prepareVideoReference } = require('../utils/videoMedia');
+const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
+const fail = (status, message) => Object.assign(new Error(message), { status });
+
+function createVideoController(deps = {}) {
+  const db = deps.db || require('../db');
+  const api = deps.client || require('axios').create({ baseURL: process.env.COMFYUI_URL || 'https://comfyui.photokia.com', timeout: 30000 });
+  const directory = path.resolve(deps.directory || './data/generated-videos');
+  const media = deps.media || createVideoMedia();
+  const ownedImages = deps.ownedImages || require('../services/ownedImage').createOwnedImages(db, path.resolve('./uploads'));
+  const pending = new Map(), trackers = new Map();
+  let inventory = null, inventoryExpiry = 0;
+  const config = row => typeof row.config_json === 'string' ? JSON.parse(row.config_json) : row.config_json;
+  const response = row => {
+    const { segments, ...settings } = config(row);
+    const completed = segments?.filter(segment => segment.state === 'done').length || 0;
+    return { id: row.id, state: row.state, ...settings, request_key: row.request_key, created_at: row.created_at, error: row.error || '',
+      segment_count: segments?.length || 1, current_segment: Math.min(completed + 1, segments?.length || 1), completed_segments: completed,
+      can_resume: row.state === 'failed' && completed > 0 && !!segments?.length,
+      progress: row.state === 'saved' ? 100 : row.progress ?? (segments?.length ? Math.min(96, completed / segments.length * 95) : null),
+      status: row.status || (row.state === 'saved' ? 'Saved' : segments?.length && completed === segments.length ? 'Joining sections…' : segments?.length ? `Section ${completed + 1} of ${segments.length} · Queued` : 'Queued'),
+      path: row.state === 'saved' ? `/api/videos/${row.id}/file` : null, download: row.state === 'saved' ? `/api/videos/${row.id}/download` : null };
+  };
+  const wrap = fn => async (req, res) => {
+    try { return await fn(req, res); }
+    catch (error) { if (!res.headersSent) return res.status(error.status || 503).json({ message: error.status ? error.message : 'Video service is temporarily unavailable. Please try again.' }); }
+  };
+  async function get(id, userId) {
+    if (!uuid(id)) throw fail(404, 'Video not found');
+    const [[row]] = await db.query("SELECT * FROM video_generations WHERE id = ? AND user_id = ? AND state <> 'deleted'", [id, userId]);
+    if (!row) throw fail(404, 'Video not found');
+    return row;
+  }
+  function tracker(id) {
+    if (!trackers.has(id)) {
+      if (deps.trackProgress) trackers.set(id, deps.trackProgress(id));
+      else if (!deps.client) trackers.set(id, require('../utils/comfyuiProgress').trackProgress(api.defaults.baseURL, id, undefined, { ttlMs: 60 * 60 * 1000 }));
+    }
+    return trackers.get(id);
+  }
+  function stop(id) { trackers.get(id)?.close(); trackers.delete(id); }
+  async function models() {
+    if (inventory && Date.now() < inventoryExpiry) return inventory;
+    const types = ['UNETLoader', 'CLIPLoader', 'VAELoader', 'CLIPTextEncode', 'ModelSamplingSD3', 'KSampler', 'VAEDecode', 'CreateVideo', 'SaveVideo',
+      'EmptyHunyuanLatentVideo', 'Wan22ImageToVideoLatent', 'WanImageToVideo', 'LoadImage', 'CLIPVisionLoader', 'CLIPVisionEncode'];
+    const entries = await Promise.all(types.map(async type => [type, (await api.get(`/object_info/${type}`)).data[type]]));
+    const installed = installedVideoModels(Object.fromEntries(entries));
+    inventory = installed.map(model => {
+      const continuation = model.mode === 'text' ? 'wan21-photo' : model.id;
+      return { ...model, max_segment_seconds: 5, max_seconds: installed.some(item => item.id === continuation) ? 60 : 5, continuation_model: continuation };
+    });
+    inventoryExpiry = Date.now() + 60000; return inventory;
+  }
+  async function downloadVideo(output, destination) {
+    if (typeof output.filename !== 'string' || !/^[a-z0-9._-]+\.mp4$/i.test(output.filename) || (output.type && output.type !== 'output')) throw Object.assign(new Error('Invalid video output'), { invalidOutput: true });
+    await fs.mkdir(path.dirname(destination), { recursive: true });
+    const temporary = `${destination}.${crypto.randomUUID()}.tmp`;
+    try {
+      const download = await api.get('/view', { params: { filename: output.filename, subfolder: output.subfolder || '', type: 'output' }, responseType: 'stream', timeout: 300000 });
+      let total = 0;
+      const limit = new Transform({ transform(chunk, _encoding, callback) { total += chunk.length; callback(total > 512 * 1024 * 1024 ? Object.assign(new Error('Video exceeds storage limit'), { invalidOutput: true }) : null, chunk); } });
+      await pipeline(Buffer.isBuffer(download.data) ? Readable.from([download.data]) : download.data, limit, createWriteStream(temporary, { flags: 'wx' }));
+      const handle = await fs.open(temporary, 'r');
+      try { const head = Buffer.alloc(12); await handle.read(head, 0, 12, 0); if (head.toString('ascii', 4, 8) !== 'ftyp') throw Object.assign(new Error('Invalid MP4 output'), { invalidOutput: true }); }
+      finally { await handle.close(); }
+      await fs.rename(temporary, destination);
+    } finally { await fs.unlink(temporary).catch(() => {}); }
+  }
+  async function save(row, output) {
+    await downloadVideo(output, path.join(directory, `${row.id}.mp4`));
+    await db.query("UPDATE video_generations SET state = 'saved', error = NULL WHERE id = ? AND user_id = ? AND state = 'queued'", [row.id, row.user_id]);
+  }
+  function workDirectory(id) {
+    const target = path.resolve(directory, `${id}.parts`);
+    if (!uuid(id) || path.dirname(target) !== directory) throw new Error('Invalid video workspace');
+    return target;
+  }
+  const partFile = (id, index) => path.join(workDirectory(id), `${index}.mp4`);
+  async function persist(row, settings) {
+    await db.query("UPDATE video_generations SET config_json = ? WHERE id = ? AND user_id = ? AND state = 'queued'", [JSON.stringify(settings), row.id, row.user_id]);
+  }
+  async function failJob(row, message) {
+    await db.query("UPDATE video_generations SET state = 'failed', error = ? WHERE id = ? AND user_id = ? AND state = 'queued'", [message, row.id, row.user_id]);
+    for (const segment of config(row).segments || []) stop(segment.id);
+    if (!config(row).segments?.some(segment => segment.state === 'done')) await fs.rm(workDirectory(row.id), { recursive: true, force: true });
+    return get(row.id, row.user_id);
+  }
+  async function uploadReference(bytes, filename) {
+    const form = new (require('form-data'))();
+    form.append('image', bytes, { filename, contentType: 'image/png' }); form.append('overwrite', 'false');
+    const uploaded = (await api.post('/upload/image', form, { headers: form.getHeaders() })).data;
+    if (typeof uploaded?.name !== 'string' || !uploaded.name || /[\\/\0]/.test(uploaded.name) || uploaded.subfolder) throw Object.assign(new Error('Invalid reference upload'), { invalidReference: true });
+    return uploaded.name;
+  }
+  function outputVideo(history) {
+    const output = history?.outputs?.['19'];
+    return [...(output?.images || []), ...(output?.videos || []), ...(output?.gifs || [])].find(item => /\.mp4$/i.test(item.filename || ''));
+  }
+  function sectionStatus(settings, segment, progress, message) {
+    const done = settings.segments.filter(item => item.state === 'done').reduce((total, item) => total + item.frames, 0);
+    const total = settings.segments.reduce((sum, item) => sum + item.frames, 0);
+    return { progress: Math.min(95, 95 * (done + segment.frames * Math.max(0, Math.min(100, progress || 0)) / 100) / total),
+      status: `Section ${segment.index + 1} of ${settings.segments.length} · ${message}` };
+  }
+  async function refreshSegmented(row) {
+    const settings = structuredClone(config(row));
+    if (Date.now() - (settings.started_at || new Date(row.created_at).getTime()) > 24 * 60 * 60 * 1000) return failJob(row, 'Video generation expired. Retry the unfinished section.');
+    const segment = settings.segments.find(item => item.state !== 'done');
+    if (!segment) {
+      await media.ensureAvailable();
+      const files = [];
+      for (const item of settings.segments) {
+        const file = partFile(row.id, item.index);
+        try { await fs.access(file); } catch (_) { await downloadVideo(item.output, file); }
+        files.push(file);
+      }
+      const temporary = path.join(workDirectory(row.id), `final-${crypto.randomUUID()}.mp4`);
+      try {
+        await media.assemble(files, settings, temporary);
+        await fs.rename(temporary, path.join(directory, `${row.id}.mp4`));
+        await db.query("UPDATE video_generations SET state = 'saved', error = NULL WHERE id = ? AND user_id = ? AND state = 'queued'", [row.id, row.user_id]);
+        await fs.rm(workDirectory(row.id), { recursive: true, force: true });
+      } finally { await fs.unlink(temporary).catch(() => {}); }
+      return get(row.id, row.user_id);
+    }
+    if (segment.state === 'pending') {
+      if (!segment.input && (segment.index || settings.reference_image_id)) {
+        let bytes;
+        if (segment.index) {
+          const previous = settings.segments[segment.index - 1];
+          const file = partFile(row.id, previous.index);
+          try { await fs.access(file); } catch (_) { await downloadVideo(previous.output, file); }
+          bytes = await media.lastFrame(file, previous.actual);
+        } else {
+          const source = await ownedImages.get(row.user_id, settings.reference_image_id, 'original');
+          bytes = await prepareVideoReference(source.bytes, settings.render_width, settings.render_height);
+        }
+        try { segment.input = await uploadReference(bytes, `video-${row.id}-section-${segment.index}.png`); }
+        catch (error) {
+          if (segment.index && !error.invalidReference) throw error;
+          return failJob(row, `The starting frame for section ${segment.index + 1} could not be sent to the AI server. Please retry.`);
+        }
+      }
+      segment.state = 'submitted'; segment.submitted_at = Date.now();
+      await persist(row, settings); // Reserve this exact child job before any network submission.
+      const prompt = segment.index ? `${settings.prompt}\n\nContinue the same unbroken shot from the supplied final frame. Preserve the subject, lighting, colors, composition, camera direction and ongoing motion. Do not restart the scene or fade in.` : settings.prompt;
+      await tracker(segment.id)?.ready;
+      try {
+        await api.post('/prompt', { prompt: buildVideoWorkflow({ ...settings, model: segment.model, prompt, width: settings.render_width, height: settings.render_height,
+          frames: segment.frames, seed: settings.seed, referenceImage: segment.input }, segment.id), prompt_id: segment.id, client_id: segment.id });
+      } catch (error) {
+        if (error.response?.status >= 400 && error.response.status < 500 && ![408, 429].includes(error.response.status)) return failJob(row, `The AI server rejected section ${segment.index + 1}. Check model availability and retry this section.`);
+        // A lost response may follow an accepted job. Never submit a new child ID blindly.
+      }
+      return { ...await get(row.id, row.user_id), ...sectionStatus(settings, segment, 0, 'Queued') };
+    }
+    const history = (await api.get(`/history/${segment.id}`)).data[segment.id];
+    if (history?.status?.status_str === 'error') return failJob(row, `Section ${segment.index + 1} could not be generated. Retry this section; completed sections are retained.`);
+    const video = outputVideo(history);
+    if (video) {
+      const file = partFile(row.id, segment.index);
+      try {
+        await downloadVideo(video, file);
+        const actual = await media.inspect(file);
+        if (actual.width !== settings.render_width || actual.height !== settings.render_height || actual.frames < segment.frames || Math.abs(actual.fps - settings.fps) > 0.1) return failJob(row, `Section ${segment.index + 1} did not match the requested frame or length. Retry this section.`);
+        segment.output = video; segment.actual = actual; segment.state = 'done';
+        await persist(row, settings); stop(segment.id);
+        return refreshSegmented(await get(row.id, row.user_id));
+      } catch (error) {
+        if (!error.invalidOutput) throw error;
+        return failJob(row, `Section ${segment.index + 1} did not produce a valid MP4. Retry this section.`);
+      }
+    }
+    if (history?.status?.completed) return failJob(row, `Section ${segment.index + 1} returned no video. Retry this section.`);
+    const queue = (await api.get('/queue')).data;
+    const live = tracker(segment.id)?.state();
+    if ((queue.queue_running || []).some(item => item[1] === segment.id)) {
+      const message = live?.status?.replace(/photo and instructions/g, 'prompt and starting frame').replace(/AI detail upscaling \(RealESRGAN\)/g, 'Encoding video').replace(/restored photo|generated photo|photo/g, 'video') || 'Rendering video…';
+      return { ...row, ...sectionStatus(settings, segment, live?.progress, message) };
+    }
+    const position = (queue.queue_pending || []).findIndex(item => item[1] === segment.id);
+    if (position < 0 && !history && Date.now() - segment.submitted_at > 120000) return failJob(row, `The AI server did not retain section ${segment.index + 1}. Retry this section.`);
+    return { ...row, ...sectionStatus(settings, segment, 0, position >= 0 ? `Queued · position ${position + 1}` : 'Waiting for the AI server…') };
+  }
+  async function refresh(row) {
+    if (row.state !== 'queued') { stop(row.id); return row; }
+    if (config(row).segments?.length) return refreshSegmented(row);
+    if (Date.now() - new Date(row.created_at).getTime() > 24 * 60 * 60 * 1000) {
+      await db.query("UPDATE video_generations SET state = 'failed', error = ? WHERE id = ? AND user_id = ? AND state = 'queued'", ['Video generation expired. Please start a new video.', row.id, row.user_id]);
+      stop(row.id); return get(row.id, row.user_id);
+    }
+    const currentTracker = tracker(row.id), history = (await api.get(`/history/${row.id}`)).data[row.id];
+    if (history?.status?.status_str === 'error') {
+      const memory = history.status.messages?.some(message => /outofmemory|out of memory/i.test(JSON.stringify(message)));
+      await db.query("UPDATE video_generations SET state = 'failed', error = ? WHERE id = ? AND user_id = ? AND state = 'queued'",
+        [memory ? 'The model ran out of memory. Choose Wan 2.1 · 1.3B or a shorter clip.' : 'Video generation failed. Edit your settings and try again.', row.id, row.user_id]);
+    } else {
+      const output = history?.outputs?.['19'];
+      const video = [...(output?.images || []), ...(output?.videos || []), ...(output?.gifs || [])].find(item => /\.mp4$/i.test(item.filename || ''));
+      if (video) {
+        try { await save(row, video); }
+        catch (error) {
+          if (!error.invalidOutput) throw error;
+          await db.query("UPDATE video_generations SET state = 'failed', error = ? WHERE id = ? AND user_id = ? AND state = 'queued'", ['The AI server did not produce a valid MP4 video. Please try again.', row.id, row.user_id]);
+        }
+      }
+      else if (history?.status?.completed || Date.now() - new Date(row.created_at).getTime() > 24 * 60 * 60 * 1000) {
+        await db.query("UPDATE video_generations SET state = 'failed', error = ? WHERE id = ? AND user_id = ? AND state = 'queued'", ['No video was returned. Please generate again.', row.id, row.user_id]);
+      } else {
+        const queue = (await api.get('/queue')).data;
+        if ((queue.queue_running || []).some(item => item[1] === row.id)) {
+          const live = currentTracker?.state(); row.progress = live?.progress ?? null;
+          row.status = live?.status?.replace(/photo and instructions/g, 'prompt and starting frame').replace(/AI detail upscaling \(RealESRGAN\)/g, 'Encoding video').replace(/restored photo|generated photo|photo/g, 'video') || 'Rendering video…';
+        } else {
+          const position = (queue.queue_pending || []).findIndex(item => item[1] === row.id);
+          row.status = position >= 0 ? `Queued · position ${position + 1}` : 'Waiting for the AI server…';
+          if (position < 0 && !history && Date.now() - new Date(row.created_at).getTime() > 120000) {
+            await db.query("UPDATE video_generations SET state = 'failed', error = ? WHERE id = ? AND user_id = ? AND state = 'queued'", ['The AI server did not retain this job. Please generate again.', row.id, row.user_id]);
+          }
+        }
+      }
+    }
+    const updated = await get(row.id, row.user_id);
+    if (updated.state !== 'queued') stop(row.id);
+    return { ...updated, ...(updated.state === 'queued' ? { progress: row.progress, status: row.status } : {}) };
+  }
+  function refreshOnce(row) {
+    if (!pending.has(row.id)) pending.set(row.id, (async () => {
+      const connection = await db.getConnection(); let acquired = false;
+      try {
+        const [[lock]] = await connection.query('SELECT GET_LOCK(?, 0) AS acquired', [`video:${row.id}`]); acquired = Number(lock.acquired) === 1;
+        if (!acquired) return get(row.id, row.user_id);
+        return await refresh(await get(row.id, row.user_id));
+      } finally {
+        if (acquired) await connection.query('SELECT RELEASE_LOCK(?)', [`video:${row.id}`]).catch(() => {});
+        connection.release();
+      }
+    })().finally(() => pending.delete(row.id)));
+    return pending.get(row.id);
+  }
+  async function refreshForClient(row) {
+    if (row.state !== 'queued') return row;
+    let timer;
+    try { return await Promise.race([refreshOnce(row), new Promise((resolve, reject) => { timer = setTimeout(() => { get(row.id, row.user_id).then(resolve, reject); }, 1500); })]); }
+    finally { clearTimeout(timer); }
+  }
+  if (!deps.db) {
+    let working = false;
+    const worker = setInterval(async () => {
+      if (working) return; working = true;
+      try { const [rows] = await db.query("SELECT * FROM video_generations WHERE state = 'queued' ORDER BY created_at ASC LIMIT 10"); for (const row of rows) await refreshOnce(row).catch(() => {}); }
+      catch (_) { /* Retry after startup migration or a temporary outage. */ }
+      finally { working = false; }
+    }, 5000); worker.unref();
+  }
+  return {
+    models: wrap(async (_req, res) => res.json(await models())),
+    list: wrap(async (req, res) => {
+      const [rows] = await db.query("SELECT * FROM video_generations WHERE user_id = ? AND state <> 'deleted' ORDER BY created_at DESC LIMIT 100", [req.user.id]);
+      const updated = await Promise.allSettled(rows.map(refreshForClient));
+      return res.json(updated.map((result, index) => response(result.status === 'fulfilled' ? result.value : rows[index])));
+    }),
+    start: wrap(async (req, res) => {
+      const body = req.body || {}, prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '', negative = body.negative_prompt == null ? '' : body.negative_prompt;
+      if (!prompt || prompt.length > 2000 || typeof negative !== 'string' || negative.length > 2000 || !uuid(body.request_key)) throw fail(400, 'Enter a prompt and keep each prompt within 2,000 characters.');
+      const definition = videoModels.find(model => model.id === body.model), seconds = Number(body.seconds ?? 3), ratio = body.aspect_ratio || '16:9';
+      const referenceId = body.reference_image_id == null ? null : Number(body.reference_image_id);
+      if (!definition || !videoDurations.includes(seconds) || !(Object.hasOwn(sizes, ratio) || ratio === 'auto')) throw fail(400, 'Choose an available model, aspect ratio and clip length (up to 60 seconds).');
+      if (ratio === 'auto' && !referenceId) throw fail(400, 'Add a starting photo to match its frame.');
+      if (referenceId !== null && (!Number.isSafeInteger(referenceId) || referenceId < 1)) throw fail(400, 'Choose a valid reference photo.');
+      if (definition.mode === 'image' && !referenceId) throw fail(400, 'This model requires a reference photo.');
+      if (definition.mode === 'text' && referenceId) throw fail(400, 'Choose a photo-to-video model to use a reference photo.');
+      const [[existing]] = await db.query('SELECT * FROM video_generations WHERE user_id = ? AND request_key = ?', [req.user.id, body.request_key]);
+      if (existing) { if (existing.state === 'deleted') throw fail(409, 'This request was deleted. Start a new generation.'); return res.json(response(existing)); }
+      const installed = await models(), available = installed.find(model => model.id === definition.id);
+      if (!available) throw fail(400, 'This video model is not available on the AI server.');
+      if (seconds > available.max_seconds) throw fail(400, 'Long videos need an installed photo-to-video model for continuation. Choose Wan 2.2 5B or a shorter duration.');
+      try { await media.ensureAvailable(); } catch (_) { throw fail(503, 'Video processing is unavailable on this server.'); }
+      const source = referenceId ? await ownedImages.get(req.user.id, referenceId, 'original') : null;
+      const sourceMetadata = source ? await require('sharp')(source.bytes, { limitInputPixels: 40000000 }).metadata() : null;
+      const id = crypto.randomUUID(), [renderWidth, renderHeight] = videoDimensions(ratio, sourceMetadata, definition.id);
+      const [width, height] = videoOutputDimensions(ratio, renderWidth, renderHeight), plan = planVideoSegments(definition.id, seconds);
+      const settings = { prompt, negative_prompt: negative.trim(), model: definition.id, seconds, aspect_ratio: ratio, width, height, frames: plan.targetFrames,
+        render_width: renderWidth, render_height: renderHeight, target_frames: plan.targetFrames, transition_frames: plan.transitionFrames,
+        segments: plan.segments.map((segment, index) => ({ ...segment, id: index ? crypto.randomUUID() : id })), started_at: Date.now(),
+        fps: definition.fps, seed: crypto.randomInt(0, 2147483647), workflow_version: workflowVersion, ...(source ? { reference_image_id: referenceId, reference_path: `/uploads/${source.name}`, reference_fit: 'blur-contain' } : {}) };
+      const connection = await db.getConnection();
+      try {
+        await connection.beginTransaction();
+        await connection.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [req.user.id]);
+        const [[duplicate]] = await connection.query('SELECT * FROM video_generations WHERE user_id = ? AND request_key = ?', [req.user.id, body.request_key]);
+        if (duplicate) {
+          await connection.commit();
+          if (duplicate.state === 'deleted') throw fail(409, 'This request was deleted. Start a new generation.');
+          return res.json(response(duplicate));
+        }
+        const [[count]] = await connection.query("SELECT COUNT(*) AS count FROM video_generations WHERE user_id = ? AND state = 'queued'", [req.user.id]);
+        if (Number(count.count) >= 1) throw fail(429, 'Wait for your current video to finish before starting another.');
+        await connection.query("INSERT INTO video_generations (id, user_id, request_key, state, config_json) VALUES (?, ?, ?, 'queued', ?)", [id, req.user.id, body.request_key, JSON.stringify(settings)]);
+        await connection.commit();
+      } catch (error) { await connection.rollback(); throw error; }
+      finally { connection.release(); }
+      return res.status(202).json(response(await refreshOnce(await get(id, req.user.id))));
+    }),
+    status: wrap(async (req, res) => res.json(response(await refreshForClient(await get(req.params.id, req.user.id))))),
+    retry: wrap(async (req, res) => {
+      await media.ensureAvailable();
+      const connection = await db.getConnection(); let row;
+      try {
+        await connection.beginTransaction();
+        await connection.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [req.user.id]);
+        row = await get(req.params.id, req.user.id);
+        if (row.state === 'queued' || row.state === 'saved') { await connection.commit(); return res.json(response(row)); }
+        const settings = structuredClone(config(row));
+        if (!settings.segments?.length) throw fail(409, 'Use settings to regenerate this older video.');
+        const [[active]] = await connection.query("SELECT COUNT(*) AS count FROM video_generations WHERE user_id = ? AND state = 'queued'", [req.user.id]);
+        if (Number(active.count)) throw fail(429, 'Wait for your active video to finish before retrying.');
+        const unfinished = settings.segments.find(segment => segment.state !== 'done');
+        if (unfinished) { stop(unfinished.id); unfinished.id = crypto.randomUUID(); unfinished.state = 'pending'; delete unfinished.submitted_at; }
+        settings.started_at = Date.now();
+        await connection.query("UPDATE video_generations SET state = 'queued', config_json = ?, error = NULL WHERE id = ? AND user_id = ? AND state = 'failed'", [JSON.stringify(settings), row.id, req.user.id]);
+        await connection.commit();
+      } catch (error) { await connection.rollback(); throw error; }
+      finally { connection.release(); }
+      return res.status(202).json(response(await refreshForClient(await get(row.id, req.user.id))));
+    }),
+    file: wrap(async (req, res) => {
+      const row = await get(req.params.id, req.user.id); if (row.state !== 'saved') throw fail(404, 'Video is not ready');
+      const file = path.join(directory, `${row.id}.mp4`); await fs.access(file);
+      res.setHeader('X-Content-Type-Options', 'nosniff'); res.type('video/mp4');
+      return res.sendFile(file);
+    }),
+    download: wrap(async (req, res) => {
+      const row = await get(req.params.id, req.user.id); if (row.state !== 'saved') throw fail(404, 'Video is not ready');
+      const file = path.join(directory, `${row.id}.mp4`); await fs.access(file); return res.download(file, `video-${row.id}.mp4`);
+    }),
+    remove: wrap(async (req, res) => {
+      const row = await get(req.params.id, req.user.id); if (row.state === 'queued') throw fail(409, 'Wait for video generation to finish before deleting it.');
+      await fs.unlink(path.join(directory, `${row.id}.mp4`)).catch(error => { if (error.code !== 'ENOENT') throw error; });
+      await fs.rm(workDirectory(row.id), { recursive: true, force: true });
+      await db.query("UPDATE video_generations SET state = 'deleted' WHERE id = ? AND user_id = ?", [row.id, req.user.id]);
+      stop(row.id); return res.json({ message: 'Video deleted' });
+    })
+  };
+}
+module.exports = { createVideoController };

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Library · Photo Studio</title>
+  <link rel="stylesheet" href="/styles.css?v=__ASSET_VERSION__">
+  <link rel="stylesheet" href="/studio-theme.css?v=__ASSET_VERSION__">
+  <link rel="stylesheet" href="/site-shell.css?v=__ASSET_VERSION__">
+  <link rel="stylesheet" href="/library-viewer.css?v=__ASSET_VERSION__">
+  <link rel="stylesheet" href="/studio-tools.css?v=__ASSET_VERSION__">
+  <link rel="stylesheet" href="/photo-library.css?v=__ASSET_VERSION__">
+  <script src="/studio-theme.js?v=__ASSET_VERSION__"></script>
+  <script src="/site-shell.js?v=__ASSET_VERSION__" defer></script>
+</head>
+<body class="page-library">
+<main class="app-shell">
+  <div class="language-toggle-wrap"><label for="languageToggle">Language</label><select id="languageToggle"><option value="en">English</option><option value="vi">Tiếng Việt</option></select></div>
+  <header class="hero"><h1>Your image library</h1><p id="heroSubtitle">Your uploaded photos, restorations, and creations, together.</p><div class="hero-meta"><button id="heroLogout" hidden>Logout</button></div></header>
+  <nav class="section-nav"><a href="/library.html">Library</a><a href="/photo-tools.html">Restore</a><a href="/generate.html">Generate</a><a href="/shared-images.html">Shared Images</a><a href="/slideshow.html">Slide Show</a><a href="/admin.html" hidden>Admin</a></nav>
+  <details class="photo-library-albums" id="libraryAlbums"><summary>Albums <span id="libraryAlbumCount"></span></summary><form id="libraryAlbumCreate"><label for="libraryAlbumName">New album</label><input id="libraryAlbumName" maxlength="100" required placeholder="Album name"><button type="submit">Create album</button></form><div id="libraryAlbumCovers" class="photo-library-album-covers"></div></details>
+  <section id="siteContent" class="library-controls" aria-label="Library filters" tabindex="-1">
+    <div id="libraryCategories" class="library-category-tabs" role="group" aria-label="Photo categories"></div>
+    <div class="photo-library-options"><div class="photo-library-layouts" role="group" aria-label="Library layout"><button type="button" data-layout="grid" class="ghost">▦ Grid</button><button type="button" data-layout="masonry" class="ghost">▥ Masonry</button><button type="button" data-layout="list" class="ghost">☷ List</button></div><label><input type="checkbox" id="libraryGroupByType"> Group by type</label><label><input type="checkbox" id="libraryShowVersions"> Show all versions</label><label><input type="checkbox" id="libraryShowDetails" checked> Photo details</label></div>
+    <div class="photo-library-filters">
+      <label><span id="photoLibrarySearchLabel">Search</span><input type="search" id="photoLibrarySearch" placeholder="Search photos, captions or albums…"></label>
+      <label><span id="photoLibraryAlbumLabel">Album</span><select id="photoLibraryAlbum"><option value="all">All albums</option></select></label>
+      <label><span id="photoLibrarySortLabel">Sort</span><select id="photoLibrarySort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="name">Name A–Z</option></select></label>
+      <button type="button" id="photoLibraryRefresh" class="ghost" title="Refresh library" aria-label="Refresh library">↻</button>
+    </div>
+  </section>
+  <p id="photoLibraryStatus" role="status" aria-live="polite"></p>
+  <p id="photoLibraryHelp" class="photo-library-help">Grouped by saved versions. A photo can appear in more than one group.</p>
+  <div id="photoLibraryGroups"></div>
+</main>
+<dialog id="photoLibraryDialog" class="photo-library-dialog" aria-labelledby="photoLibraryDialogTitle"><h2 id="photoLibraryDialogTitle"></h2><div id="photoLibraryDialogContent"></div><p id="photoLibraryDialogError" role="alert"></p><div class="photo-library-dialog-buttons"><button type="button" id="photoLibraryDialogCancel" class="ghost">Cancel</button><button type="button" id="photoLibraryDialogSave">Save</button></div></dialog>
+<script src="/slideshow-images.js?v=__ASSET_VERSION__"></script>
+<script src="/library-viewer.js?v=__ASSET_VERSION__"></script>
+<script src="/library-groups.js?v=__ASSET_VERSION__"></script>
+<script src="/studio-tools.js?v=__ASSET_VERSION__"></script>
+<script src="/photo-deliverables.js?v=__ASSET_VERSION__"></script>
+<script src="/photo-library.js?v=__ASSET_VERSION__"></script>
+</body>
+</html>

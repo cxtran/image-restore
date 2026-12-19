@@ -89,7 +89,7 @@ function nextPath() {
   if (next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/login.html')) {
     return next;
   }
-  return '/your-images.html';
+  return '/library.html';
 }
 
 async function doLogin() {
@@ -138,6 +138,6 @@ if (toggleLoginPasswordEl && passwordEl) {
 applyLanguage();
 api('/api/auth/me')
   .then(() => {
-    window.location.href = '/your-images.html';
+    window.location.href = '/library.html';
   })
   .catch(() => {});

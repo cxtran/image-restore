@@ -1,9 +1,26 @@
 # Photo Studio
 
 Create new images from text, enhance existing photos, and restore older photographs.
+The **Library** combines all saved photos in one place, replacing Your Images.
+All photos shows each photo once; filters select Restored, Generated, Uploaded,
+or Scans & prepared. Optional **Group by type** sections show matching saved
+versions, so a photo can appear in multiple sections as its history grows.
+Albums and cover photos, search, sorting, Grid/Masonry/List layouts, full-size
+version previews, captions, sharing, exports, and deletion are available here.
+Each card opens its complete version history or Restore with that photo.
+Old Your Images links redirect to Library, preserving query parameters.
+Categories use saved operation metadata, including legacy fallbacks.
 The **Generate** workspace offers a curated model list on the configured `COMFYUI_URL`,
 without requiring a source photo. Choose a prompt, aspect ratio and 1–4 images.
-Completed results are automatically saved as new photos in **Your Images**, with
+The compact composer includes prompt starters, a character count, and Ctrl/Cmd+Enter
+to generate. Prompt/model/ratio/count drafts are saved in the browser per signed-in
+user; reference files are not retained across reloads. Progress updates keep finished
+image cards mounted, and the image viewer supports arrow-key navigation and download.
+An optional, collapsible negative prompt describes what to avoid (up to 2,000
+characters). It is included in drafts, generation history, saved photo settings,
+and **Use settings**. Models with guidance set to one also receive exclusions in
+their positive instructions, since negative conditioning alone has no effect there.
+Completed results are automatically saved as new photos in **Library**, with
 their prompt, model and seed recorded. A background worker saves completed jobs
 even after the page is closed; generation history resumes after a restart.
 The app creates the additive `image_generations` table during startup.
@@ -11,7 +28,7 @@ The ComfyUI host needs the same Klein model, text encoder and VAE as restoration
 Qwen text-to-image additionally requires `qwen_image_fp8_e4m3fn.safetensors`,
 `qwen_2.5_vl_7b_fp8_scaled.safetensors`, and `qwen_image_vae.safetensors`.
 The Qwen generation checkpoint is separate from the Qwen Image Edit restoration model.
-Generate also accepts an optional reference photo. The upload is kept in Your Images;
+Generate also accepts an optional reference photo. The upload is kept in Library;
 each new result is saved separately. Klein uses reference conditioning, while Qwen
 switches to the existing Image Edit 2511 workflow and its Lightning LoRA. The selected
 aspect ratio controls the new output without overwriting the reference. Other models
@@ -22,6 +39,40 @@ FLUX.1 Dev, SDXL), text/design (Qwen, Ovis), portrait/realism checkpoints, and a
 (DreamShaper, Protogen Anime). `/api/generations/models` checks model/encoder/VAE files
 and hides incomplete setups. SD 1.5 checkpoints use smaller native output presets.
 Inventory and workflow-schema checks confirm compatibility, not comparative image quality.
+
+The **Video** workspace uses installed Wan models on the same `COMFYUI_URL`:
+Wan 2.1 1.3B and 14B text-to-video, Wan 2.1 14B photo-to-video, and Wan 2.2
+5B text/photo-to-video. `/api/videos/models` checks model, encoder, VAE, vision,
+and video-export nodes before showing an option. Wan 2.1 1.3B is the default.
+Choose a prompt, optional negative prompt, landscape/portrait/square frame, and
+approximately 2, 3, or 5 seconds. New jobs use model-specific reference sizes
+(Wan 2.1 landscape: 832×480; Wan 2.2 5B landscape: 1280×704), standard VAE decoding,
+and the BF16 1.3B checkpoint for the lightweight model. These quality
+settings take longer than low-resolution previews. Larger models may exhaust GPU memory.
+Starting photos can be uploaded or selected from Library; **Animate photo** opens
+Video with that original selected. Match photo follows its orientation and aspect
+ratio at the model's pixel budget; explicit frames fit the whole photo with neutral
+borders instead of center-cropping the subject. Existing originals are never modified.
+New jobs record `workflow_version: 2`; older saved clips are unchanged and can be
+regenerated through Use settings. Earlier 512-pixel/short-tile clips may have poor
+colors, framing, or motion and should not be used as quality examples.
+
+Video jobs, settings, and per-account request keys are persisted in the additive
+`video_generations` table. One active video per account is reserved transactionally.
+A background worker saves completed jobs even after the page closes or the app
+restarts. H.264 MP4 files live in `data/generated-videos` (the existing persistent
+data volume), outside public uploads. Playback supports byte ranges, and playback,
+downloads, history, and deletion require the owner’s authenticated session.
+The page includes progress, stable players during polling, settings reuse, draft
+recovery, and deletion of completed or failed jobs. Clips are silent. No paid
+external video provider or extra API key is used.
+The page reconciles progress with account history and rechecks a queued job before
+starting the next video. Progress resumes on focus/reconnect, and requests time out
+instead of leaving the composer locked. An accepted request recovered from history
+is not reused for a later generation. The server still permits one active video per account.
+Run `npm run test:video-ui` for mocked browser regressions covering consecutive
+generations, failed polling, timeouts, and late history responses. This check uses
+installed Edge on Windows or Playwright Chromium elsewhere and submits no AI jobs.
 #
 
 This app is structured similarly to `lotus-memories-db`:

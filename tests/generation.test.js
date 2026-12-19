@@ -93,19 +93,20 @@ test('generation saves a new original and version once, preserves ownership, and
     query: async (sql, args) => {
       if (sql.startsWith('SELECT')) return [[jobs.get(args[0])]];
       if (sql.startsWith('INSERT INTO images')) { images++; assert.equal(args[0], 9); return [{ insertId: 42 }]; }
-      if (sql.startsWith('INSERT INTO image_versions')) { versions++; assert.equal(JSON.parse(args[2]).generation.prompt, 'A lake at sunrise'); assert.equal(JSON.parse(args[2]).generation.model, 'qwen'); return [{}]; }
+      if (sql.startsWith('INSERT INTO image_versions')) { versions++; assert.equal(JSON.parse(args[2]).generation.prompt, 'A lake at sunrise'); assert.equal(JSON.parse(args[2]).generation.negative_prompt, 'blur, watermarks'); assert.equal(JSON.parse(args[2]).generation.model, 'qwen'); return [{}]; }
       if (sql.startsWith('UPDATE')) { const row = jobs.get(args[1]); row.image_id = args[0]; row.state = 'saved'; return [{}]; }
       throw Error(sql);
     }
   }) };
   const controller = createGenerationController({ db, uploads, client: {
-    post: async (_url, body) => { submissions++; assert.equal(body.prompt['3'].inputs.unet_name, 'qwen_image_fp8_e4m3fn.safetensors'); return { data: {} }; },
+    post: async (_url, body) => { submissions++; assert.equal(body.prompt['3'].inputs.unet_name, 'qwen_image_fp8_e4m3fn.safetensors'); assert.equal(body.prompt['7'].inputs.text, 'blur, watermarks'); return { data: {} }; },
     get: async url => url === '/view' ? { data: bytes } : { data: { [url.split('/').pop()]: { outputs: { '19': { images: [{ filename: 'result.png' }] } }, status: { completed: true } } } }
   } });
-  const body = { prompt: 'A lake at sunrise', model: 'qwen', aspect_ratio: '4:3', request_key: crypto.randomUUID(), batch_id: crypto.randomUUID(), batch_index: 2 };
+  const body = { prompt: 'A lake at sunrise', negative_prompt: '  blur, watermarks  ', model: 'qwen', aspect_ratio: '4:3', request_key: crypto.randomUUID(), batch_id: crypto.randomUUID(), batch_index: 2 };
   const start = response(); await controller.start({ user: { id: 9 }, body }, start);
   assert.equal(start.code, 202);
   assert.equal(start.body.model, 'qwen');
+  assert.equal(start.body.negative_prompt, 'blur, watermarks');
   assert.equal(start.body.batch_id, body.batch_id);
   assert.equal(start.body.batch_index, 2);
   const again = response(); await controller.start({ user: { id: 9 }, body }, again);
@@ -114,6 +115,7 @@ test('generation saves a new original and version once, preserves ownership, and
   const first = response(), concurrent = response();
   await Promise.all([controller.status(req, first), controller.status(req, concurrent)]);
   assert.equal(first.body.state, 'saved'); assert.equal(first.body.image_id, 42);
+  assert.equal(first.body.negative_prompt, 'blur, watermarks');
   assert.equal(images, 1); assert.equal(versions, 1);
   await fs.access(path.join(uploads, `generated-${start.body.id}.png`));
   await fs.access(path.join(uploads, `thumb-generated-${start.body.id}.png`));
@@ -127,6 +129,38 @@ test('generation rejects blank prompts and unsupported aspect ratios before subm
     const res = response();
     await controller.start({ user: { id: 9 }, body: { request_key: crypto.randomUUID(), ...body } }, res);
     assert.equal(res.code, 400);
+  }
+});
+
+test('negative prompts reach every generation model with and without reference photos', () => {
+  for (const model of generationModels) for (const referenceImage of [undefined, 'reference.png']) {
+    const settings = { prompt: 'A mountain lake', negative_prompt: 'blur, unwanted text, watermarks', width: 512, height: 512, seed: 123, model: model.id, referenceImage };
+    const graph = buildGenerationWorkflow(settings, 'negative-test');
+    assert.equal(graph['7'].inputs.text ?? graph['7'].inputs.prompt, settings.negative_prompt, model.id);
+    const positive = graph['6'].inputs.text ?? graph['6'].inputs.prompt;
+    if (model.id === 'klein' || (model.id === 'qwen' && referenceImage) || model.cfg === 1) assert.ok(positive.includes(`Avoid the following: ${settings.negative_prompt}`), model.id);
+    else assert.equal(positive, settings.prompt);
+    for (const node of Object.values(graph)) for (const input of Object.values(node.inputs)) if (Array.isArray(input)) assert.ok(graph[input[0]], `${model.id}: linked node exists`);
+    assert.equal(settings.prompt, 'A mountain lake');
+  }
+});
+
+test('omitting a negative prompt preserves existing generation defaults', () => {
+  for (const model of generationModels) for (const referenceImage of [undefined, 'reference.png']) {
+    const settings = { prompt: 'A lake', width: 512, height: 512, seed: 123, model: model.id, referenceImage };
+    assert.deepEqual(buildGenerationWorkflow(settings, 'same'), buildGenerationWorkflow({ ...settings, negative_prompt: '' }, 'same'));
+    const graph = buildGenerationWorkflow(settings, 'same');
+    assert.equal(graph['6'].inputs.text ?? graph['6'].inputs.prompt, 'A lake');
+  }
+});
+
+test('invalid and oversized negative prompts are rejected before any job is submitted', async () => {
+  const controller = createGenerationController({ db: {}, client: {} });
+  for (const negative_prompt of ['x'.repeat(2001), { text: 'blur' }, ['blur'], 42]) {
+    const res = response();
+    await controller.start({ user: { id: 9 }, body: { prompt: 'A lake', negative_prompt, request_key: crypto.randomUUID() } }, res);
+    assert.equal(res.code, 400);
+    assert.match(res.body.message, /Negative prompt/);
   }
 });
 

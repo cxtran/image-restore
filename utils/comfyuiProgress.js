@@ -2,7 +2,7 @@ const WebSocket = require('ws');
 
 // Percentages describe pipeline stages, not elapsed time. Never infer progress
 // from another client's sampler or let sampling completion mean image-ready.
-function trackProgress(baseURL, id, Socket = WebSocket) {
+function trackProgress(baseURL, id, Socket = WebSocket, { ttlMs = 10 * 60 * 1000 } = {}) {
   const url = new URL(baseURL);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   url.pathname = url.pathname.replace(/\/$/, '') + '/ws';
@@ -15,7 +15,7 @@ function trackProgress(baseURL, id, Socket = WebSocket) {
     clearTimeout(expiry);
     socket.terminate();
   }
-  const expiry = setTimeout(close, 10 * 60 * 1000);
+  const expiry = setTimeout(close, ttlMs);
   expiry.unref?.();
   const ready = new Promise(resolve => {
     const timeout = setTimeout(resolve, 1600);

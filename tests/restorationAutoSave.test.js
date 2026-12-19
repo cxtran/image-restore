@@ -20,7 +20,7 @@ function harness(autoSave, failCommit = false) {
     clearAiOptions() {}, busy() {}, progress() {}, notice() {}, dirty() {}, renderAiOptions() {},
     cancelRemote: async () => {}, delay: async () => {},
     watch: async () => true, ensureOriginal: async () => {},
-    loadPreview: async op => { context.preview = { jobId: op.jobId, file: op.jobId + '.png' }; },
+    loadPreview: async op => { context.preview = { jobId: op.jobId, file: op.jobId + '.png', settings, key: JSON.stringify(settings), outputSize: [100, 100] }; },
     request: async (url, body) => {
       calls.push({ url, body });
       if (url.endsWith('/start')) return { jobId: 'preview-' + serial++ };
@@ -46,7 +46,8 @@ test('opt-in saves every generated option at full size without manual apply', as
   assert.equal(calls.filter(call => call.url.endsWith('/start')).length, 3);
   assert.equal(calls.filter(call => call.url.endsWith('/render')).length, 3);
   assert.ok([...committed].every(id => id.startsWith('full-')));
-  assert.equal(calls.at(-1).url, 'close');
+  assert.equal(calls.some(call => call.url === 'close'), false);
+  assert.equal(context.preview.saved, true);
 });
 
 test('manual review remains the default when automatic save is off', async () => {
@@ -65,5 +66,17 @@ test('lost save response retries the same full-size job without regenerating or 
   assert.equal(calls.filter(call => call.url.endsWith('/start')).length, 2);
   const saves = calls.filter(call => call.url.endsWith('/commit'));
   assert.equal(saves[0].body.jobId, saves[1].body.jobId);
-  assert.equal(calls.at(-1).url, 'close');
+  assert.equal(calls.some(call => call.url === 'close'), false);
+  assert.equal(context.preview.saved, true);
+});
+
+test('manual saving keeps the result in the editor and marks it as already saved', async () => {
+  const { context, calls, committed } = harness(false);
+  await context.run('preview');
+  await context.run('full');
+  assert.equal(committed.size, 1);
+  assert.equal(context.preview.saved, true);
+  assert.equal(calls.some(call => call.url === 'close'), false);
+  await context.run('preview');
+  assert.equal(context.preview.saved, undefined, 'A new generation can be reviewed and saved normally');
 });

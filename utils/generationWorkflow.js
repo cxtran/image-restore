@@ -1,13 +1,16 @@
 const { buildWorkflow } = require('./comfyuiWorkflow');
 const models = require('../public/generation-models');
 
-function buildGenerationWorkflow({ prompt, width, height, seed, model = 'klein', referenceImage }, id) {
+function buildGenerationWorkflow({ prompt, negative_prompt = '', width, height, seed, model = 'klein', referenceImage }, id) {
   const definition = models.find(item => item.id === model);
   if (!definition) throw new Error('Unsupported generation model');
-  if (!['klein', 'qwen'].includes(model)) return buildAdditionalWorkflow({ prompt, width, height, seed, referenceImage }, id, definition);
+  // Guidance-one models do not subtract negative conditioning. Include the
+  // user's exclusions in their instruction too, without changing model tuning.
+  if (negative_prompt && (model === 'klein' || (model === 'qwen' && referenceImage) || definition.cfg === 1)) prompt = `${prompt}\n\nAvoid the following: ${negative_prompt}`;
+  if (!['klein', 'qwen'].includes(model)) return buildAdditionalWorkflow({ prompt, negative_prompt, width, height, seed, referenceImage }, id, definition);
   if (referenceImage) {
     if (!['klein', 'qwen'].includes(model)) throw new Error('Unsupported generation model');
-    const graph = buildWorkflow(referenceImage, { model, effectivePrompt: prompt, seed, megapixels: width * height / 1000000 });
+    const graph = buildWorkflow(referenceImage, { model, effectivePrompt: prompt, negativePrompt: negative_prompt, seed, megapixels: width * height / 1000000 });
     if (model === 'qwen') {
       graph['22'] = { class_type: 'EmptySD3LatentImage', inputs: { width, height, batch_size: 1 } };
       graph['12'].inputs.latent_image = ['22', 0];
@@ -18,9 +21,9 @@ function buildGenerationWorkflow({ prompt, width, height, seed, model = 'klein',
     graph['19'].inputs.filename_prefix = `Photo-Studio/generated-${id}`;
     return graph;
   }
-  if (model === 'qwen') return buildQwenGenerationWorkflow({ prompt, width, height, seed }, id);
+  if (model === 'qwen') return buildQwenGenerationWorkflow({ prompt, negative_prompt, width, height, seed }, id);
   if (model !== 'klein') throw new Error('Unsupported generation model');
-  const graph = buildWorkflow('', { model: 'klein', effectivePrompt: prompt, seed });
+  const graph = buildWorkflow('', { model: 'klein', effectivePrompt: prompt, negativePrompt: negative_prompt, seed });
   // Klein supports text-only generation using the same model and encoder.
   // Start with empty latents and plain text conditioning, without a source photo.
   for (const node of ['1', '2', '8', '9', '10', '11']) delete graph[node];
@@ -31,7 +34,7 @@ function buildGenerationWorkflow({ prompt, width, height, seed, model = 'klein',
   graph['19'].inputs.filename_prefix = `Photo-Studio/generated-${id}`;
   return graph;
 }
-function buildAdditionalWorkflow({ prompt, width, height, seed, referenceImage }, id, definition) {
+function buildAdditionalWorkflow({ prompt, negative_prompt, width, height, seed, referenceImage }, id, definition) {
   const node = (class_type, inputs) => ({ class_type, inputs });
   const checkpoint = !!definition.checkpoint;
   const flux = definition.family === 'flux';
@@ -40,7 +43,7 @@ function buildAdditionalWorkflow({ prompt, width, height, seed, referenceImage }
   const graph = {
     '3': checkpoint ? node('CheckpointLoaderSimple', { ckpt_name: definition.checkpoint }) : node('UNETLoader', { unet_name: definition.unet, weight_dtype: 'default' }),
     '6': node('CLIPTextEncode', { text: prompt, clip }),
-    '7': node('CLIPTextEncode', { text: '', clip }),
+    '7': node('CLIPTextEncode', { text: negative_prompt, clip }),
     '12': node(checkpoint ? 'EmptyLatentImage' : 'EmptySD3LatentImage', { width, height, batch_size: 1 }),
     '17': node('KSampler', { model: ['3', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['12', 0], seed,
       steps: definition.steps, cfg: definition.cfg, sampler_name: definition.sampler || (checkpoint ? 'dpmpp_2m' : 'euler'), scheduler: checkpoint ? 'karras' : 'simple', denoise: referenceImage ? 0.65 : 1 }),
@@ -67,14 +70,14 @@ function buildAdditionalWorkflow({ prompt, width, height, seed, referenceImage }
   }
   return graph;
 }
-function buildQwenGenerationWorkflow({ prompt, width, height, seed }, id) {
+function buildQwenGenerationWorkflow({ prompt, negative_prompt, width, height, seed }, id) {
   const node = (class_type, inputs) => ({ class_type, inputs });
   return {
     '3': node('UNETLoader', { unet_name: 'qwen_image_fp8_e4m3fn.safetensors', weight_dtype: 'default' }),
     '4': node('CLIPLoader', { clip_name: 'qwen_2.5_vl_7b_fp8_scaled.safetensors', type: 'qwen_image', device: 'default' }),
     '5': node('VAELoader', { vae_name: 'qwen_image_vae.safetensors' }),
     '6': node('CLIPTextEncode', { text: prompt, clip: ['4', 0] }),
-    '7': node('CLIPTextEncode', { text: '', clip: ['4', 0] }),
+    '7': node('CLIPTextEncode', { text: negative_prompt, clip: ['4', 0] }),
     '10': node('ModelSamplingAuraFlow', { model: ['3', 0], shift: 3.1 }),
     '12': node('EmptySD3LatentImage', { width, height, batch_size: 1 }),
     '17': node('KSampler', { model: ['10', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['12', 0], seed,

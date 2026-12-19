@@ -130,6 +130,9 @@ function createGenerationController(deps = {}) {
     }),
     start: wrap(async (req, res) => {
       const prompt = String(req.body?.prompt || '').trim();
+      if (req.body?.negative_prompt != null && typeof req.body.negative_prompt !== 'string') throw fail(400, 'Negative prompt must be text.');
+      const negative_prompt = (req.body?.negative_prompt || '').trim();
+      if (negative_prompt.length > 2000) throw fail(400, 'Negative prompt must be 2,000 characters or fewer.');
       const requestKey = String(req.body?.request_key || '');
       const ratio = String(req.body?.aspect_ratio || '1:1');
       const model = String(req.body?.model || 'klein');
@@ -148,7 +151,7 @@ function createGenerationController(deps = {}) {
       const [[pending]] = await db.query("SELECT COUNT(*) AS count FROM image_generations WHERE user_id = ? AND state = 'queued' AND created_at > NOW() - INTERVAL 1 DAY", [req.user.id]);
       if (Number(pending.count) >= 4) throw fail(429, 'Wait for your current images to finish before generating more.');
       const id = crypto.randomUUID(), [width, height] = sizes[ratio];
-      const settings = { prompt, aspect_ratio: ratio, width, height, seed: crypto.randomInt(0, 2147483647), model, batch_id: batchId, batch_index: batchIndex };
+      const settings = { prompt, negative_prompt, aspect_ratio: ratio, width, height, seed: crypto.randomInt(0, 2147483647), model, batch_id: batchId, batch_index: batchIndex };
       let referenceImage;
       if (referenceId !== null) {
         const source = await ownedImages.get(req.user.id, referenceId, 'original');

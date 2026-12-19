@@ -236,6 +236,7 @@ function updateLayoutUI() {
 
 function setToolbarCollapsed(collapsed) {
   const next = Boolean(collapsed);
+  const focused = document.activeElement;
   document.body.classList.toggle('toolbar-collapsed', next);
   document.getElementById('playerToolbar').inert = next;
   const settings = document.getElementById('playerSettings');
@@ -244,7 +245,6 @@ function setToolbarCollapsed(collapsed) {
   if (toolbarToggleExpandEl) toolbarToggleExpandEl.hidden = !next;
   toolbarToggleCollapseEl?.setAttribute('aria-expanded', String(!next));
   toolbarToggleExpandEl?.setAttribute('aria-expanded', String(!next));
-  const focused = document.activeElement;
   if (next && (document.getElementById('playerToolbar').contains(focused) || focused === toolbarToggleCollapseEl)) toolbarToggleExpandEl?.focus();
   else if (!next && focused === toolbarToggleExpandEl) toolbarToggleCollapseEl?.focus();
 }

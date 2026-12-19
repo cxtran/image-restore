@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Video · Photo Studio</title>
+  <link rel="stylesheet" href="/styles.css?v=__ASSET_VERSION__"><link rel="stylesheet" href="/studio-theme.css?v=__ASSET_VERSION__"><link rel="stylesheet" href="/site-shell.css?v=__ASSET_VERSION__"><link rel="stylesheet" href="/generate.css?v=__ASSET_VERSION__"><link rel="stylesheet" href="/video.css?v=__ASSET_VERSION__">
+  <script src="/studio-theme.js?v=__ASSET_VERSION__"></script><script src="/site-shell.js?v=__ASSET_VERSION__" defer></script>
+</head>
+<body class="page-video">
+<main class="app-shell">
+  <div class="language-toggle-wrap"><label for="languageToggle">Language</label><select id="languageToggle"><option value="en">English</option><option value="vi">Tiếng Việt</option></select></div>
+  <header class="hero"><h1>Bring an idea to life</h1><p id="heroSubtitle">Create a short video from a prompt or animate a photo.</p><div class="hero-meta"><button id="heroLogout" hidden>Logout</button></div></header>
+  <nav class="section-nav"><a href="/library.html">Library</a><a href="/generate.html">Generate</a><a href="/video.html">Video</a><a href="/photo-tools.html">Restore</a><a href="/shared-images.html">Shared Images</a><a href="/slideshow.html">Slide Show</a><a href="/admin.html" hidden>Admin</a></nav>
+  <section class="panel video-composer" aria-labelledby="videoTitle">
+    <div class="generation-composer-heading"><div><span class="generation-eyebrow">AI VIDEO STUDIO</span><h2 id="videoTitle">A little motion. A new story.</h2></div><span class="generation-autosave">✓ Saved automatically</span></div>
+    <form id="videoForm">
+      <div class="generation-prompt-editor"><label for="videoPrompt">Describe the scene and movement</label><textarea id="videoPrompt" maxlength="2000" rows="3" required placeholder="Gentle waves roll onto a quiet beach at sunset. The camera slowly pans along the shore, warm cinematic light…"></textarea><div class="generation-prompt-footer"><span class="video-prompt-tip">Include subject motion, camera movement, and lighting.</span><span id="videoPromptCount">0 / 2,000</span></div></div>
+      <details class="generation-negative" id="videoNegativeDetails"><summary>Negative prompt <span>(optional)</span></summary><label for="videoNegative">What should the video avoid?</label><textarea id="videoNegative" rows="2" maxlength="2000" placeholder="Blur, flicker, shaky camera, unwanted text…"></textarea></details>
+      <div class="video-reference"><button id="videoPhotoPick" type="button" class="ghost">＋ Starting photo</button><input id="videoPhotoFile" class="generation-reference-input" type="file" accept="image/jpeg,image/png,image/webp,image/tiff" aria-label="Upload starting photo" tabindex="-1"><select id="videoPhotoLibrary" aria-label="Starting photo from Library"><option value="">Choose from Library…</option></select><div id="videoPhotoPreview" hidden><img id="videoPhotoImage" alt="Starting photo"><span id="videoPhotoName"></span><button id="videoPhotoRemove" type="button" class="ghost" aria-label="Remove starting photo">×</button></div></div>
+      <div class="video-settings"><label>Video model<select id="videoModel" disabled><option value="">Checking installed models…</option></select></label><label>Frame<select id="videoRatio"><option value="auto" disabled>Match photo</option><option value="16:9" selected>Landscape · 16:9</option><option value="9:16">Portrait · 9:16</option><option value="1:1">Square · 1:1</option></select></label><label>Length<select id="videoDuration"><option value="2">2 seconds</option><option value="3" selected>3 seconds</option><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="60">60 seconds</option></select></label><button id="videoSubmit" type="submit" disabled>✦ Generate video</button></div>
+      <p id="videoModelHint" class="video-model-hint">Checking the AI server’s installed video models…</p><p class="video-save-note">Silent MP4 clips · Longer videos use connected sections · Private to your account</p>
+    </form>
+    <p id="videoStatus" role="status" aria-live="polite"></p>
+  </section>
+  <section class="video-history" id="videoHistory" aria-labelledby="videoHistoryTitle"><div class="panel-head"><div><h2 id="videoHistoryTitle">Your videos <span id="videoHistoryCount"></span></h2><p id="videoHistorySummary" role="status" aria-live="polite">Loading your videos…</p></div><button type="button" id="videoRefresh" class="ghost" aria-label="Refresh videos" disabled>↻</button></div><div id="videoResults" aria-busy="true"></div></section>
+</main>
+<dialog id="videoDelete" class="generation-delete-dialog" aria-labelledby="videoDeleteTitle"><h2 id="videoDeleteTitle">Delete this video?</h2><p>This permanently removes the saved clip from your account.</p><p id="videoDeleteError" role="alert"></p><div><button type="button" id="videoDeleteCancel" class="ghost">Cancel</button><button type="button" id="videoDeleteAccept" class="danger">Delete video</button></div></dialog>
+<script src="/video.js?v=__ASSET_VERSION__"></script>
+</body></html>
