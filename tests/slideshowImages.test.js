@@ -22,22 +22,49 @@ test('builder uses only the thumbnail and falls back when missing', () => {
   assert.equal(image.onerror, null);
 });
 
-test('playback upgrades the thumbnail and ignores a previous slide finishing late', () => {
+test('playback upgrades the thumbnail and ignores a previous slide finishing late', async () => {
   const { load, downloads, image } = setup();
-  load(image, { path: '/uploads/first.png' }, true);
-  load(image, { path: '/uploads/second.png', thumbnail_path: '/uploads/icons/second.jpg' }, true);
+  const first = load(image, { path: '/uploads/first.png' }, true);
+  const second = load(image, { path: '/uploads/second.png', thumbnail_path: '/uploads/icons/second.jpg' }, true);
   downloads[0].onload();
+  await first;
   assert.equal(image.src, '/uploads/icons/second.jpg');
   downloads[1].onload();
+  await second;
   assert.equal(image.src, '/uploads/second.png');
   assert.equal(image.dataset.preview, 'false');
 });
 
-test('embedded and external photos load without inventing thumbnail URLs', () => {
+test('embedded and external photos load without inventing thumbnail URLs', async () => {
   for (const path of ['data:image/png;base64,AAAA', 'https://example.test/photo.png']) {
     const { load, downloads, image } = setup();
-    load(image, { src: path }, true);
+    const ready = load(image, { src: path }, true);
+    assert.equal(downloads[0].src, path);
+    downloads[0].onload(); await ready;
     assert.equal(image.src, path);
-    assert.equal(downloads.length, 0);
+    assert.equal(downloads.length, 1);
   }
+});
+
+test('advancing retains the previous decoded image until the next photo is ready', async () => {
+  const { load, downloads, image } = setup();
+  let ready = load(image, { path: '/uploads/first.png' }, true);
+  downloads[0].onload(); await ready;
+  ready = load(image, { path: '/uploads/second.png' }, true);
+  assert.equal(image.src, '/uploads/first.png');
+  downloads[1].onload(); await ready;
+  assert.equal(image.src, '/uploads/second.png');
+  await load(image, { path: '/uploads/second.png' }, true);
+  assert.equal(downloads.length, 2);
+  await load(image, { path: '/uploads/first.png' }, true);
+  assert.equal(image.src, '/uploads/first.png');
+  assert.equal(downloads.length, 2);
+});
+
+test('grid images can wait for decoding without showing thumbnails first', async () => {
+  const { load, downloads, image } = setup();
+  const ready = load(image, { path: '/uploads/photo.png' }, true, { previewFirst: false });
+  assert.equal(image.src, undefined);
+  downloads[0].onload(); await ready;
+  assert.equal(image.src, '/uploads/photo.png');
 });

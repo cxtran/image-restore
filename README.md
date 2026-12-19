@@ -1,7 +1,7 @@
 # Photo Studio
 
 Create new images from text, enhance existing photos, and restore older photographs.
-The **Generate** workspace offers FLUX.2 Klein 4B and Qwen Image on the configured `COMFYUI_URL`,
+The **Generate** workspace offers a curated model list on the configured `COMFYUI_URL`,
 without requiring a source photo. Choose a prompt, aspect ratio and 1–4 images.
 Completed results are automatically saved as new photos in **Your Images**, with
 their prompt, model and seed recorded. A background worker saves completed jobs
@@ -14,7 +14,14 @@ The Qwen generation checkpoint is separate from the Qwen Image Edit restoration 
 Generate also accepts an optional reference photo. The upload is kept in Your Images;
 each new result is saved separately. Klein uses reference conditioning, while Qwen
 switches to the existing Image Edit 2511 workflow and its Lightning LoRA. The selected
-aspect ratio controls the new output without cropping or overwriting the reference.
+aspect ratio controls the new output without overwriting the reference. Other models
+use image-to-image sampling, fitting the working reference to the chosen output size.
+
+The dropdown groups installed options into general/photography (Klein, Z-Image Turbo,
+FLUX.1 Dev, SDXL), text/design (Qwen, Ovis), portrait/realism checkpoints, and art
+(DreamShaper, Protogen Anime). `/api/generations/models` checks model/encoder/VAE files
+and hides incomplete setups. SD 1.5 checkpoints use smaller native output presets.
+Inventory and workflow-schema checks confirm compatibility, not comparative image quality.
 #
 
 This app is structured similarly to `lotus-memories-db`:

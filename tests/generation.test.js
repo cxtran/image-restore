@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 const sharp = require('sharp');
 const { buildGenerationWorkflow } = require('../utils/generationWorkflow');
 const { createGenerationController } = require('../controllers/generationController');
+const generationModels = require('../public/generation-models');
 
 test('text-to-image workflow has no uploaded image or restoration guidance', () => {
   const graph = buildGenerationWorkflow({ prompt: 'A lake at sunrise', width: 1280, height: 720, seed: 123 }, 'job');
@@ -50,6 +51,30 @@ test('both models accept a reference without restoration instructions and honor 
 });
 
 function response() { return { code: 200, status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; } }; }
+
+test('all curated model workflows connect their nodes for text and reference inputs', () => {
+  for (const model of generationModels) for (const referenceImage of [undefined, 'reference.png']) {
+    const graph = buildGenerationWorkflow({ prompt: 'A mountain lake', width: 512, height: 512, seed: 123, model: model.id, referenceImage }, 'test');
+    assert.equal(graph['19'].class_type, 'SaveImage');
+    for (const node of Object.values(graph)) for (const input of Object.values(node.inputs)) if (Array.isArray(input)) assert.ok(graph[input[0]], `${model.id}: link ${input[0]} exists`);
+    assert.equal(!!graph['1'], !!referenceImage);
+    if (model.family === 'sd15') assert.equal(graph['3'].inputs.ckpt_name, model.checkpoint);
+  }
+});
+
+test('model inventory filters out incomplete models and caches its server check', async () => {
+  let calls = 0;
+  const controller = createGenerationController({ db: {}, client: { get: async url => {
+    calls++;
+    const type = url.split('/').pop();
+    return { data: { [type]: { input: { required: type === 'CheckpointLoaderSimple' ? { ckpt_name: [['sd_xl_base_1.0.safetensors']] } : {} } } } };
+  } } });
+  const first = response(); await controller.models({}, first);
+  assert.deepEqual(first.body.map(model => model.id), ['sdxl']);
+  const requestCount = calls;
+  const second = response(); await controller.models({}, second);
+  assert.equal(calls, requestCount);
+});
 
 test('generation saves a new original and version once, preserves ownership, and resumes idempotently', async t => {
   const uploads = await fs.mkdtemp(path.join(os.tmpdir(), 'photo-generation-'));

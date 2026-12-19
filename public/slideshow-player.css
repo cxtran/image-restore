@@ -1,0 +1,62 @@
+/* Photos occupy the viewport. Controls and captions float above them. */
+html:has(.slideshow-player-body) { scrollbar-gutter:auto; }
+body.slideshow-player-body { overflow:hidden; background:#070709; color:#f4f4f6; }
+.slideshow-player-body .player-stage,
+.slideshow-player-body.toolbar-collapsed .player-stage { position:fixed; inset:0; width:100%; height:100%; height:100dvh; box-sizing:border-box; padding:0; gap:0; overflow:hidden; }
+.slideshow-player-body .player-media { margin:0; padding:0; width:100%; height:100%; }
+.slideshow-player-body .player-image,
+.slideshow-player-body .player-grid-image { display:block; margin:auto; padding:0; border:0; border-radius:0; box-shadow:none; background:transparent; object-fit:contain; }
+.slideshow-player-body .player-image { width:100%; height:100%; }
+.slideshow-player-body .player-grid { margin:0; padding:0; height:100%; }
+.slideshow-player-body .player-grid.layout-title { gap:0; }
+.slideshow-player-body .player-grid.layout-mansory { column-gap:0; }
+.slideshow-player-body .player-grid-item { border:0; border-radius:0; box-shadow:none; background:transparent; padding:0; }
+.slideshow-player-body .player-grid.layout-mansory .player-grid-item { margin:0; }
+.slideshow-player-body .player-grid.layout-mansory .player-grid-image { width:100%; height:auto; }
+.slideshow-player-body .player-meta { position:absolute; left:12px; bottom:12px; z-index:4; max-width:calc(100% - 24px); padding:5px 9px; border-radius:7px; background:#10101699; color:#ffffffc9; font-size:11px; font-weight:400; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; pointer-events:none; }
+.slideshow-player-body.toolbar-collapsed .player-meta { display:none; }
+.slideshow-player-body .player-toolbar { inset:12px 62px auto 12px; width:max-content; max-width:calc(100vw - 74px); box-sizing:border-box; display:flex; flex-wrap:nowrap; align-items:center; gap:6px; padding:7px; border:1px solid #ffffff25; border-radius:16px; background:#15151ee8; box-shadow:0 8px 32px #0004; backdrop-filter:blur(14px); overflow:visible; }
+.slideshow-player-body .player-toolbar .player-name { max-width:180px; margin:0 8px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:#f2f2f6; font-size:12px; font-weight:600; }
+.player-transport { display:flex; align-items:center; gap:4px; }
+.slideshow-player-body .player-toolbar button,
+.slideshow-player-body .player-settings > summary { display:grid; place-items:center; flex:none; width:36px; height:36px; min-height:36px; padding:0; border:1px solid #ffffff20; border-radius:10px; background:#ffffff0b; color:white; font-size:18px; line-height:1; cursor:pointer; box-shadow:none; }
+.slideshow-player-body .player-toolbar #togglePlay { background:#ffffff20; border-color:#ffffff50; }
+.slideshow-player-body .player-toolbar button:hover,
+.slideshow-player-body .player-settings > summary:hover { background:#ffffff24; }
+.slideshow-player-body .player-toolbar button:focus-visible,
+.slideshow-player-body .player-settings > summary:focus-visible { outline:2px solid #ddd; outline-offset:2px; }
+.player-settings > summary { list-style:none; }
+.player-settings > summary::-webkit-details-marker { display:none; }
+.player-settings[open] > summary { background:#ffffff20; }
+.player-settings-panel { position:absolute; top:calc(100% + 10px); left:0; z-index:40; width:min(390px,calc(100vw - 24px)); max-height:calc(100dvh - 94px); box-sizing:border-box; display:grid; grid-template-columns:1fr 1fr; gap:14px; padding:18px; border:1px solid #ffffff25; border-radius:16px; background:#1b1b25f7; box-shadow:0 12px 36px #0006; overflow-y:auto; }
+.slideshow-player-body .player-settings-panel label { display:flex; flex-direction:column; align-items:stretch; gap:6px; min-width:0; color:#ccc9da; font-size:11px; }
+.slideshow-player-body .player-settings-panel input,
+.slideshow-player-body .player-settings-panel select { width:100%; min-width:0; min-height:36px; box-sizing:border-box; padding:7px 9px; border:1px solid #ffffff25; border-radius:8px; background:#111119; color:#f3f1fc; font-size:12px; }
+.slideshow-player-body .player-toolbar-fab { top:12px; right:12px; width:40px; height:40px; border:1px solid #ffffff30; border-radius:12px; box-shadow:0 4px 18px #0004; background:#15151ee8; color:#fff; font-size:19px; }
+.slideshow-player-body .player-toolbar-fab:hover { background:#343044; }
+.slideshow-player-body .player-caption-overlay { bottom:42px; border:0; background:#101016b3; color:#f4f4f6; font-size:13px; }
+.slideshow-player-body.toolbar-collapsed .player-caption-overlay { bottom:14px; }
+.slideshow-player-body .player-toolbar,
+.slideshow-player-body .player-toolbar-fab { transition:opacity 180ms ease,visibility 180ms ease,transform 180ms ease; }
+.slideshow-player-body.toolbar-collapsed .player-toolbar { visibility:hidden; }
+.slideshow-player-body .player-toolbar,
+.slideshow-player-body .player-toolbar-fab { filter:grayscale(1); }
+.slideshow-player-body .player-toolbar button,
+.slideshow-player-body .player-settings > summary,
+.slideshow-player-body .player-toolbar-fab { font-family:"Segoe UI Symbol","Apple Symbols",sans-serif; font-variant-emoji:text; }
+.slideshow-player-body .player-toolbar-fab { background:#17171acc; color:#ddd; box-shadow:none; border-color:#ffffff30; font-size:23px; }
+@media(max-width:700px) {
+ .slideshow-player-body .player-toolbar .player-name { max-width:110px; }
+}
+@media(max-width:540px) {
+ .slideshow-player-body .player-toolbar { inset:8px 54px auto 8px; max-width:calc(100vw - 62px); gap:3px; padding:5px; border-radius:13px; }
+ .slideshow-player-body .player-toolbar .player-name { display:none; }
+ .slideshow-player-body .player-toolbar button,.slideshow-player-body .player-settings > summary { width:32px; height:34px; min-height:34px; font-size:17px; }
+ .player-transport { gap:2px; }
+ .slideshow-player-body .player-toolbar-fab { top:8px; right:8px; width:38px; height:38px; }
+ .player-settings-panel { max-width:calc(100vw - 16px); }
+}
+@media(prefers-reduced-motion:reduce) {
+ .slideshow-player-body .player-toolbar,.slideshow-player-body .player-toolbar-fab { transition:none; }
+ .slideshow-player-body .effect-fade,.slideshow-player-body .effect-zoom,.slideshow-player-body .effect-slide { animation:none; }
+}

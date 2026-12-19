@@ -64,6 +64,8 @@ function getAssetVersion() {
     'slideshow-builder.js',
     'slideshow-images.js',
     'slideshow-player.js',
+    'slideshow-player.css',
+    'slideshow-controls.js',
     'slideshow-player-offline.js',
     'styles.css',
     'restoration.js',

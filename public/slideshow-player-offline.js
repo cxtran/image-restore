@@ -116,8 +116,8 @@ function applyNativeResolutionLimit(imgEl) {
       return;
     }
     if (!imgEl.naturalWidth || !imgEl.naturalHeight) return;
-    imgEl.style.maxWidth = `${imgEl.naturalWidth}px`;
-    imgEl.style.maxHeight = `${imgEl.naturalHeight}px`;
+    imgEl.style.maxWidth = `${Number(imgEl.dataset.intrinsicWidth) || imgEl.naturalWidth}px`;
+    imgEl.style.maxHeight = `${Number(imgEl.dataset.intrinsicHeight) || imgEl.naturalHeight}px`;
   };
   if (!imgEl.__nativeLimitBound) {
     imgEl.addEventListener('load', update);
@@ -128,9 +128,9 @@ function applyNativeResolutionLimit(imgEl) {
 
 function getEffectiveMansorySize() {
   if (state.mansorySizeMode === 'custom') return state.mansorySize;
-  const usableWidth = Math.max(320, window.innerWidth - 80);
+  const usableWidth = Math.max(1, window.innerWidth);
   const targetCols = Math.max(2, Math.min(6, Math.round(usableWidth / 300)));
-  return Math.max(120, Math.min(520, Math.round((usableWidth - ((targetCols - 1) * 10)) / targetCols)));
+  return Math.max(120, Math.min(520, Math.round(usableWidth / targetCols)));
 }
 
 function syncMansorySizeControlState() {
@@ -145,9 +145,9 @@ function getPageSize() {
     return Math.max(1, state.titleRows * state.titleCols);
   }
   if (state.layout === 'mansory') {
-    const usableWidth = Math.max(320, window.innerWidth - 80);
+    const usableWidth = Math.max(1, window.innerWidth);
     const size = getEffectiveMansorySize();
-    const cols = Math.max(1, Math.floor(usableWidth / (size + 14)));
+    const cols = Math.max(1, Math.floor(usableWidth / size));
     return Math.max(1, cols * 2);
   }
   return 1;
@@ -168,12 +168,14 @@ function getSlidePath(slide) {
 }
 
 function renderSingleSlide() {
+  if (slideGridEl) slideGridEl.dataset.signature = '';
   const slide = config.slides[state.index];
   if (!slide) return;
-  loadSlideshowImage(slideImageEl, slide, true);
+  loadSlideshowImage(slideImageEl, slide, true).then(changed => {
+    if (changed) { applyNativeResolutionLimit(slideImageEl); applyEffect(); }
+  });
   slideImageEl.alt = String(slide.name || 'slide');
   applyNativeResolutionLimit(slideImageEl);
-  applyEffect();
   slideMetaEl.textContent = `${state.index + 1}/${config.slides.length} ${slide.name ? `| ${slide.name}` : ''}`;
   if (state.showCaption && slide.caption) {
     slideCaptionEl.hidden = false;
@@ -187,11 +189,15 @@ function renderSingleSlide() {
 function renderGridSlides() {
   if (!slideGridEl) return;
   const visible = buildVisibleSlides();
-  slideGridEl.innerHTML = '';
+  const signature = JSON.stringify([state.layout, state.effect, state.showCaption, visible.map(({ slide }) => [slide.path || slide.src, slide.caption])]);
   slideGridEl.className = `player-grid layout-${state.layout}`;
   slideGridEl.style.setProperty('--title-cols', String(state.titleCols));
   slideGridEl.style.setProperty('--title-rows', String(state.titleRows));
   slideGridEl.style.setProperty('--mansory-size', `${getEffectiveMansorySize()}px`);
+  if (slideGridEl.dataset.signature === signature) return;
+  slideGridEl.dataset.signature = signature;
+  const fragment = document.createDocumentFragment();
+  const loading = [];
 
   visible.forEach(({ slide }) => {
     if (!slide) return;
@@ -199,7 +205,7 @@ function renderGridSlides() {
     card.className = 'player-grid-item';
     const img = document.createElement('img');
     img.className = `player-grid-image effect-${state.effect}`;
-    loadSlideshowImage(img, slide, true);
+    loading.push(loadSlideshowImage(img, slide, true, { previewFirst: false }));
     img.alt = String(slide.name || 'slide');
     applyNativeResolutionLimit(img);
     card.appendChild(img);
@@ -210,7 +216,13 @@ function renderGridSlides() {
       cap.textContent = String(slide.caption);
       card.appendChild(cap);
     }
-    slideGridEl.appendChild(card);
+    fragment.appendChild(card);
+  });
+
+  Promise.all(loading).then(() => {
+    if (slideGridEl.dataset.signature !== signature || state.layout === 'single') return;
+    slideGridEl.replaceChildren(fragment);
+    slideGridEl.querySelectorAll('img').forEach(applyNativeResolutionLimit);
   });
 
   const first = visible[0]?.idx ?? 0;
@@ -232,8 +244,16 @@ function updateLayoutUI() {
 function setToolbarCollapsed(collapsed) {
   const next = Boolean(collapsed);
   document.body.classList.toggle('toolbar-collapsed', next);
+  document.getElementById('playerToolbar').inert = next;
+  const settings = document.getElementById('playerSettings');
+  if (next && settings) settings.open = false;
   if (toolbarToggleCollapseEl) toolbarToggleCollapseEl.hidden = next;
   if (toolbarToggleExpandEl) toolbarToggleExpandEl.hidden = !next;
+  toolbarToggleCollapseEl?.setAttribute('aria-expanded', String(!next));
+  toolbarToggleExpandEl?.setAttribute('aria-expanded', String(!next));
+  const focused = document.activeElement;
+  if (next && (document.getElementById('playerToolbar').contains(focused) || focused === toolbarToggleCollapseEl)) toolbarToggleExpandEl?.focus();
+  else if (!next && focused === toolbarToggleExpandEl) toolbarToggleCollapseEl?.focus();
 }
 
 function renderSlide() {
@@ -257,7 +277,10 @@ function restartTimer() {
 
 function setPlaying(next) {
   state.playing = Boolean(next);
-  togglePlayEl.textContent = state.playing ? 'Pause' : 'Play';
+  togglePlayEl.textContent = state.playing ? '⏸︎' : '▶︎';
+  togglePlayEl.setAttribute('aria-label', state.playing ? 'Pause slideshow' : 'Play slideshow');
+  togglePlayEl.title = state.playing ? 'Pause slideshow' : 'Play slideshow';
+  togglePlayEl.setAttribute('aria-pressed', String(state.playing));
   restartTimer();
 }
 
@@ -291,6 +314,7 @@ speedInputEl.addEventListener('change', () => {
 });
 effectInputEl.addEventListener('change', () => {
   state.effect = String(effectInputEl.value || 'fade');
+  if (state.layout === 'single') { applyEffect(); return; }
   renderSlide();
 });
 themeInputEl?.addEventListener('change', () => {
@@ -330,10 +354,12 @@ musicToggleEl.addEventListener('click', () => {
   state.musicOn = !state.musicOn;
   if (state.musicOn) {
     startMusic();
-    musicToggleEl.textContent = 'Music On';
+    musicToggleEl.textContent = '🔊︎';
+    musicToggleEl.setAttribute('aria-label', 'Turn music off'); musicToggleEl.title = 'Turn music off'; musicToggleEl.setAttribute('aria-pressed', 'true');
   } else {
     bgmEl.pause();
-    musicToggleEl.textContent = 'Music Off';
+    musicToggleEl.textContent = '🔇︎';
+    musicToggleEl.setAttribute('aria-label', 'Turn music on'); musicToggleEl.title = 'Turn music on'; musicToggleEl.setAttribute('aria-pressed', 'false');
   }
 });
 fullscreenBtnEl.addEventListener('click', () => {
@@ -361,11 +387,38 @@ backBtnEl?.addEventListener('click', () => {
   }
   window.location.href = '/slideshow.html';
 });
+const playerSettingsEl = document.getElementById('playerSettings');
+playerNameEl.title = playerNameEl.textContent;
+if (!state.musicTracks.length) {
+  musicToggleEl.disabled = true;
+  musicToggleEl.title = 'No music selected';
+  musicToggleEl.setAttribute('aria-label', 'No music selected');
+}
+document.addEventListener('fullscreenchange', () => {
+  const active = Boolean(document.fullscreenElement);
+  fullscreenBtnEl.textContent = '⛶';
+  fullscreenBtnEl.title = active ? 'Exit fullscreen' : 'Enter fullscreen';
+  fullscreenBtnEl.setAttribute('aria-label', fullscreenBtnEl.title);
+});
+document.addEventListener('click', event => {
+  if (playerSettingsEl?.open && !playerSettingsEl.contains(event.target)) playerSettingsEl.open = false;
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && playerSettingsEl?.open) {
+    playerSettingsEl.open = false; playerSettingsEl.querySelector('summary').focus();
+    return;
+  }
+  if (event.target.closest('input,select,textarea,button,summary,a')) return;
+  if (event.key === 'ArrowLeft') { event.preventDefault(); move(-1); }
+  else if (event.key === 'ArrowRight') { event.preventDefault(); move(1); }
+  else if (event.key === ' ') { event.preventDefault(); setPlaying(!state.playing); }
+});
+
 window.addEventListener('resize', () => {
   if (state.layout === 'mansory') renderSlide();
 });
 
 renderSlide();
 applyTheme();
-setToolbarCollapsed(false);
+setToolbarCollapsed(true);
 setPlaying(true);
