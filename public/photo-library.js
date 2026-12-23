@@ -109,6 +109,18 @@
     };
     editDialog.showModal(); (input || el('photoLibraryDialogCancel')).focus();
   }
+  function reusePromptAction(version) {
+    const reusePrompt = document.createElement('button'); reusePrompt.type = 'button';
+    reusePrompt.onclick = () => {
+      try {
+        sessionStorage.setItem('photoStudio.reusePrompt', JSON.stringify({prompt:version.prompt}));
+        location.href = '/generate.html?reusePrompt=1';
+      } catch (_) { el('photoLibraryStatus').textContent = text('Could not open this prompt. Please allow browser storage and try again.', 'Không thể mở mô tả. Vui lòng cho phép lưu trữ trình duyệt và thử lại.'); }
+    };
+    reusePrompt.disabled = typeof version.prompt !== 'string' || !version.prompt.trim();
+    actionIcon(reusePrompt, '🔄', reusePrompt.disabled ? text('No saved prompt for this version', 'Phiên bản này không có mô tả đã lưu') : text('Reuse prompt', 'Dùng lại mô tả'));
+    return reusePrompt;
+  }
   function photoActions(photo, version) {
     const more = document.createElement('details'); more.className = 'photo-library-more';
     const toggle = document.createElement('summary'); toggle.textContent = '⋯'; toggle.setAttribute('aria-label', `${text('Photo actions', 'Thao tác ảnh')}: ${photo.original_name}`);
@@ -182,7 +194,7 @@
     const restore = document.createElement('a'); restore.href = `/photo-tools.html?photo=${photo.id}`; restore.textContent = text('Restore', 'Khôi phục');
     actionIcon(versions, photo.versions?.length > 1 ? '🗂️' : '🖼️', versions.textContent);
     actionIcon(save, '📥', save.textContent); actionIcon(restore, '🪄', restore.textContent);
-    actions.append(versions, save, restore, photoActions(photo, version)); copy.append(title, detail);
+    actions.append(versions, save, restore, reusePromptAction(version), photoActions(photo, version)); copy.append(title, detail);
     const favorite = document.createElement('button'); favorite.type = 'button'; favorite.setAttribute('aria-pressed', String(!!photo.is_favorite));
     actionIcon(favorite, photo.is_favorite ? '⭐' : '🤍', photo.is_favorite ? text('Remove favorite', 'Bỏ yêu thích') : text('Add favorite', 'Yêu thích'));
     favorite.onclick = async () => { favorite.disabled = true; try { await jsonRequest('/api/images/bulk', 'POST', {ids:[photo.id],action:photo.is_favorite ? 'unfavorite' : 'favorite'}); photo.is_favorite = !photo.is_favorite; render(); } catch (error) { el('photoLibraryStatus').textContent = error.message; favorite.disabled = false; } };
@@ -238,7 +250,7 @@
         loadSlideshowImage(thumb, { path: saved.file_path, thumbnail_path: photoThumbnailPath(photo, saved.file_path) }); button.append(thumb);
         button.onclick = () => window.LibraryPhotoViewer.open({ row: photo, filePath: saved.file_path, download });
         const row = document.createElement('div'); const label = document.createElement('span'); label.textContent = `${text('Version', 'Phiên bản')} ${saved.version_num}`;
-        row.append(label, photoActions(photo, saved)); tile.append(button, row); gallery.append(tile);
+        row.append(label, reusePromptAction(saved), photoActions(photo, saved)); tile.append(button, row); gallery.append(tile);
       });
       if (layout === 'list') {
         const otherVersions = document.createElement('details'); otherVersions.className = 'photo-library-other-versions';

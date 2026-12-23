@@ -568,5 +568,17 @@
       if (Array.isArray(installed)) { populateModels(installed); if (!installed.length) status('No image models are currently available. Refresh the page after a model is connected.', 'error'); }
     } catch (_) { status('Model availability could not be checked. You can still try the selected model.', 'error'); }
     await refreshHistory(); initializing = false; syncComposer();
+    if (new URLSearchParams(location.search).get('reusePrompt') === '1') {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem('photoStudio.reusePrompt') || 'null');
+        sessionStorage.removeItem('photoStudio.reusePrompt');
+        if (typeof saved?.prompt === 'string' && saved.prompt.trim()) {
+          el('generationPrompt').value = saved.prompt.slice(0,2000); resetPromptRegeneration();
+          syncComposer(); saveDraft(); el('generationPrompt').focus();
+          status(document.documentElement.lang === 'vi' ? 'Đã nạp mô tả. Chỉnh sửa hoặc tạo ảnh khi sẵn sàng.' : 'Prompt loaded from Library. Edit it or generate when ready.');
+        }
+        const url = new URL(location.href); url.searchParams.delete('reusePrompt'); history.replaceState(null,'',url);
+      } catch (_) { status('Could not load the saved prompt. Return to Library and try again.','error'); }
+    }
   })();
 })();

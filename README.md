@@ -28,14 +28,15 @@ The ComfyUI host needs the same Klein model, text encoder and VAE as restoration
 Qwen text-to-image additionally requires `qwen_image_fp8_e4m3fn.safetensors`,
 `qwen_2.5_vl_7b_fp8_scaled.safetensors`, and `qwen_image_vae.safetensors`.
 
-Qwen text-only jobs use 50 sampling steps at CFG 4 and native-scale, VAE-aligned
-resolutions (1328 px square, up to 1664 px on the long side). This quality profile
-is slower than the previous 20-step, smaller-image profile. Reference-guided Qwen
+Qwen text-only jobs use 20 sampling steps at CFG 4 and native-scale, VAE-aligned
+resolutions (1328 px square, up to 1664 px on the long side). This balanced profile
+uses 60% fewer sampling steps than the previous 50-step profile while preserving
+resolution and guidance. Actual elapsed time also depends on model loading and the queue. Reference-guided Qwen
 Image Edit keeps its separate four-step Lightning workflow. The app does not add
 color washes or blend source images into text-only results. Existing artifacts
 are part of the saved image; regenerate to use the updated profile. These settings
-follow the [Qwen-Image model card](https://huggingface.co/Qwen/Qwen-Image), with
-four-by-three sizes rounded to preserve the ratio and 16-pixel VAE alignment.
+use the [Comfy Qwen workflow's 20-step baseline](https://comfy.org/hub/workflows/qwen-image-text-to-image-d6bda294b8ec/)
+and native-scale sizes, with four-by-three sizes rounded to preserve the ratio and 16-pixel VAE alignment.
 The Qwen generation checkpoint is separate from the Qwen Image Edit restoration model.
 Generate also accepts an optional reference photo. The upload is kept in Library;
 each new result is saved separately. Klein uses reference conditioning, while Qwen

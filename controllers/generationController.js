@@ -157,7 +157,7 @@ function createGenerationController(deps = {}) {
       if (Number(pending.count) >= 4) throw fail(429, 'Wait for your current images to finish before generating more.');
       const id = crypto.randomUUID(), [width, height] = sizes[ratio];
       const settings = { prompt, negative_prompt, aspect_ratio: ratio, width, height, seed: crypto.randomInt(0, 2147483647), model, batch_id: batchId, batch_index: batchIndex };
-      if (model === 'qwen') settings.sampling_profile = referenceId === null ? 'qwen-native-50' : 'qwen-edit-lightning-4';
+      if (model === 'qwen') settings.sampling_profile = referenceId === null ? 'qwen-balanced-20' : 'qwen-edit-lightning-4';
       let referenceImage;
       if (referenceId !== null) {
         const source = await ownedImages.get(req.user.id, referenceId, 'original');

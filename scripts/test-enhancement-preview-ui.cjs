@@ -24,6 +24,18 @@ async function main(){
     await page.goto('http://studio.test/photo-tools.html');
     assert.deepEqual(errors,[]);
     await page.waitForFunction(()=>!!window.ImageEnhancement);
+    await page.waitForFunction(()=>document.querySelector('#libraryScanTask small'));
+    assert.equal(await page.locator('.site-nav-label').filter({hasText:/^Restore$/}).count(),1);
+    assert.equal(await page.locator('#restoreModal').isVisible(),false);
+    assert.equal(await page.locator('.library-task-grid > button').count(),4);
+    assert.equal(await page.locator('.photo-tools-source-actions #libraryUploadTask').count(),1);
+    await page.locator('#photoToolsSource').selectOption('1');
+    await page.locator('#libraryRestoreTask').click();
+    assert.equal(await page.locator('#restoreAction').inputValue(),'restore');
+    await page.evaluate(()=>window.ImageEnhancement.close());
+    await page.setViewportSize({width:390,height:844});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    await page.setViewportSize({width:1440,height:1000});
     await page.evaluate(photo=>window.ImageEnhancement.open(photo),photo);
     await page.waitForFunction(()=>document.getElementById('restoreBefore').naturalWidth>0);
     await page.evaluate(()=>{const image=document.getElementById('restoreAfter');image.src='/uploads/result.svg';document.getElementById('restoreAfterPlaceholder').hidden=true;});

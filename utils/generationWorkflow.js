@@ -70,7 +70,7 @@ function buildAdditionalWorkflow({ prompt, negative_prompt, width, height, seed,
   }
   return graph;
 }
-function buildQwenGenerationWorkflow({ prompt, negative_prompt, width, height, seed, steps = 50, cfg = 4 }, id) {
+function buildQwenGenerationWorkflow({ prompt, negative_prompt, width, height, seed, steps = 20, cfg = 4 }, id) {
   const node = (class_type, inputs) => ({ class_type, inputs });
   return {
     '3': node('UNETLoader', { unet_name: 'qwen_image_fp8_e4m3fn.safetensors', weight_dtype: 'default' }),

@@ -152,7 +152,7 @@
         '/generate.html': ['Create something new', 'Sáng tạo ảnh mới', 'Create from a prompt, with an optional reference photo.', 'Tạo ảnh từ mô tả, có thể thêm ảnh tham chiếu.'],
         '/video.html': ['Bring an idea to life', 'Biến ý tưởng thành chuyển động', 'Create a short video from a prompt or animate a photo.', 'Tạo video ngắn từ mô tả hoặc tạo chuyển động cho ảnh.'],
         '/library.html': ['Your image library', 'Thư viện ảnh của bạn', 'Your uploaded photos, restorations, and creations, together.', 'Ảnh tải lên, ảnh khôi phục và ảnh sáng tạo, trong một thư viện.'],
-        '/photo-tools.html': ['Bring your photos back to life', 'Mang sức sống trở lại cho ảnh', 'Your next restoration starts here.', 'Bắt đầu khôi phục ảnh tại đây.'],
+        '/photo-tools.html': ['Restore your photos', 'Khôi phục ảnh của bạn', 'Enhance, restore, and prepare your photos in one place.', 'Nâng cấp, khôi phục và chuẩn bị ảnh tại một nơi.'],
         '/shared-images.html': ['A little inspiration, shared', 'Cùng chia sẻ cảm hứng', 'Explore photos from your community.', 'Khám phá ảnh từ cộng đồng.'],
         '/slideshow.html': ['Your memories, in motion', 'Kỷ niệm của bạn, trong từng khung hình', 'Create a slideshow worth coming back to.', 'Tạo trình chiếu cho những kỷ niệm đáng nhớ.'],
         '/admin.html': ['Studio administration', 'Quản trị studio', 'Manage your workspace.', 'Quản lý không gian làm việc.'],
@@ -167,7 +167,7 @@
       eyebrow.textContent = text[0]; footer.textContent = 'Photo Studio · ' + text[1]; skip.textContent = text[2];
       nav.setAttribute('aria-label', vi ? 'Điều hướng chính' : 'Main navigation');
       navCaption.textContent = vi ? 'KHÔNG GIAN LÀM VIỆC' : 'WORKSPACE';
-      nav.querySelectorAll('a').forEach(link => { if (link === brand) return; const label = links[link.getAttribute('href')]; if (label) (link.querySelector('.site-nav-label') || link).textContent = label[vi ? 1 : 0]; if (link.getAttribute('href') === '/photo-tools.html') link.title = vi ? 'Khôi phục ảnh' : 'Restore image'; });
+      nav.querySelectorAll('a').forEach(link => { if (link === brand) return; const label = links[link.getAttribute('href')]; if (label) (link.querySelector('.site-nav-label') || link).textContent = label[vi ? 1 : 0]; if (link.getAttribute('href') === '/photo-tools.html') link.title = vi ? 'Khôi phục ảnh' : 'Restore photos'; });
       corner.setAttribute('aria-label',vi?'Ngôn ngữ và giao diện':'Language and theme');
       const languageLabel = language?.querySelector('label'); if (languageLabel) languageLabel.textContent = text[3];
       const themeLabel = theme?.querySelector('span'); if (themeLabel) themeLabel.textContent = text[4];

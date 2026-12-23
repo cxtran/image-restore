@@ -4,7 +4,7 @@
     { id: 'z-image', name: 'Z-Image Turbo', group: 'General & photography', description: 'Fast image generation, including realistic photography.', family: 'z-image', unet: 'z_image_turbo_bf16.safetensors', encoder: 'qwen_3_4b.safetensors', encoderType: 'lumina2', steps: 8, cfg: 1, sampler: 'res_multistep' },
     { id: 'flux-dev', name: 'FLUX.1 Dev', group: 'General & photography', description: 'Detailed images and photography; slower than distilled models.', family: 'flux', unet: 'flux1-dev.safetensors', steps: 20, cfg: 1 },
     { id: 'sdxl', name: 'SDXL 1.0', group: 'General & photography', description: 'Versatile images, scenes, and illustrations.', family: 'checkpoint', checkpoint: 'sd_xl_base_1.0.safetensors', steps: 25, cfg: 7 },
-    { id: 'qwen', name: 'Qwen Image', group: 'Text & design', description: 'High-quality rendering, text, and graphics; slower than fast models. Uses Image Edit with a reference.', family: 'qwen', steps:50, cfg:4,
+    { id: 'qwen', name: 'Qwen Image', group: 'Text & design', description: 'Balanced 20-step generation for text and graphics. Uses fast Image Edit with a reference.', family: 'qwen', steps:20, cfg:4,
       sizes:{ '1:1':[1328,1328], '4:3':[1472,1104], '3:4':[1104,1472], '16:9':[1664,928], '9:16':[928,1664] } },
     { id: 'ovis', name: 'Ovis Image 7B', group: 'Text & design', description: 'Text rendering and image composition.', family: 'ovis', unet: 'ovis_image_bf16.safetensors', encoder: 'ovis_2.5.safetensors', encoderType: 'ovis', steps: 20, cfg: 5 },
     { id: 'realistic-vision', name: 'Realistic Vision', group: 'Portraits & realism', description: 'Photographic images and portraits.', family: 'sd15', checkpoint: 'realisticVisionV60B1_v51HyperVAE.safetensors', steps: 25, cfg: 6 },

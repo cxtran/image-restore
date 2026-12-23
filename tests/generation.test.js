@@ -28,7 +28,7 @@ test('Qwen text-to-image uses its generation model, text conditioning, and empty
   assert.equal(graph['12'].class_type, 'EmptySD3LatentImage');
   assert.equal(graph['6'].inputs.text, 'A lake');
   assert.equal(graph['17'].inputs.seed, 7);
-  assert.equal(graph['17'].inputs.steps, 50);
+  assert.equal(graph['17'].inputs.steps, 20);
   assert.equal(graph['17'].inputs.cfg, 4);
   assert.equal(graph['17'].inputs.denoise, 1);
   assert.equal(Object.values(graph).some(node => ['LoadImage', 'ReferenceLatent', 'VAEEncode'].includes(node.class_type)), false);
@@ -52,7 +52,7 @@ test('both models accept a reference without restoration instructions and honor 
   }
 });
 
-test('Qwen native-quality presets are VAE-aligned and reference editing keeps its distinct sampler', () => {
+test('Qwen balanced presets are VAE-aligned and reference editing keeps its distinct sampler', () => {
   const definition = generationModels.find(model => model.id === 'qwen');
   for (const [ratio,[width,height]] of Object.entries(definition.sizes)) {
     assert.equal(width % 16,0); assert.equal(height % 16,0);
@@ -60,7 +60,7 @@ test('Qwen native-quality presets are VAE-aligned and reference editing keeps it
     const [rw,rh] = ratio.split(':').map(Number);
     assert.ok(Math.abs((width / height) / (rw / rh) - 1) < .015);
     const graph = buildGenerationWorkflow({prompt:'A blue ceramic cup in window light',width,height,seed:123,model:'qwen'},'quality');
-    assert.equal(graph['17'].inputs.steps,50); assert.equal(graph['17'].inputs.cfg,4);
+    assert.equal(graph['17'].inputs.steps,20); assert.equal(graph['17'].inputs.cfg,4);
     assert.deepEqual(graph['12'].inputs,{width,height,batch_size:1});
     assert.equal(graph['19'].inputs.images[0],'18');
   }
@@ -126,7 +126,7 @@ test('generation saves a new original and version once, preserves ownership, and
   assert.equal(start.code, 202);
   assert.equal(start.body.model, 'qwen');
   assert.deepEqual([start.body.width,start.body.height],[1472,1104]);
-  assert.equal(start.body.sampling_profile,'qwen-native-50');
+  assert.equal(start.body.sampling_profile,'qwen-balanced-20');
   assert.equal(start.body.negative_prompt, 'blur, watermarks');
   assert.equal(start.body.batch_id, body.batch_id);
   assert.equal(start.body.batch_index, 2);

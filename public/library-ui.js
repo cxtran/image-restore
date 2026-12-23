@@ -33,18 +33,25 @@
     window.ImageEnhancement.open(selected?{...selected,photo:selected.original_path.split('/').pop()}:undefined);
   });
   launchEditor.classList.add('library-task');
+  const restoreTask=document.createElement('button');restoreTask.type='button';restoreTask.id='libraryRestoreTask';
+  taskIcon(restoreTask,'M4 20l12-12M14 4l1-3 1 3 3 1-3 1-1 3-1-3-3-1M4 5h5M6 3v4');
+  restoreTask.addEventListener('click',()=>{
+    launchEditor.click();
+    const action=document.getElementById('restoreAction');action.value='restore';action.dispatchEvent(new Event('change',{bubbles:true}));
+  });
   const fileControls=upload.querySelector('.grid-3');fileControls.hidden=true;
-  primaryActions.append(uploadTask,launchEditor);
+  primaryActions.append(launchEditor,restoreTask);
   uploadControls.append(primaryActions);upload.append(uploadControls);
   if (document.body.classList.contains('page-photo-tools')) {
     const sourceLabel = document.createElement('label');
     sourceLabel.className = 'library-tools-source';
     const sourceText = document.createElement('span');
     const source = document.createElement('select'); source.id = 'photoToolsSource';
-    sourceLabel.append(sourceText, source); uploadControls.prepend(sourceLabel);
+    const sourceActions=document.createElement('div');sourceActions.className='photo-tools-source-actions';
+    sourceLabel.append(sourceText, source); sourceActions.append(uploadTask,sourceLabel);uploadControls.prepend(sourceActions);
     const syncSource = () => {
       const vi = document.documentElement.lang === 'vi';
-      sourceText.textContent = vi ? 'Ảnh để nâng cấp' : 'Photo to enhance';
+      sourceText.textContent = vi ? 'Chọn ảnh từ thư viện' : 'Choose from Library';
       source.setAttribute('aria-label', sourceText.textContent);
       source.replaceChildren(new Option(vi ? 'Tải ảnh mới hoặc chọn ảnh trong thư viện' : 'Upload a new photo or choose from your library', ''));
       for (const photo of state.images) source.add(new Option(photo.original_name || `Photo ${photo.id}`, String(photo.id)));
@@ -57,10 +64,10 @@
     new MutationObserver(syncSource).observe(document.documentElement, {attributes:true,attributeFilter:['lang']});
     syncSource();
     const back = document.createElement('a'); back.href = '/library.html'; back.className = 'library-tools-back';
-    back.textContent = 'Open library →'; uploadControls.append(back);
+    back.textContent = 'Open library →'; sourceActions.append(back);
     let restoreOpened = false;
     const openRestore = () => {
-      if (restoreOpened || !state.currentUser || !state.albumDataLoaded || !window.ImageEnhancement) return;
+      if (restoreOpened || !requestedRestorePhoto || !state.currentUser || !state.albumDataLoaded || !window.ImageEnhancement) return;
       restoreOpened = true;
       const editOriginal = new URLSearchParams(location.search).get('edit') === 'original';
       if (editOriginal) {
@@ -105,12 +112,18 @@
   panel.querySelector('.panel-head .btn-row').prepend(views);
   function sync() {
     const vi=document.documentElement.lang==='vi';
-    document.getElementById('uploadTitle').textContent=vi?'Khôi phục ảnh':'Restore image';
-    hint.textContent=vi?'Nâng cấp ảnh có sẵn. Chọn Tạo ảnh trong menu để sáng tạo ảnh mới.':'Enhance an existing photo, or choose Generate in the menu to create a new image.';
+    document.getElementById('uploadTitle').textContent=vi?'Bắt đầu với một ảnh':'Start with a photo';
+    hint.textContent=vi?'Tải ảnh lên hoặc chọn từ thư viện, sau đó chọn công cụ bên dưới.':'Upload a photo or choose one from your library, then select a tool below.';
     uploadTask.querySelector('span').textContent=vi?'Tải ảnh lên':'Upload photo';
     const batch=document.querySelector('#libraryBatchTask span'),scan=document.querySelector('#libraryScanTask span');
     if(batch)batch.textContent=vi?'Khôi phục hàng loạt':'Batch restore';if(scan)scan.textContent=vi?'Chuẩn bị ảnh quét':'Prepare a scan';
-    launchEditor.querySelector('span').textContent=vi?'Nâng cấp ảnh':'Image Enhancement';
+    launchEditor.querySelector('span').textContent=vi?'Nâng cấp ảnh':'Enhance photo';
+    restoreTask.querySelector('span').textContent=vi?'Khôi phục ảnh':'Restore photo';
+    for(const [id,en,vn] of [['openImageEnhancement','Improve detail, lighting, and color','Cải thiện chi tiết, ánh sáng và màu sắc'],['libraryRestoreTask','Repair damage and faded photos','Sửa hư hỏng và ảnh phai màu'],['libraryBatchTask','Process multiple photos together','Xử lý nhiều ảnh cùng lúc'],['libraryScanTask','Crop, straighten, and clean scans','Cắt, căn thẳng và làm sạch ảnh quét']]){
+      const button=document.getElementById(id);if(!button)continue;
+      let detail=button.querySelector('small');if(!detail){detail=document.createElement('small');button.append(detail);}detail.textContent=vi?vn:en;
+    }
+    const back=upload.querySelector('.library-tools-back');if(back)back.textContent=vi?'Mở thư viện →':'Open library →';
     description.textContent=vi?'Tất cả ảnh và phiên bản đã lưu, trong một thư viện.':'Your photos and saved versions, together in one library.';
     fields.forEach(([id,en,vn])=>{document.getElementById(id).parentElement.querySelector('span').textContent=vi?vn:en;});
     views.setAttribute('aria-label',vi?'Kiểu hiển thị':'Photo layout');
