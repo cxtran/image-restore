@@ -121,8 +121,13 @@ async function main() {
     const widths = await page.evaluate(() => [document.querySelector('.lv-image').getBoundingClientRect().width,document.querySelector('.lv-before-image').getBoundingClientRect().width]);
     assert.ok(Math.abs(widths[0]-widths[1]) < 1);
     await page.locator('.lv-close').click();
+    await page.locator('#libraryShowVersions').check();
     for (const mode of ['grid','masonry','list']) {
       await page.locator(`[data-layout=${mode}]`).click(); assert.equal(await page.locator('.photo-library-card').count(),2);
+      assert.ok(await page.locator('.photo-library-card').evaluateAll(cards => cards.every(card => {
+        const mainVersion = card.querySelector(':scope > button').getAttribute('aria-label').match(/version (\d+)/i)?.[1];
+        return [...card.querySelectorAll('.photo-library-version-image')].every(button => button.getAttribute('aria-label').match(/version (\d+)/i)?.[1] !== mainVersion);
+      })), 'Additional versions must not repeat the displayed photo or its menu');
       assert.ok(await page.locator('.photo-library-card').evaluateAll(cards => cards.every(card => {
         const checkbox=card.querySelector('.library-photo-select input').getBoundingClientRect(), photo=card.querySelector(':scope > button').getBoundingClientRect();
         return checkbox.right <= photo.left || checkbox.bottom <= photo.top || checkbox.left >= photo.right || checkbox.top >= photo.bottom;

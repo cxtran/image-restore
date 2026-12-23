@@ -228,7 +228,7 @@
         prompt.append(summary, caption); copy.append(prompt);
       } else copy.append(caption);
     }
-    const galleryVersions = [...(photo.versions || [])].filter(saved => saved.file_path && (layout !== 'list' || saved.file_path !== version.file_path));
+    const galleryVersions = [...(photo.versions || [])].filter(saved => saved.file_path && saved.file_path !== version.file_path);
     if (el('libraryShowVersions').checked && galleryVersions.length) {
       const gallery = document.createElement('div'); gallery.className = 'photo-library-version-gallery'; gallery.setAttribute('role', 'group'); gallery.setAttribute('aria-label', `${text('Versions', 'Phiên bản')}: ${photo.original_name}`);
       galleryVersions.sort((a, b) => Number(a.version_num) - Number(b.version_num)).forEach(saved => {
