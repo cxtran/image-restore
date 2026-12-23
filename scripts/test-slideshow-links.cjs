@@ -19,7 +19,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
     await page.goto('http://studio.test/slideshow.html');
     const link=page.locator('.slideshow-direct-link');await link.waitFor();assert.equal(await link.getAttribute('href'),'/slideshow-player.html?id=7');
     await page.getByRole('button',{name:'Change cover',exact:true}).click();await page.getByRole('button',{name:'Sample cover',exact:true}).click();await page.getByRole('button',{name:'Save cover',exact:true}).click();await page.waitForFunction(()=>!document.getElementById('slideshowCoverDialog').open);assert.equal(config.cover.mode,'sample');
-    assert.equal(await page.locator('.slideshow-cover img').getAttribute('src'),'/media/studio-photography.svg');
+    assert.equal(await page.locator('.slideshow-cover img').getAttribute('src'),'/media/sample-cover.webp');
     await page.reload();await page.getByRole('button',{name:'Change cover',exact:true}).click();assert.equal(await page.locator('.album-cover-choice[aria-pressed=true]').textContent(),'Sample cover');
     await page.getByRole('button',{name:'Second',exact:true}).click();await page.getByRole('button',{name:'Save cover',exact:true}).click();await page.waitForFunction(()=>!document.getElementById('slideshowCoverDialog').open);assert.equal(config.cover.path,'/uploads/two.svg');
     await page.getByRole('button',{name:'Copy slideshow link'}).click();await page.waitForFunction(()=>window.copiedLink==='http://studio.test/slideshow-player.html?id=7');

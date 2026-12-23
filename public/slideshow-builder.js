@@ -300,7 +300,7 @@ function renderPrivateList() {
     card.querySelector('.slideshow-card-meta').textContent=`${Number(item.slide_count||0)} slides · Updated ${modified}`;
     if(date&&!Number.isNaN(date.getTime()))card.querySelector('.slideshow-card-meta').title=date.toLocaleString();
     const cover=card.querySelector('.slideshow-cover');cover.setAttribute('aria-label',`Play slideshow: ${name}`);
-    {const image=document.createElement('img');image.alt='';image.loading='lazy';if(item.cover?.path)loadSlideshowImage(image,item.cover);else image.src='/media/studio-photography.svg';cover.prepend(image);}
+    {const image=document.createElement('img');image.alt='';image.loading='lazy';if(item.cover?.path)loadSlideshowImage(image,item.cover);else image.src='/media/sample-cover.webp';cover.prepend(image);}
     const directLink=document.createElement('a');
     directLink.href=`/slideshow-player.html?id=${encodeURIComponent(item.id)}`;
     directLink.className='slideshow-direct-link';directLink.textContent='Open link ↗';directLink.title=new URL(directLink.href).href;
@@ -343,7 +343,7 @@ async function chooseSlideshowCover(item){
     const button=document.createElement('button');button.type='button';button.className='album-cover-choice';button.setAttribute('aria-label',option.name);
     button.setAttribute('aria-pressed',String(option.mode===selected.mode&&(option.mode!=='photo'||option.path===selected.path)));
     if(option.mode==='photo'){const image=document.createElement('img');image.alt='';image.loading='lazy';loadSlideshowImage(image,option);button.append(image);}
-    else if(option.mode==='sample'){const image=document.createElement('img');image.src='/media/studio-photography.svg';image.alt='';button.append(image);}
+    else if(option.mode==='sample'){const image=document.createElement('img');image.src='/media/sample-cover.webp';image.alt='';button.append(image);}
     else{const symbol=document.createElement('span');symbol.className='album-cover-auto';symbol.textContent='↻';button.append(symbol);}
     const label=document.createElement('span');label.textContent=option.name;button.append(label);
     button.onclick=()=>{if(save.disabled)return;selected={mode:option.mode,...(option.mode==='photo'?{path:option.path}:{})};for(const other of choices.children)other.setAttribute('aria-pressed',String(other===button));};choices.append(button);

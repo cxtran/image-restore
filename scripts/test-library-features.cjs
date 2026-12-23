@@ -64,7 +64,7 @@ async function main() {
     await page.getByRole('button',{name:'Change cover: Travel',exact:true}).click();assert.equal(await page.locator('.album-cover-choice[aria-pressed=true]').textContent(),'Cup');
     await page.locator('.album-cover-choice').filter({hasText:'Automatic'}).click();await page.getByRole('button',{name:'Save cover',exact:true}).click();await page.waitForFunction(()=>!document.getElementById('photoLibraryDialog').open);assert.equal(albumCover,null);
     await page.getByRole('button',{name:'Change cover: Travel',exact:true}).click();await page.getByRole('button',{name:'Sample cover',exact:true}).click();await page.getByRole('button',{name:'Save cover',exact:true}).click();await page.waitForFunction(()=>!document.getElementById('photoLibraryDialog').open);assert.equal(albumCoverMode,'sample');
-    assert.equal(await page.locator('.photo-library-album-card img').getAttribute('src'),'/media/studio-photography.svg');
+    assert.equal(await page.locator('.photo-library-album-card img').getAttribute('src'),'/media/sample-cover.webp');
     delete records[0].album_id;delete records[1].album_id;
     await page.reload();await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 3);
     const promptCard=page.locator('.photo-library-card').filter({has:page.locator('h3',{hasText:'Mountain'})});

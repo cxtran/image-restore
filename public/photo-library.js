@@ -74,7 +74,7 @@
         const image = document.createElement('img'); image.alt = ''; image.loading = 'lazy';
         const latest = PhotoLibraryGroups.latestPhotos([cover])[0];
         loadSlideshowImage(image, { path: latest.version.file_path, thumbnail_path: photoThumbnailPath(cover, latest.version.file_path) }); open.append(image);
-      } else { const image=document.createElement('img');image.src='/media/studio-photography.svg';image.alt=text('Sample album cover','Ảnh bìa mẫu');image.loading='lazy';open.append(image); }
+      } else { const image=document.createElement('img');image.src='/media/sample-cover.webp';image.alt=text('Sample album cover','Ảnh bìa mẫu');image.loading='lazy';open.append(image); }
       const name = document.createElement('strong'); name.textContent = album.name; open.append(name);
       open.onclick = () => { pickAlbum(album.id); el('siteContent').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
       const change=document.createElement('button');change.type='button';change.className='album-change-cover';
@@ -111,7 +111,7 @@
       const button=document.createElement('button');button.type='button';button.className='album-cover-choice';
       const id=photo?.sample?'sample':photo?Number(photo.id):null;button.setAttribute('aria-pressed',String(id===selected));
       const label=photo?.sample?text('Sample cover','Ảnh bìa mẫu'):photo?(photo.original_name||`Photo ${photo.id}`):text('Automatic · newest photo','Tự động · ảnh mới nhất');button.setAttribute('aria-label',label);
-      if(photo?.sample){const image=document.createElement('img');image.src='/media/studio-photography.svg';image.alt='';button.append(image);}
+      if(photo?.sample){const image=document.createElement('img');image.src='/media/sample-cover.webp';image.alt='';button.append(image);}
       else if(photo){const image=document.createElement('img');image.alt='';image.loading='lazy';const latest=PhotoLibraryGroups.latestPhotos([photo])[0];loadSlideshowImage(image,{path:latest.version.file_path,thumbnail_path:photoThumbnailPath(photo,latest.version.file_path)});button.append(image);}
       else{const symbol=document.createElement('span');symbol.className='album-cover-auto';symbol.textContent='↻';button.append(symbol);}
       const caption=document.createElement('span');caption.textContent=label;button.append(caption);
