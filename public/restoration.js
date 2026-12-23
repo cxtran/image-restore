@@ -10,6 +10,9 @@
   photoDialog.innerHTML = '<header><strong id="restorePhotoTitle"></strong><nav class="rm-photo-navigation" aria-label="Generated photos" hidden><button type="button" class="rm-photo-previous" aria-label="Previous generated photo" title="Previous generated photo"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg></button><span class="rm-photo-position" role="status" aria-live="polite"></span><button type="button" class="rm-photo-next" aria-label="Next generated photo" title="Next generated photo"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button></nav><button type="button" class="rm-photo-close" aria-label="Close photo viewer">×</button></header><p role="status" hidden>Unable to load photo.</p><img alt="">';
   document.body.appendChild(photoDialog);
   const photoImage = photoDialog.querySelector('img');
+  const photoViewport = document.createElement('div'); photoViewport.className = 'rm-photo-zoom-viewport';
+  const photoSurface = document.createElement('div'); photoSurface.append(photoImage); photoViewport.append(photoSurface); photoDialog.append(photoViewport);
+  window.attachEnhancementPhotoZoom(photoImage,photoViewport,photoSurface,photoDialog.querySelector('header'));
   const photoPrevious=photoDialog.querySelector('.rm-photo-previous'),photoNext=photoDialog.querySelector('.rm-photo-next');
   let photoSide=null,photoJobId=null;
   photoDialog.querySelector('.rm-photo-close').addEventListener('click', () => photoDialog.close());
@@ -253,6 +256,9 @@
   const touchPointers = new Map(), originalSurface = el('restoreOriginalSurface');
   let touchRedoBefore = null;
   let touchPreviewBefore = null;
+  const enhancedFrame = el('restoreAfter').closest('.rm-frame');
+  const enhancedSurface = document.createElement('div'); enhancedSurface.className = 'rm-enhanced-surface';
+  enhancedSurface.append(el('restoreAfter').parentElement,el('restoreCompareImage')); enhancedFrame.prepend(enhancedSurface);
   const suggestionLayer = document.createElement('canvas'), tintLayer = document.createElement('canvas');
   function updateUndoButtons() { el('restoreUndoMask').disabled = !undoMasks.length; el('restoreRedoMask').disabled = !redoMasks.length; }
   function pushMaskUndo() {
@@ -274,6 +280,8 @@
     panX = Math.max(-frame.clientWidth * (zoom-1), Math.min(0, panX));
     panY = Math.max(-frame.clientHeight * (zoom-1), Math.min(0, panY));
     el('restoreOriginalSurface').style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
+    enhancedSurface.style.transform = `translate(${panX * enhancedFrame.clientWidth / (frame.clientWidth || 1)}px, ${panY * enhancedFrame.clientHeight / (frame.clientHeight || 1)}px) scale(${zoom})`;
+    enhancedFrame.classList.toggle('rm-preview-zoomed',zoom > 1);
     originalSurface.style.touchAction = zoom > 1 ? 'none' : 'auto';
     el('restoreMaskZoom').value = zoom;
     el('restoreZoomValue').textContent = `${Math.round(zoom*100)}%`;
@@ -493,6 +501,19 @@
   el('restoreRedoMask').addEventListener('click', () => undoMask(true));
   el('restoreMaskZoom').addEventListener('input', event => setMaskZoom(event.target.value));
   el('restoreFitMask').addEventListener('click', () => { zoom = 1; panX = 0; panY = 0; panMoved = false; applyMaskView(); });
+  window.attachViewerGestures(enhancedFrame,{
+    zoom:(factor,x,y)=>{
+      if (!el('restoreAfter').naturalWidth) return;
+      const rect = enhancedFrame.getBoundingClientRect(), source = maskCanvas.closest('.rm-frame').getBoundingClientRect();
+      setMaskZoom(zoom * factor,{clientX:source.left + (x - rect.left) * source.width / (rect.width || 1),clientY:source.top + (y - rect.top) * source.height / (rect.height || 1)});
+    },
+    pan:(dx,dy)=>{
+      if (zoom <= 1) return;
+      const frame = maskCanvas.closest('.rm-frame');
+      panX += dx * frame.clientWidth / (enhancedFrame.clientWidth || 1); panY += dy * frame.clientHeight / (enhancedFrame.clientHeight || 1); applyMaskView();
+    },
+    reset:()=>{zoom=1;panX=0;panY=0;applyMaskView();}
+  });
   maskCanvas.addEventListener('wheel', event => {
     if (!maskEditing || event.ctrlKey) return;
     event.preventDefault(); setMaskZoom(zoom * (event.deltaY > 0 ? .9 : 1.1), event);

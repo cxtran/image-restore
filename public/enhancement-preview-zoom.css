@@ -1,0 +1,18 @@
+.enhancement-zoom-viewport { position:relative; overflow:hidden; touch-action:none; }
+.enhancement-zoom-surface { position:absolute; inset:0; transform-origin:0 0; }
+.enhancement-zoom-surface img { user-select:none; -webkit-user-drag:none; }
+.can-zoom-pan { cursor:grab; }
+.can-zoom-pan.viewer-panning { cursor:grabbing; }
+.enhancement-zoom-tools { display:flex; align-items:center; gap:5px; flex:none; padding:4px; }
+.enhancement-zoom-tools output { min-width:40px; color:var(--ui-muted); text-align:center; font-size:11px; font-variant-numeric:tabular-nums; }
+.rm-photo-dialog .enhancement-zoom-tools button,.enhancement-zoom-tools button { display:grid; place-items:center; width:30px; height:30px; min-height:30px; padding:0; border:1px solid var(--ui-control-line); border-radius:6px; background:var(--ui-panel); color:var(--ui-ink); font-size:18px; }
+.enhancement-zoom-tools button:disabled { opacity:.35; }
+.rm-photo-dialog { width:min(1120px,94vw); }
+.rm-photo-dialog header { flex-wrap:wrap; }
+.rm-photo-zoom-viewport { width:100%; height:70dvh; min-height:160px; background:var(--ui-canvas); }
+.rm-photo-dialog .enhancement-zoom-surface img,.enhance-modal .enhancement-zoom-surface img { display:block; position:absolute; inset:0; width:100%; height:100%; max-width:none; max-height:none; margin:0; padding:0; object-fit:contain; }
+.restore-modal .rm-enhanced-surface { position:absolute; inset:0; transform-origin:0 0; }
+.restore-modal .rm-enhanced-surface > .rm-preview-button { height:100%; }
+.restore-modal .rm-preview-zoomed { cursor:grab; }
+.restore-modal .rm-preview-zoomed.viewer-panning { cursor:grabbing; }
+@media(max-width:540px) { .rm-photo-dialog .enhancement-zoom-tools { order:2; flex-basis:100%; justify-content:center; } }
