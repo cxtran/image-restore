@@ -1,5 +1,14 @@
 @font-face { font-family:'Studio Serif'; font-style:normal; font-weight:200 900; font-display:swap; src:url('/fonts/source-serif-4/SourceSerif4-Regular.ttf') format('truetype'); }
 html { scrollbar-gutter:stable; }
+.prompt-chevron { display:inline-block; font:20px/1 Arial,sans-serif; transform-origin:center; }
+details[open] > summary > .prompt-chevron { transform:rotate(90deg); }
+.image-size-control { display:flex; align-items:center; flex-wrap:wrap; gap:8px; color:var(--ui-muted); font-size:12px; }
+.image-size-control output { min-width:42px; font-size:11px; font-variant-numeric:tabular-nums; }
+body .image-size-control input[type=range] { width:120px; min-height:24px; height:24px; margin:0; padding:0; accent-color:var(--ui-primary); cursor:pointer; }
+.used-prompt { min-width:0; margin:10px 0; color:var(--ui-muted); font-size:12px; }
+.used-prompt > summary { cursor:pointer; }
+.used-prompt[open] > .generation-group-prompt,
+.used-prompt[open] > .video-card-prompt { display:block; margin-top:8px; white-space:pre-wrap; }
 .photo-studio .section-nav > a { gap:8px; }
 .site-nav-icon { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
 body.photo-studio .app-shell { max-width:1380px; margin:0 auto; padding:0 28px 28px; }
@@ -72,9 +81,10 @@ body.photo-studio .section-nav { position:fixed; inset:16px auto 16px 16px; z-in
 body.photo-studio .section-nav > a { justify-content:flex-start; flex:none; min-height:43px; padding:11px 13px; border-radius:13px; border:1px solid transparent; font-size:13px; font-weight:500; color:var(--ui-muted); }
 body.photo-studio .section-nav > a[aria-current=page] { background:var(--ui-active); border-color:var(--ui-control-line); color:var(--ui-link); box-shadow:none; }
 body.photo-studio .section-nav > a:hover { background:var(--ui-hover); color:var(--ui-link); }
-body.photo-studio .section-nav > .site-brand { display:flex; gap:9px; padding:7px 5px 23px; min-height:70px; color:var(--ui-link); font-weight:750; font-size:16px; letter-spacing:-.5px; }
-.site-brand-mark { font-size:34px; line-height:1; }
-.site-brand small { display:block; margin-top:6px; color:var(--ui-muted); font-size:8px; letter-spacing:1.5px; font-weight:500; }
+body.photo-studio .section-nav > .site-brand { display:flex; gap:8px; padding:7px 5px 23px; min-height:70px; color:var(--ui-link); font-weight:750; font-size:16px; letter-spacing:-.5px; white-space:normal; }
+.site-brand-mark { flex:none; font-size:30px; line-height:1; }
+.site-brand > span:last-child { min-width:0; }
+.site-brand small { display:block; margin-top:6px; color:var(--ui-muted); font-size:8px; line-height:1.6; letter-spacing:.6px; font-weight:500; text-wrap:balance; overflow-wrap:normal; }
 .site-nav-caption { margin:9px 12px 7px; color:var(--ui-muted); font-size:10px; letter-spacing:1.1px; }
 body.photo-studio .section-nav > .site-nav-auth { margin: auto 0 0; justify-content:flex-start; }
 body.photo-studio .section-nav > button.site-nav-auth { padding:12px; border:0; border-top:1px solid var(--ui-line); border-radius:0; }
@@ -89,9 +99,8 @@ body.photo-studio .panel-head h2 { font-size:20px; letter-spacing:-.5px; font-we
 body.photo-studio .section-count { border:0; background:var(--ui-raised); color:var(--ui-muted); padding:5px 10px; font-size:10px; }
 body.photo-studio input,body.photo-studio select,body.photo-studio textarea { border-radius:10px; border-color:var(--ui-control-line); }
 body.photo-studio button { border-radius:10px; }
-body.photo-studio .site-corner-tools { top:30px; right:30px; width:40px; height:40px; padding:0; }
-.site-appearance-button { width:40px; height:40px; padding:0; font-size:22px; border:1px solid var(--ui-line); background:var(--ui-panel); color:var(--ui-muted); border-radius:50% !important; }
-body.photo-studio .site-corner-popover { position:absolute; right:0; top:46px; width:330px; max-width:calc(100vw - 32px); border-radius:14px; padding:14px; box-shadow:0 12px 40px #16102b15; }
+body.photo-studio .site-corner-tools { top:18px; right:30px; width:min(330px,calc(100vw - 32px)); height:64px; padding:0; }
+body.photo-studio .site-corner-popover { position:absolute; right:0; top:0; width:100%; max-width:calc(100vw - 32px); border-radius:12px; padding:14px; box-shadow:0 8px 24px #0002; }
 .site-menu-toggle { display:none; }
 body.photo-studio .site-footer { text-align:left; font-size:11px; opacity:.75; }
 body.page-your #panelImages > .panel-head { gap:12px; padding:0; }

@@ -9,7 +9,7 @@ function createOwnedImages(db, uploads) {
       "SELECT * FROM images WHERE id = ? AND user_id = ?",
       [imageId, userId],
     );
-    if (!image) throw fail(404, "Photo not found");
+    if (!image || image.deleted_at) throw fail(404, "Photo not found");
     let relative = image.current_path;
     if (version === "original") relative = image.original_path;
     else if (version != null && version !== "current") {

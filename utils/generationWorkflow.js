@@ -21,7 +21,7 @@ function buildGenerationWorkflow({ prompt, negative_prompt = '', width, height, 
     graph['19'].inputs.filename_prefix = `Photo-Studio/generated-${id}`;
     return graph;
   }
-  if (model === 'qwen') return buildQwenGenerationWorkflow({ prompt, negative_prompt, width, height, seed }, id);
+  if (model === 'qwen') return buildQwenGenerationWorkflow({ prompt, negative_prompt, width, height, seed, steps:definition.steps, cfg:definition.cfg }, id);
   if (model !== 'klein') throw new Error('Unsupported generation model');
   const graph = buildWorkflow('', { model: 'klein', effectivePrompt: prompt, negativePrompt: negative_prompt, seed });
   // Klein supports text-only generation using the same model and encoder.
@@ -70,7 +70,7 @@ function buildAdditionalWorkflow({ prompt, negative_prompt, width, height, seed,
   }
   return graph;
 }
-function buildQwenGenerationWorkflow({ prompt, negative_prompt, width, height, seed }, id) {
+function buildQwenGenerationWorkflow({ prompt, negative_prompt, width, height, seed, steps = 50, cfg = 4 }, id) {
   const node = (class_type, inputs) => ({ class_type, inputs });
   return {
     '3': node('UNETLoader', { unet_name: 'qwen_image_fp8_e4m3fn.safetensors', weight_dtype: 'default' }),
@@ -81,7 +81,7 @@ function buildQwenGenerationWorkflow({ prompt, negative_prompt, width, height, s
     '10': node('ModelSamplingAuraFlow', { model: ['3', 0], shift: 3.1 }),
     '12': node('EmptySD3LatentImage', { width, height, batch_size: 1 }),
     '17': node('KSampler', { model: ['10', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['12', 0], seed,
-      steps: 20, cfg: 4, sampler_name: 'euler', scheduler: 'simple', denoise: 1 }),
+      steps, cfg, sampler_name: 'euler', scheduler: 'simple', denoise: 1 }),
     '18': node('VAEDecode', { samples: ['17', 0], vae: ['5', 0] }),
     '19': node('SaveImage', { images: ['18', 0], filename_prefix: `Photo-Studio/generated-${id}` })
   };

@@ -134,7 +134,10 @@
     const model = document.createElement('span'); model.textContent = models.find(model => model.id === video.model)?.name || video.model;
     const size = document.createElement('span'); size.textContent = `${video.width} × ${video.height} · ${video.workflow_version >= 3 ? '' : '~'}${video.seconds}s · ${video.fps} fps${video.segment_count > 1 ? ` · ${video.segment_count} sections` : ''}`; metadata.append(model, size);
     const prompt = document.createElement('p'); prompt.className = 'video-card-prompt'; prompt.textContent = video.prompt; prompt.title = video.prompt;
-    copy.append(metadata, prompt);
+    const usedPrompt = document.createElement('details'); usedPrompt.className = 'used-prompt';
+    const promptSummary = document.createElement('summary'); promptSummary.textContent = 'Used prompt';
+    usedPrompt.append(promptSummary, prompt);
+    copy.append(metadata, usedPrompt);
     if (video.state === 'saved' && (!video.workflow_version || video.workflow_version < 2)) {
       const note = document.createElement('p'); note.className = 'video-legacy-note'; note.textContent = 'Created with older video settings. Use settings to regenerate with the color and framing fixes.'; copy.append(note);
     }

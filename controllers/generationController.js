@@ -30,7 +30,7 @@ function createGenerationController(deps = {}) {
     thumbnail_path: row.image_id ? `/uploads/thumb-generated-${row.id}.png` : null,
     error: row.error || '', created_at: row.created_at,
     progress: row.state === 'saved' ? 100 : row.progress ?? null,
-    status: row.status || (row.state === 'saved' ? 'Saved to library' : row.state === 'failed' ? 'Generation failed' : 'Queued'),
+    status: row.status || (row.state === 'saved' ? 'Saved to library' : row.state === 'failed' ? 'Generation failed' : row.state === 'cancelled' ? 'Cancelled' : 'Queued'),
     queue_position: row.queue_position ?? null });
   async function get(id, userId) {
     const [rows] = await db.query('SELECT * FROM image_generations WHERE id = ? AND user_id = ?', [id, userId]);
@@ -47,8 +47,13 @@ function createGenerationController(deps = {}) {
     const conn = await db.getConnection();
     try {
       await conn.beginTransaction();
-      const [[locked]] = await conn.query('SELECT image_id FROM image_generations WHERE id = ? AND user_id = ? FOR UPDATE', [row.id, row.user_id]);
+      const [[locked]] = await conn.query('SELECT image_id, state FROM image_generations WHERE id = ? AND user_id = ? FOR UPDATE', [row.id, row.user_id]);
       if (!locked) throw fail(404, 'Generated image not found');
+      if (locked.state === 'cancelled') {
+        await conn.rollback();
+        await Promise.allSettled([fs.unlink(path.join(uploads,name)),fs.unlink(path.join(uploads,`thumb-${name}`))]);
+        return;
+      }
       if (!locked.image_id) {
         const settings = config(row);
         const [insert] = await conn.query('INSERT INTO images (user_id, original_name, caption, original_path, current_path, icon_path) VALUES (?, ?, ?, ?, ?, ?)',
@@ -62,7 +67,7 @@ function createGenerationController(deps = {}) {
     finally { conn.release(); }
   }
   async function refresh(row) {
-    if (row.state === 'saved' || row.state === 'failed') { stopTracking(row.id); return row; }
+    if (row.state !== 'queued') { stopTracking(row.id); return row; }
     const tracker = trackerFor(row.id);
     const history = (await api.get(`/history/${row.id}`)).data[row.id];
     if (history?.status?.status_str === 'error') {
@@ -112,7 +117,7 @@ function createGenerationController(deps = {}) {
     }, 5000);
     worker.unref();
   }
-  return {
+  const controller = {
     models: wrap(async (_req, res) => {
       if (availableModels && Date.now() < modelCacheUntil) return res.json(availableModels);
       const graphs = generationModels.map(model => ({ model, graph: buildGenerationWorkflow({ prompt: 'Model check', model: model.id, width: 512, height: 512, seed: 1 }, 'check') }));
@@ -125,7 +130,7 @@ function createGenerationController(deps = {}) {
       return res.json(availableModels);
     }),
     list: wrap(async (req, res) => {
-      const [rows] = await db.query("SELECT * FROM image_generations WHERE user_id = ? AND (state <> 'saved' OR image_id IS NOT NULL) ORDER BY created_at DESC LIMIT 100", [req.user.id]);
+      const [rows] = await db.query("SELECT * FROM image_generations WHERE user_id = ? AND (state <> 'saved' OR image_id IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM images i WHERE i.id = image_generations.image_id AND i.deleted_at IS NOT NULL) ORDER BY created_at DESC LIMIT 100", [req.user.id]);
       return res.json(rows.map(response));
     }),
     start: wrap(async (req, res) => {
@@ -142,7 +147,7 @@ function createGenerationController(deps = {}) {
       if (!definition) throw fail(400, 'Choose a supported image generation model.');
       const batchId = String(req.body?.batch_id || requestKey);
       const batchIndex = Number(req.body?.batch_index ?? 0);
-      const sizes = definition.family === 'sd15' ? { '1:1': [512, 512], '4:3': [640, 480], '3:4': [480, 640], '16:9': [768, 432], '9:16': [432, 768] } :
+      const sizes = model === 'qwen' && referenceId === null ? definition.sizes : definition.family === 'sd15' ? { '1:1': [512, 512], '4:3': [640, 480], '3:4': [480, 640], '16:9': [768, 432], '9:16': [432, 768] } :
         { '1:1': [1024, 1024], '4:3': [1152, 864], '3:4': [864, 1152], '16:9': [1280, 720], '9:16': [720, 1280] };
       if (!prompt || prompt.length > 2000 || !Object.hasOwn(sizes, ratio) || !/^[a-f0-9-]{36}$/i.test(requestKey)) throw fail(400, 'Enter a prompt (up to 2000 characters) and choose a supported aspect ratio.');
       if (!/^[a-f0-9-]{36}$/i.test(batchId) || !Number.isInteger(batchIndex) || batchIndex < 0 || batchIndex > 3) throw fail(400, 'Invalid generation group.');
@@ -152,6 +157,7 @@ function createGenerationController(deps = {}) {
       if (Number(pending.count) >= 4) throw fail(429, 'Wait for your current images to finish before generating more.');
       const id = crypto.randomUUID(), [width, height] = sizes[ratio];
       const settings = { prompt, negative_prompt, aspect_ratio: ratio, width, height, seed: crypto.randomInt(0, 2147483647), model, batch_id: batchId, batch_index: batchIndex };
+      if (model === 'qwen') settings.sampling_profile = referenceId === null ? 'qwen-native-50' : 'qwen-edit-lightning-4';
       let referenceImage;
       if (referenceId !== null) {
         const source = await ownedImages.get(req.user.id, referenceId, 'original');
@@ -184,10 +190,29 @@ function createGenerationController(deps = {}) {
       }
       return res.status(202).json(response(await get(id, req.user.id)));
     }),
+    cancel: wrap(async (req, res) => {
+      const row = await get(req.params.id, req.user.id);
+      if (row.state !== 'queued') throw fail(409, 'Only waiting jobs can be cancelled.');
+      const queue = (await api.get('/queue')).data;
+      if ((queue.queue_running || []).some(item => item[1] === row.id)) throw fail(409, 'This image is already processing. Only waiting jobs can be cancelled.');
+      if (!(queue.queue_pending || []).some(item => item[1] === row.id)) throw fail(409, 'This image is no longer waiting. Refresh its status before trying again.');
+      await api.post('/queue', { delete:[row.id] });
+      const after = (await api.get('/queue')).data;
+      if ((after.queue_running || []).some(item => item[1] === row.id)) throw fail(409, 'This image started processing before cancellation.');
+      await db.query("UPDATE image_generations SET state = 'cancelled', error = NULL WHERE id = ? AND user_id = ? AND state = 'queued'", [row.id, req.user.id]);
+      stopTracking(row.id);
+      return res.json(response(await get(row.id, req.user.id)));
+    }),
+    retry: wrap(async (req, res) => {
+      const row = await get(req.params.id, req.user.id);
+      if (!['failed','cancelled'].includes(row.state)) throw fail(409, 'Only failed or cancelled images can be retried.');
+      return controller.start({ ...req, body:{ ...config(row), request_key:crypto.randomUUID(), batch_id:crypto.randomUUID(), batch_index:0 } }, res);
+    }),
     status: wrap(async (req, res) => {
       const row = await get(req.params.id, req.user.id);
       return res.json(response(await refreshOnce(row)));
     })
   };
+  return controller;
 }
 module.exports = { createGenerationController };

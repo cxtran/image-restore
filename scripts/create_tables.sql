@@ -86,3 +86,6 @@ CREATE TABLE IF NOT EXISTS private_slideshows (
   INDEX idx_private_slideshows_user (user_id),
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
+
+ALTER TABLE images ADD COLUMN IF NOT EXISTS is_favorite TINYINT(1) NOT NULL DEFAULT 0;
+ALTER TABLE images ADD COLUMN IF NOT EXISTS deleted_at DATETIME NULL;

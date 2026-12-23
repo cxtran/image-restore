@@ -2070,6 +2070,7 @@
     savedControls.hidden = !versions.length;
     el('restoreLoadedSettingsStatus').textContent = '';
     el('restoreSavedPromptDetails').hidden = true;
+    el('restoreSavedPromptDetails').open = false;
   }
   async function loadSavedVersion(version) {
     if (!memorial || active || !version) return;
@@ -2105,6 +2106,7 @@
       el('restoreLoadedSettingsStatus').textContent = `${document.documentElement.lang === 'vi' ? 'Đã nạp phiên bản' : 'Loaded version'} ${saved.version} · Seed ${saved.settings.ai_seed ?? '—'}`;
       el('restoreSavedEffectivePrompt').value = saved.recipe?.generation?.positive_prompt || '';
       el('restoreSavedPromptDetails').hidden = !el('restoreSavedEffectivePrompt').value;
+      el('restoreSavedPromptDetails').open = false;
       updateWorkspaceChrome();
       el('restoreSubmit').focus({preventScroll:true});
     } catch(error) { notice(error.message || 'Unable to load saved settings.'); }

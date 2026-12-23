@@ -3,6 +3,10 @@ const imageController = require('../controllers/imageController');
 const { verifyToken } = require('../middlewares/authMiddleware');
 
 const router = express.Router();
+const library = require('../controllers/libraryActionsController').createLibraryActionsController();
+router.post('/bulk', verifyToken, library.bulk);
+router.post('/bulk-download', verifyToken, library.download);
+router.delete('/trash/:id', verifyToken, library.permanent);
 const restoration = require('../controllers/restorationController');
 router.post('/:id/prepare-scan', verifyToken, require('../controllers/scanController').createScanController());
 router.post('/:id/export', verifyToken, require('../controllers/exportController').createExportController());
@@ -35,7 +39,7 @@ router.post('/:id/share', verifyToken, imageController.setImageShared);
 router.delete('/:id/versions', verifyToken, imageController.deleteEnhancedVersions);
 router.delete('/:id/enhanced', verifyToken, imageController.deleteAllEnhancedVersions);
 router.get('/:id/download', verifyToken, imageController.downloadImage);
-router.delete('/:id', verifyToken, imageController.deleteImage);
+router.delete('/:id', verifyToken, library.trash);
 
 router.use((error,req,res,next)=>{
   if(error.name==='MulterError')return res.status(error.code==='LIMIT_FILE_SIZE'?413:422).json({message:error.code==='LIMIT_FILE_SIZE'?'Each photo must be 25 MB or smaller.':'Choose at most 20 photos with the correct upload field.'});

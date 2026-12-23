@@ -1,6 +1,24 @@
 (() => {
   const el = id => document.getElementById(id);
   let photos = [], albums = [], category = 'all', loaded = false;
+  let favoritesOnly = false, trashMode = false, selectionBusy = false;
+  let libraryLoad = 0;
+  const selectedPhotos = new Set();
+  let visiblePhotoIds = new Set();
+  function syncLibrarySelection() {
+    for (const id of selectedPhotos) if (!visiblePhotoIds.has(id)) selectedPhotos.delete(id);
+    el('librarySelectionCount').value = text(`${selectedPhotos.size} selected`, `${selectedPhotos.size} ảnh đã chọn`);
+    const selectAll = el('librarySelectVisible');
+    selectAll.checked = !!visiblePhotoIds.size && [...visiblePhotoIds].every(id => selectedPhotos.has(id));
+    selectAll.indeterminate = selectedPhotos.size > 0 && !selectAll.checked;
+    selectAll.disabled = selectionBusy || !visiblePhotoIds.size;
+    el('libraryMoveAlbum').hidden = trashMode;
+    for (const button of document.querySelectorAll('[data-library-action]')) {
+      button.hidden = ['restore','permanent'].includes(button.dataset.libraryAction) !== trashMode;
+      button.disabled = selectionBusy || !selectedPhotos.size;
+    }
+    for (const input of document.querySelectorAll('.library-photo-select input')) { input.checked = selectedPhotos.has(Number(input.value)); input.disabled = selectionBusy; }
+  }
   const selectedVersions = new Map();
   let albumFilter = String(new URLSearchParams(location.search).get('album') || localStorage.getItem('album_filter') || 'all').replace(/^id:/, '');
   let layout = localStorage.getItem('your_images_layout') || 'tile';
@@ -10,7 +28,12 @@
   el('libraryShowDetails').checked = localStorage.getItem('show_image_metadata') !== 'false';
   const vi = () => document.documentElement.lang === 'vi';
   const text = (en, vn) => vi() ? vn : en;
-  const labels = () => ({ all: text('All photos', 'Tất cả ảnh'), restored: text('Restored', 'Đã khôi phục'), generated: text('Generated', 'Ảnh được tạo'), uploaded: text('Uploaded', 'Ảnh tải lên'), prepared: text('Scans & prepared', 'Ảnh quét & đã chuẩn bị') });
+  function actionIcon(control, icon, label) {
+    control.replaceChildren();
+    const symbol = document.createElement('span'); symbol.textContent = icon; symbol.setAttribute('aria-hidden', 'true');
+    control.append(symbol); control.title = label; control.setAttribute('aria-label', label); control.classList.add('photo-library-icon-action');
+  }
+  const labels = () => ({ all: text('All photos', 'Tất cả ảnh'), restored: text('Restored', 'Đã khôi phục'), generated: text('AI creations', 'Ảnh tạo bằng AI'), uploaded: text('Originals', 'Ảnh gốc'), prepared: text('Prepared scans', 'Ảnh quét đã xử lý') });
   const jsonRequest = (url, method, body) => api(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   async function api(url, options = {}) {
     const res = await fetch(url, { credentials: 'include', ...options });
@@ -30,6 +53,10 @@
     [...names].sort((a, b) => a[1].localeCompare(b[1])).forEach(([id, name]) => select.add(new Option(name, id)));
     if (loaded && ![...select.options].some(option => option.value === albumFilter)) albumFilter = 'all';
     select.value = albumFilter;
+    const destination = el('libraryMoveAlbum'), previous = destination.value;
+    destination.replaceChildren(new Option(text('No album', 'Chưa có album'), ''));
+    albums.forEach(album => destination.add(new Option(album.name, album.id)));
+    destination.value = [...destination.options].some(option => option.value === previous) ? previous : '';
   }
   function pickAlbum(id) {
     albumFilter = String(id); localStorage.setItem('album_filter', ['all', 'none'].includes(albumFilter) ? albumFilter : `id:${albumFilter}`);
@@ -46,7 +73,7 @@
       if (cover) {
         const image = document.createElement('img'); image.alt = ''; image.loading = 'lazy';
         const latest = PhotoLibraryGroups.latestPhotos([cover])[0];
-        loadSlideshowImage(image, { path: latest.version.file_path, thumbnail_path: latest.version.file_path === cover.original_path && String(cover.icon_path || '').startsWith('/uploads/icons/') ? cover.icon_path : '' }); open.append(image);
+        loadSlideshowImage(image, { path: latest.version.file_path, thumbnail_path: photoThumbnailPath(cover, latest.version.file_path) }); open.append(image);
       } else { const empty = document.createElement('span'); empty.className = 'photo-library-album-empty'; empty.textContent = text('No photos yet', 'Chưa có ảnh'); open.append(empty); }
       const name = document.createElement('strong'); name.textContent = album.name; open.append(name);
       open.onclick = () => { pickAlbum(album.id); el('siteContent').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
@@ -73,7 +100,7 @@
     if (message) { const p = document.createElement('p'); p.textContent = message; content.append(p); }
     let input;
     if (value !== undefined) { input = document.createElement('textarea'); input.value = value; input.maxLength = 1000; input.rows = 5; input.setAttribute('aria-label', title); content.append(input); }
-    const save = el('photoLibraryDialogSave'); save.textContent = accept || text('Save', 'Lưu'); save.classList.toggle('danger', danger);
+    const save = el('photoLibraryDialogSave'); actionIcon(save, danger ? '🗑️' : '💾', accept || text('Save', 'Lưu')); save.classList.toggle('danger', danger);
     save.onclick = async () => {
       save.disabled = true; el('photoLibraryDialogCancel').disabled = true;
       try { await action(input?.value); editDialog.close(); await refresh(); }
@@ -107,8 +134,16 @@
       catch (error) { el('photoLibraryStatus').textContent = error.message; }
     });
     window.StudioTools?.addPhotoActions?.(menu, photo);
-    if (Number(version.version_num) > 1) button(text('Delete this version', 'Xóa phiên bản này'), () => editPhoto({ title: text('Delete version?', 'Xóa phiên bản?'), message: `${text('Version', 'Phiên bản')} ${version.version_num} · ${photo.original_name}`, accept: text('Delete version', 'Xóa phiên bản'), danger: true }, () => jsonRequest(`/api/images/${photo.id}/versions`, 'DELETE', { versions: [Number(version.version_num)] })));
-    button(text('Delete photo', 'Xóa ảnh'), () => editPhoto({ title: text('Delete photo?', 'Xóa ảnh?'), message: text('This deletes the photo and all its saved versions.', 'Thao tác này xóa ảnh và mọi phiên bản đã lưu.'), accept: text('Delete photo', 'Xóa ảnh'), danger: true }, () => api(`/api/images/${photo.id}`, { method: 'DELETE' })));
+    if (Number(version.version_num) > 1) button(text('Delete this version', 'Xóa phiên bản này'), async () => {
+      try { await jsonRequest(`/api/images/${photo.id}/versions`,'DELETE',{versions:[Number(version.version_num)]}); await refresh(); }
+      catch (error) { el('photoLibraryStatus').textContent = error.message; }
+    });
+    button(text('Move to Recently deleted', 'Chuyển vào mục đã xóa'), () => performLibraryAction('trash',[photo.id]));
+    for (const control of menu.querySelectorAll(':scope > button,:scope > a')) {
+      const label = control.textContent;
+      const icon = /delete|deleted|xóa/i.test(label) ? '🗑️' : /unshare|ngừng chia sẻ/i.test(label) ? '🔒' : /share|chia sẻ/i.test(label) ? '📤' : /caption|chú thích/i.test(label) ? '📝' : /crop|cắt/i.test(label) ? '✂️' : /animate|chuyển động/i.test(label) ? '🎞️' : /settings|cài đặt/i.test(label) ? '🔄' : /review|đánh giá/i.test(label) ? '💬' : /export|xuất/i.test(label) ? '📦' : '🛠️';
+      actionIcon(control, icon, label);
+    }
     menu.addEventListener('click', event => { if (event.target.closest('button,a')) more.open = false; });
     more.addEventListener('toggle', () => { if (more.open) for (const other of document.querySelectorAll('.photo-library-more[open]')) if (other !== more) other.open = false; });
     more.append(toggle, menu); return more;
@@ -117,22 +152,48 @@
     const selectionKey = `${kind}:${photo.id}`;
     version = photo.versions?.find(saved => saved.file_path && Number(saved.version_num) === selectedVersions.get(selectionKey)) || version;
     const card = document.createElement('article'); card.className = 'photo-library-card';
+    const selection = document.createElement('label'); selection.className = 'library-photo-select';
+    const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.value = photo.id;
+    checkbox.setAttribute('aria-label', `${text('Select photo', 'Chọn ảnh')}: ${photo.original_name || photo.id}`);
+    checkbox.checked = selectedPhotos.has(photo.id);
+    checkbox.onchange = () => { if (checkbox.checked) selectedPhotos.add(photo.id); else selectedPhotos.delete(photo.id); syncLibrarySelection(); };
+    const selectionLabel = document.createElement('span'); selectionLabel.textContent = text('Select','Chọn');
+    selection.append(checkbox, selectionLabel); card.append(selection);
     const open = document.createElement('button'); open.type = 'button';
     open.setAttribute('aria-label', `${text('Open', 'Mở')}: ${photo.original_name || 'Photo'}, ${text('version', 'phiên bản')} ${version.version_num}`);
     const image = document.createElement('img'); image.alt = ''; image.loading = 'lazy';
-    const thumbnail = version.file_path === photo.original_path && String(photo.icon_path || '').startsWith('/uploads/icons/') ? photo.icon_path : '';
+    const thumbnail = photoThumbnailPath(photo, version.file_path);
     loadSlideshowImage(image, { path: version.file_path, thumbnail_path: thumbnail }); open.append(image);
     const view = () => window.LibraryPhotoViewer.open({ row: photo, filePath: version.file_path, download });
     open.onclick = view;
     const copy = document.createElement('div'); copy.className = 'photo-library-card-copy';
     const title = document.createElement('h3'); title.textContent = photo.original_name || text('Untitled photo', 'Ảnh chưa đặt tên'); title.title = title.textContent;
-    const detail = document.createElement('p'); detail.textContent = `${text('Version', 'Phiên bản')} ${version.version_num} · ${count} ${text('versions', 'phiên bản')}${photo.album_name ? ` · ${photo.album_name}` : ''}`;
-    detail.hidden = !el('libraryShowDetails').checked;
-    const actions = document.createElement('div');
-    const versions = document.createElement('button'); versions.type = 'button'; versions.textContent = text('View all versions', 'Xem mọi phiên bản'); versions.onclick = view;
+    const generatedPhoto = /^\/uploads\/generated-/.test(photo.original_path || '') || photo.versions?.some(saved => saved.kind === 'generated');
+    if (layout === 'list' && generatedPhoto && photo.caption && photo.original_name === photo.caption.slice(0, 100)) {
+      title.textContent = `${text('AI creation', 'Ảnh tạo bằng AI')} #${photo.id}`;
+      title.title = title.textContent;
+    }
+    const versionCount = photo.versions?.length || count;
+    const detail = document.createElement('p'); detail.textContent = `${text('Version', 'Phiên bản')} ${version.version_num}${versionCount > 1 ? ` · ${versionCount} ${text('saved versions', 'phiên bản đã lưu')}` : ''}${photo.album_name ? ` · ${photo.album_name}` : ''}`;
+    detail.hidden = !el('libraryShowDetails').checked || (layout === 'list' && versionCount === 1 && !photo.album_name);
+    const actions = document.createElement('div'); actions.className = 'photo-library-card-actions';
+    const versions = document.createElement('button'); versions.type = 'button'; versions.textContent = photo.versions?.length > 1 ? text('View versions', 'Xem phiên bản') : text('Open photo', 'Mở ảnh'); versions.onclick = view;
     const save = document.createElement('a'); save.href = `/api/images/${photo.id}/download?version=${version.version_num}`; save.textContent = text('Download', 'Tải xuống');
     const restore = document.createElement('a'); restore.href = `/photo-tools.html?photo=${photo.id}`; restore.textContent = text('Restore', 'Khôi phục');
+    actionIcon(versions, photo.versions?.length > 1 ? '🗂️' : '🖼️', versions.textContent);
+    actionIcon(save, '📥', save.textContent); actionIcon(restore, '🪄', restore.textContent);
     actions.append(versions, save, restore, photoActions(photo, version)); copy.append(title, detail);
+    const favorite = document.createElement('button'); favorite.type = 'button'; favorite.setAttribute('aria-pressed', String(!!photo.is_favorite));
+    actionIcon(favorite, photo.is_favorite ? '⭐' : '🤍', photo.is_favorite ? text('Remove favorite', 'Bỏ yêu thích') : text('Add favorite', 'Yêu thích'));
+    favorite.onclick = async () => { favorite.disabled = true; try { await jsonRequest('/api/images/bulk', 'POST', {ids:[photo.id],action:photo.is_favorite ? 'unfavorite' : 'favorite'}); photo.is_favorite = !photo.is_favorite; render(); } catch (error) { el('photoLibraryStatus').textContent = error.message; favorite.disabled = false; } };
+    actions.insertBefore(favorite, actions.lastElementChild);
+    if (trashMode) {
+      actions.replaceChildren();
+      for (const [action, symbol, label] of [['restore','♻️',text('Recover photo', 'Khôi phục ảnh')],['permanent','❌',text('Permanently delete photo', 'Xóa ảnh vĩnh viễn')]]) {
+        const button = document.createElement('button'); button.type = 'button'; actionIcon(button,symbol,label); button.onclick = () => performLibraryAction(action,[photo.id]); actions.append(button);
+      }
+      copy.append(actions); card.append(open, copy); return card;
+    }
     if (photo.versions?.length > 1) {
       const choices = document.createElement('div'); choices.className = 'photo-library-version-choices'; choices.setAttribute('role', 'group');
       choices.setAttribute('aria-label', `${text('Photo version', 'Phiên bản ảnh')}: ${photo.original_name}`);
@@ -149,36 +210,67 @@
       });
       copy.append(choices);
     }
-    if (el('libraryShowDetails').checked && photo.caption) { const caption = document.createElement('p'); caption.className = 'photo-library-caption'; caption.textContent = photo.caption; copy.append(caption); }
-    if (el('libraryShowVersions').checked) {
+    if (el('libraryShowDetails').checked && photo.caption) {
+      const caption = document.createElement('p'); caption.className = 'photo-library-caption'; caption.textContent = photo.caption;
+      const generated = /^\/uploads\/generated-/.test(photo.original_path || '') || photo.versions?.some(saved => saved.kind === 'generated');
+      if (generated) {
+        const prompt = document.createElement('details'); prompt.className = 'photo-library-prompt';
+        const summary = document.createElement('summary');
+        const syncPromptLabel = () => {
+          summary.replaceChildren();
+          const chevron = document.createElement('span'); chevron.className = 'prompt-chevron'; chevron.textContent = '›'; chevron.setAttribute('aria-hidden', 'true');
+          const symbol = document.createElement('span'); symbol.textContent = '📝'; symbol.setAttribute('aria-hidden', 'true');
+          summary.append(chevron, symbol);
+          summary.setAttribute('aria-label', prompt.open ? text('Collapse prompt', 'Thu gọn lời nhắc') : text('Expand prompt', 'Mở rộng lời nhắc'));
+          summary.title = prompt.open ? text('Hide the prompt used to create this image', 'Ẩn lời nhắc đã dùng để tạo ảnh') : text('View the prompt used to create this image', 'Xem lời nhắc đã dùng để tạo ảnh');
+        };
+        syncPromptLabel(); prompt.addEventListener('toggle', syncPromptLabel);
+        prompt.append(summary, caption); copy.append(prompt);
+      } else copy.append(caption);
+    }
+    const galleryVersions = [...(photo.versions || [])].filter(saved => saved.file_path && (layout !== 'list' || saved.file_path !== version.file_path));
+    if (el('libraryShowVersions').checked && galleryVersions.length) {
       const gallery = document.createElement('div'); gallery.className = 'photo-library-version-gallery'; gallery.setAttribute('role', 'group'); gallery.setAttribute('aria-label', `${text('Versions', 'Phiên bản')}: ${photo.original_name}`);
-      [...(photo.versions || [])].filter(version => version.file_path).sort((a, b) => Number(a.version_num) - Number(b.version_num)).forEach(saved => {
+      galleryVersions.sort((a, b) => Number(a.version_num) - Number(b.version_num)).forEach(saved => {
         const tile = document.createElement('div'); tile.className = 'photo-library-version';
         const button = document.createElement('button'); button.type = 'button'; button.className = 'photo-library-version-image'; button.setAttribute('aria-label', `${text('Open version', 'Mở phiên bản')} ${saved.version_num}: ${photo.original_name}`);
         const thumb = document.createElement('img'); thumb.alt = ''; thumb.loading = 'lazy';
-        loadSlideshowImage(thumb, { path: saved.file_path, thumbnail_path: saved.file_path === photo.original_path && String(photo.icon_path || '').startsWith('/uploads/icons/') ? photo.icon_path : '' }); button.append(thumb);
+        loadSlideshowImage(thumb, { path: saved.file_path, thumbnail_path: photoThumbnailPath(photo, saved.file_path) }); button.append(thumb);
         button.onclick = () => window.LibraryPhotoViewer.open({ row: photo, filePath: saved.file_path, download });
         const row = document.createElement('div'); const label = document.createElement('span'); label.textContent = `${text('Version', 'Phiên bản')} ${saved.version_num}`;
         row.append(label, photoActions(photo, saved)); tile.append(button, row); gallery.append(tile);
       });
-      copy.append(gallery);
+      if (layout === 'list') {
+        const otherVersions = document.createElement('details'); otherVersions.className = 'photo-library-other-versions';
+        const summary = document.createElement('summary'); summary.textContent = text(`Other versions (${galleryVersions.length})`, `Phiên bản khác (${galleryVersions.length})`);
+        otherVersions.append(summary, gallery); copy.append(otherVersions);
+      } else copy.append(gallery);
     }
     copy.append(actions); card.append(open, copy);
     card.dataset.kind = kind; return card;
   }
   function render() {
     const names = labels(), query = el('photoLibrarySearch').value.trim().toLocaleLowerCase(), album = el('photoLibraryAlbum').value;
+    if (trashMode) names.all = text('Recently deleted','Ảnh đã xóa gần đây');
     const visible = photos.filter(photo => {
+      if (favoritesOnly && !photo.is_favorite) return false;
+      const model = el('libraryModelFilter').value;
+      if (model && !photo.versions?.some(version => version.model === model)) return false;
+      const date = photo.created_at ? new Date(photo.created_at).getTime() : 0;
+      if (el('libraryDateFrom').value && date < new Date(el('libraryDateFrom').value + 'T00:00:00').getTime()) return false;
+      if (el('libraryDateTo').value && date > new Date(el('libraryDateTo').value + 'T23:59:59.999').getTime()) return false;
       if (album === 'none' && photo.album_id) return false;
       if (!['all', 'none'].includes(album) && String(photo.album_id) !== album) return false;
-      return !query || `${photo.original_name || ''} ${photo.caption || ''} ${photo.album_name || ''}`.toLocaleLowerCase().includes(query);
+      return !query || `${photo.original_name || ''} ${photo.caption || ''} ${photo.album_name || ''} ${(photo.versions || []).map(version => `${version.prompt || ''} ${version.model || ''}`).join(' ')}`.toLocaleLowerCase().includes(query);
     });
     const groups = PhotoLibraryGroups.groupPhotos(visible);
     const tabs = el('libraryCategories'); tabs.replaceChildren();
     for (const [key, name] of Object.entries(names)) {
       const button = document.createElement('button'); button.type = 'button'; button.dataset.category = key;
-      button.setAttribute('aria-pressed', String(category === key)); button.append(document.createTextNode(name));
+      button.setAttribute('aria-pressed', String(category === key));
+      actionIcon(button, {all:'🖼️',restored:'🪄',generated:'✨',uploaded:'📷',prepared:'📄'}[key], name);
       const count = document.createElement('span'); count.textContent = String(key === 'all' ? visible.length : groups[key].length); button.append(count);
+      button.setAttribute('aria-label', `${name}: ${count.textContent}`);
       button.onclick = () => { category = key; render(); tabs.querySelector(`[data-category="${key}"]`)?.focus(); }; tabs.append(button);
     }
     const container = el('photoLibraryGroups'); container.replaceChildren(); container.className = `photo-library-layout-${layout}`;
@@ -197,42 +289,119 @@
       });
       const section = document.createElement('section'); section.className = 'photo-library-section'; section.dataset.category = kind;
       const header = document.createElement('header'); const title = document.createElement('h2'); title.textContent = names[kind];
-      const count = document.createElement('span'); count.textContent = `${cards.length} ${text('photos', 'ảnh')}`; header.append(title, count);
+      const count = document.createElement('span'); count.textContent = `${cards.length} ${text(cards.length === 1 ? 'photo' : 'photos', 'ảnh')}`; header.append(title, count);
       const grid = document.createElement('div'); grid.className = 'photo-library-grid';
       cards.forEach(card => { grid.append(cardFor(card, kind)); shown++; shownPhotos.add(card.photo.id); });
       section.append(header, grid); container.append(section);
     }
-    if (!shown) {
-      const empty = document.createElement('p'); empty.className = 'photo-library-empty';
-      empty.textContent = photos.length ? text('No photos match these filters.', 'Không có ảnh phù hợp với bộ lọc.') : text('Your library is empty. Upload a photo in Restore or create an image in Generate.', 'Thư viện trống. Tải ảnh lên trong Khôi phục hoặc tạo ảnh mới trong Tạo ảnh.');
+    if (!shown && loaded) {
+      const empty = document.createElement('div'); empty.className = 'photo-library-empty';
+      const heading = document.createElement('h2'); heading.textContent = trashMode && !photos.length ? text('No recently deleted photos','Không có ảnh đã xóa') : photos.length ? text('No matching photos', 'Không tìm thấy ảnh') : text('Your photos belong here', 'Nơi lưu giữ ảnh của bạn');
+      const help = document.createElement('p'); help.textContent = trashMode && !photos.length ? text('Photos moved here can be recovered until you delete them permanently.','Ảnh chuyển vào đây có thể khôi phục trước khi bị xóa vĩnh viễn.') : photos.length ? text('Try a different search, album, or category.', 'Thử tìm kiếm, album hoặc danh mục khác.') : text('Upload a photo to restore, or create something new with AI.', 'Tải ảnh lên để khôi phục hoặc tạo ảnh mới bằng AI.');
+      empty.append(heading, help);
+      if (!photos.length && !trashMode) {
+        const upload = document.createElement('a'); upload.href = '/photo-tools.html'; upload.textContent = text('Upload a photo', 'Tải ảnh lên');
+        const generate = document.createElement('a'); generate.href = '/generate.html'; generate.textContent = text('Create an image', 'Tạo ảnh mới');
+        actionIcon(upload, '📤', upload.textContent); actionIcon(generate, '✨', generate.textContent);
+        empty.append(upload, generate);
+      }
       container.append(empty);
     }
-    el('photoLibraryStatus').textContent = `${shownPhotos.size} / ${photos.length} ${text('photos', 'ảnh')}`;
+    visiblePhotoIds = shownPhotos; syncLibrarySelection();
+    el('libraryFavorites').setAttribute('aria-pressed', String(favoritesOnly));
+    el('libraryTrash').setAttribute('aria-pressed', String(trashMode));
+    el('libraryTrashHelp').hidden = !trashMode;
+    const filtered = !!query || album !== 'all' || category !== 'all' || favoritesOnly || !!el('libraryModelFilter').value || !!el('libraryDateFrom').value || !!el('libraryDateTo').value;
+    el('photoLibraryClearFilters').hidden = !filtered;
+    el('photoLibraryStatus').textContent = !loaded ? text('Loading your photos…', 'Đang tải ảnh của bạn…') : filtered
+      ? text(`Showing ${shownPhotos.size} of ${photos.length} photos`, `Hiển thị ${shownPhotos.size} trong ${photos.length} ảnh`)
+      : trashMode ? text(`${photos.length} recently deleted photos`,`${photos.length} ảnh đã xóa gần đây`) : text(`${photos.length} ${photos.length === 1 ? 'photo' : 'photos'} in your library`, `${photos.length} ảnh trong thư viện`);
   }
   async function refresh() {
+    const request = ++libraryLoad, requestedTrash = trashMode;
     el('photoLibraryRefresh').disabled = true;
     el('photoLibraryStatus').textContent = text('Loading library…', 'Đang tải thư viện…');
-    try { [photos, albums] = await Promise.all([api('/api/images'), api('/api/images/albums')]); loaded = true; albumOptions(); renderAlbums(); render(); }
-    catch (error) { el('photoLibraryStatus').textContent = error.message; }
-    finally { el('photoLibraryRefresh').disabled = false; }
+    try {
+      const [nextPhotos,nextAlbums] = await Promise.all([api('/api/images' + (requestedTrash ? '?trash=1' : '')), api('/api/images/albums')]);
+      if (request !== libraryLoad || requestedTrash !== trashMode) return;
+      photos = nextPhotos; albums = nextAlbums; loaded = true;
+      const model = el('libraryModelFilter'), previous = model.value;
+      model.replaceChildren(new Option(text('All models', 'Mọi mô hình'), ''));
+      [...new Set(photos.flatMap(photo => (photo.versions || []).map(version => version.model).filter(value => value && value !== 'null')))].sort().forEach(value => model.add(new Option(value,value)));
+      if ([...model.options].some(option => option.value === previous)) model.value = previous;
+      albumOptions(); renderAlbums(); render();
+    }
+    catch (error) { if (request === libraryLoad) el('photoLibraryStatus').textContent = error.message; }
+    finally { if (request === libraryLoad) el('photoLibraryRefresh').disabled = false; }
   }
   function translate() {
-    for (const [id, en, vn] of [['libraryGroupByType', ' Group by type', ' Nhóm theo loại'], ['libraryShowVersions', ' Show all versions', ' Hiện mọi phiên bản'], ['libraryShowDetails', ' Photo details', ' Chi tiết ảnh']]) el(id).nextSibling.textContent = text(en, vn);
-    const layoutNames = { grid: text('▦ Grid', '▦ Lưới'), masonry: text('▥ Masonry', '▥ Xếp ảnh'), list: text('☷ List', '☷ Danh sách') };
-    document.querySelectorAll('[data-layout]').forEach(button => { button.textContent = layoutNames[button.dataset.layout]; });
+    for (const [id,en,vn] of [['libraryFavorites','Favorites','Ảnh yêu thích'],['libraryTrash','Recently deleted','Ảnh đã xóa gần đây']]) { el(id).title = text(en,vn); el(id).setAttribute('aria-label',text(en,vn)); }
+    el('libraryTrashHelp').textContent = text('Recently deleted photos stay here until you restore or permanently delete them.','Ảnh đã xóa sẽ ở đây cho đến khi được khôi phục hoặc xóa vĩnh viễn.');
+    el('librarySelectVisible').nextSibling.textContent = text(' Select visible',' Chọn ảnh đang hiển thị');
+    document.querySelector('.library-search-options > summary').textContent = text('More filters','Bộ lọc khác');
+    [...document.querySelectorAll('.library-search-options label')].forEach((label,index) => { label.firstChild.textContent = [text('Model','Mô hình'),text('From date','Từ ngày'),text('To date','Đến ngày')][index]; });
+    el('libraryModelFilter').options[0].textContent = text('All models','Mọi mô hình');
+    const bulkLabels = {download:['Download selected photos','Tải ảnh đã chọn'],favorite:['Favorite selected photos','Yêu thích ảnh đã chọn'],move:['Move selected photos','Chuyển ảnh đã chọn'],share:['Share selected photos','Chia sẻ ảnh đã chọn'],unshare:['Unshare selected photos','Ngừng chia sẻ ảnh đã chọn'],trash:['Move selected photos to recently deleted','Chuyển ảnh đã chọn vào mục đã xóa'],restore:['Recover selected photos','Khôi phục ảnh đã chọn'],permanent:['Permanently delete selected photos','Xóa vĩnh viễn ảnh đã chọn']};
+    document.querySelectorAll('[data-library-action]').forEach(button => { const label = bulkLabels[button.dataset.libraryAction]; button.title = text(...label); button.setAttribute('aria-label',text(...label)); });
+    for (const [id, en, vn] of [['libraryGroupByType', ' Group by type', ' Nhóm theo loại'], ['libraryShowVersions', ' Show versions', ' Hiện phiên bản'], ['libraryShowDetails', ' Show details', ' Hiện chi tiết']]) el(id).nextSibling.textContent = text(en, vn);
+    const layoutNames = { grid: text('Grid', 'Lưới'), masonry: text('Masonry', 'Xếp ảnh'), list: text('List', 'Danh sách') };
+    actionIcon(el('photoLibraryClearFilters'), '🧹', text('Clear filters', 'Xóa bộ lọc'));
+    document.querySelectorAll('[data-layout]').forEach(button => { actionIcon(button, {grid:'🔲',masonry:'🧩',list:'📋'}[button.dataset.layout], layoutNames[button.dataset.layout]); });
     el('libraryAlbums').querySelector('summary').firstChild.textContent = text('Albums ', 'Album ');
     el('libraryAlbumCreate').querySelector('label').textContent = text('New album', 'Album mới');
-    el('libraryAlbumCreate').querySelector('button').textContent = text('Create album', 'Tạo album');
+    actionIcon(el('libraryAlbumCreate').querySelector('button'), '📁', text('Create album', 'Tạo album'));
     el('libraryAlbumName').placeholder = text('Album name', 'Tên album');
-    el('photoLibraryDialogCancel').textContent = text('Cancel', 'Hủy');
+    actionIcon(el('photoLibraryDialogCancel'), '❌', text('Cancel', 'Hủy'));
+    actionIcon(el('photoLibraryRefresh'), '🔄', text('Refresh library', 'Làm mới thư viện'));
     el('photoLibrarySearchLabel').textContent = text('Search', 'Tìm kiếm');
-    el('photoLibrarySearch').placeholder = text('Search photos, captions or albums…', 'Tìm ảnh, chú thích hoặc album…');
+    el('photoLibrarySearch').placeholder = text('Search by name, caption, or album…', 'Tìm theo tên, chú thích hoặc album…');
     el('photoLibraryAlbumLabel').textContent = text('Album', 'Album'); el('photoLibrarySortLabel').textContent = text('Sort', 'Sắp xếp');
     const options = el('photoLibrarySort').options; options[0].textContent = text('Newest first', 'Mới nhất trước'); options[1].textContent = text('Oldest first', 'Cũ nhất trước'); options[2].textContent = text('Name A–Z', 'Tên A–Z');
-    el('photoLibraryHelp').textContent = text('Grouped by saved versions. A photo can appear in more than one group.', 'Nhóm theo các phiên bản đã lưu. Một ảnh có thể xuất hiện trong nhiều nhóm.');
+    el('photoLibraryHelp').textContent = text('Photos with different version types appear in each relevant group.', 'Ảnh có nhiều loại phiên bản sẽ xuất hiện trong các nhóm tương ứng.');
     albumOptions(); renderAlbums(); render();
   }
   el('photoLibrarySearch').addEventListener('input', render); el('photoLibraryAlbum').addEventListener('change', () => pickAlbum(el('photoLibraryAlbum').value)); el('photoLibrarySort').addEventListener('change', render);
+  function clearLibraryFilters() { el('photoLibrarySearch').value = ''; el('libraryModelFilter').value = ''; el('libraryDateFrom').value = ''; el('libraryDateTo').value = ''; favoritesOnly = false; category = 'all'; pickAlbum('all'); }
+  el('photoLibraryClearFilters').onclick = () => { clearLibraryFilters(); el('photoLibrarySearch').focus(); };
+  for (const id of ['libraryModelFilter','libraryDateFrom','libraryDateTo']) el(id).onchange = render;
+  el('libraryFavorites').onclick = () => { favoritesOnly = !favoritesOnly; render(); };
+  el('libraryTrash').onclick = async () => { trashMode = !trashMode; photos = []; loaded = false; selectedPhotos.clear(); clearLibraryFilters(); await refresh(); };
+  el('librarySelectVisible').onchange = event => {
+    if (event.target.checked) { for (const id of [...visiblePhotoIds].slice(0,100)) selectedPhotos.add(id); }
+    else selectedPhotos.clear();
+    syncLibrarySelection();
+  };
+  async function performLibraryAction(action, ids = [...selectedPhotos]) {
+    if (selectionBusy || !ids.length) return;
+    if (ids.length > 100) { el('photoLibraryStatus').textContent = text('Select at most 100 photos at a time.', 'Chọn tối đa 100 ảnh mỗi lần.'); return; }
+    const run = async () => {
+      selectionBusy = true; syncLibrarySelection();
+      try {
+        if (action === 'download') {
+          const response = await fetch('/api/images/bulk-download', {method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids})});
+          if (!response.ok) throw new Error((await response.json()).message || 'Download failed.');
+          const url = URL.createObjectURL(await response.blob());
+          const link = document.createElement('a'); link.href = url; link.download = 'photo-library.zip'; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url),60000);
+        } else if (action === 'permanent') {
+          for (const id of ids) { await api(`/api/images/trash/${id}`,{method:'DELETE'}); selectedPhotos.delete(id); }
+        } else {
+          await jsonRequest('/api/images/bulk','POST',{ids,action,...(action === 'move' ? {album_id:el('libraryMoveAlbum').value ? Number(el('libraryMoveAlbum').value) : null} : {})});
+          ids.forEach(id => selectedPhotos.delete(id));
+        }
+      } catch (error) { if (action === 'permanent') await refresh(); throw error; }
+      finally { selectionBusy = false; syncLibrarySelection(); }
+    };
+    const deletesOriginal = ['trash','permanent'].includes(action) && ids.some(id => {
+      const photo = photos.find(item => item.id === id);
+      return !photo || !(/^\/uploads\/generated-/.test(photo.original_path || '') || photo.versions?.some(version => version.kind === 'generated'));
+    });
+    if (action === 'share' || deletesOriginal) {
+      const title = action === 'permanent' ? text('Permanently delete these photos?', 'Xóa vĩnh viễn các ảnh này?') : action === 'share' ? text('Share selected photos?', 'Chia sẻ ảnh đã chọn?') : text('Move photos to Recently deleted?', 'Chuyển ảnh vào mục đã xóa?');
+      const message = action === 'permanent' ? text('This removes the selected photos and every version permanently. This cannot be undone.', 'Ảnh và mọi phiên bản sẽ bị xóa vĩnh viễn. Không thể hoàn tác.') : action === 'share' ? text('The current version of each selected photo will be visible in Shared Images.', 'Phiên bản hiện tại của mỗi ảnh đã chọn sẽ hiển thị trong Ảnh chia sẻ.') : text('You can recover these photos from Recently deleted. Shared versions will be unpublished.', 'Bạn có thể khôi phục các ảnh này từ mục đã xóa. Các phiên bản đã chia sẻ sẽ ngừng hiển thị.');
+      editPhoto({title,message,accept:action === 'permanent' ? text('Delete permanently','Xóa vĩnh viễn') : action === 'share' ? text('Share','Chia sẻ') : text('Move to Recently deleted','Chuyển vào mục đã xóa'),danger:action !== 'share'},run);
+    } else { try { await run(); if (action !== 'download') await refresh(); } catch (error) { await refresh(); el('photoLibraryStatus').textContent = error.message; } }
+  }
+  document.querySelectorAll('[data-library-action]').forEach(button => { button.onclick = () => performLibraryAction(button.dataset.libraryAction); });
   document.querySelectorAll('[data-layout]').forEach(button => { button.onclick = () => { layout = button.dataset.layout; localStorage.setItem('your_images_layout', layout === 'grid' ? 'tile' : layout); render(); }; });
   for (const [id, key] of [['libraryGroupByType', 'photoStudio.libraryGrouped'], ['libraryShowVersions', 'your_images_all_versions'], ['libraryShowDetails', 'show_image_metadata']]) {
     el(id).onchange = () => { localStorage.setItem(key, String(el(id).checked)); render(); };

@@ -12,6 +12,18 @@ function setup() {
   return { load: context.loadSlideshowImage, downloads, image: { dataset: {} } };
 }
 
+test('photo previews use only the thumbnail belonging to the selected version', () => {
+  const context = vm.createContext({});
+  vm.runInContext(fs.readFileSync(require.resolve('../public/slideshow-images.js'), 'utf8'), context);
+  const photo = { original_path:'/uploads/original.jpg', current_path:'/uploads/restored-new.png', icon_path:'/uploads/thumb-restored-new.png' };
+  assert.equal(context.photoThumbnailPath(photo, photo.current_path), photo.icon_path);
+  assert.equal(context.photoThumbnailPath(photo, photo.original_path), '');
+  assert.equal(context.photoThumbnailPath(photo, '/uploads/restored-old.png'), '');
+  photo.icon_path = '/uploads/icons/1-icon.jpg';
+  assert.equal(context.photoThumbnailPath(photo, photo.original_path), photo.icon_path);
+  assert.equal(context.photoThumbnailPath(photo, photo.current_path), '');
+});
+
 test('builder uses only the thumbnail and falls back when missing', () => {
   const { load, downloads, image } = setup();
   load(image, { path: '/uploads/photo.png' });

@@ -27,6 +27,15 @@
       const video = document.createElement('a'); video.href = '/video.html'; video.textContent = 'Video';
       nav.querySelector('a[href="/generate.html"]').after(video);
     }
+    // Keep the same navigation order regardless of the page's initial markup.
+    const workspaceOrder = [
+      '/generate.html', '/photo-tools.html', '/video.html', '/library.html',
+      '/slideshow.html', '/shared-images.html', '/admin.html'
+    ];
+    for (const href of workspaceOrder) {
+      const link = nav.querySelector(`a[href="${href}"]`);
+      if (link) nav.append(link);
+    }
     document.body.classList.add('photo-studio');
     const brand = document.createElement('a');
     brand.href = '/library.html'; brand.className = 'site-brand';
@@ -64,23 +73,29 @@
     const corner=document.createElement('div');corner.className='site-corner-tools';
     corner.setAttribute('role','group');corner.setAttribute('aria-controls','siteAppearanceControls');
     tools.id='siteAppearanceControls';corner.append(tools);document.body.append(corner);
-    const appearanceButton = document.createElement('button'); appearanceButton.type = 'button';
-    appearanceButton.className = 'site-appearance-button'; appearanceButton.textContent = '◐';
-    appearanceButton.setAttribute('aria-label', 'Appearance and language');
-    appearanceButton.setAttribute('aria-controls', tools.id);
-    corner.prepend(appearanceButton);
-    // Native select menus can move pointer/focus outside the popover while open.
-    // Dismiss only on an explicit toggle, outside click, or Escape.
-    function showCorner(open){corner.classList.toggle('is-open',open);tools.inert=!open;corner.setAttribute('aria-expanded',String(open));appearanceButton.setAttribute('aria-expanded',String(open));}
-    appearanceButton.onclick = () => showCorner(!corner.classList.contains('is-open'));
-    corner.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();showCorner(false);appearanceButton.focus();}});
-    document.addEventListener('pointerdown',event=>{if(!corner.contains(event.target))showCorner(false);});
+    corner.tabIndex = 0;
+    let selectingAppearance = false;
+    function showCorner(open){corner.classList.toggle('is-open',open);tools.inert=!open;corner.setAttribute('aria-expanded',String(open));}
+    corner.addEventListener('pointerenter', () => showCorner(true));
+    corner.addEventListener('pointerleave', () => { if (!selectingAppearance) showCorner(false); });
+    corner.addEventListener('focusin', () => showCorner(true));
+    corner.addEventListener('focusout', event => {
+      if (!corner.contains(event.relatedTarget)) { selectingAppearance = false; if (!corner.matches(':hover')) showCorner(false); }
+    });
+    corner.addEventListener('pointerdown', event => {
+      if (event.target.closest('select')) selectingAppearance = true;
+      showCorner(true);
+    });
+    corner.addEventListener('change', () => { selectingAppearance = false; if (!corner.matches(':hover')) showCorner(false); });
+    corner.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();selectingAppearance=false;corner.focus();showCorner(false);}});
+    document.addEventListener('pointerdown',event=>{if(!corner.contains(event.target)){selectingAppearance=false;showCorner(false);}});
     showCorner(false);
     const logout=hero.querySelector('#heroLogout');
     if(logout){logout.classList.remove('hero-logout','danger');logout.classList.add('site-nav-auth');nav.append(logout);}
     shell.querySelector('#heroUser')?.remove();shell.querySelector('#accountLabel')?.remove();hero.querySelector('.hero-meta')?.remove();
     let signIn=nav.querySelector('a[href="/login.html"]');
     if(!signIn){signIn=document.createElement('a');signIn.href='/login.html';signIn.textContent='Sign in';nav.append(signIn);}
+    nav.append(signIn);
     signIn.classList.add('site-nav-auth');
     if(logout){const syncAuth=()=>{signIn.hidden=!logout.hidden;};syncAuth();new MutationObserver(syncAuth).observe(logout,{attributes:true,attributeFilter:['hidden']});}
     nav.setAttribute('aria-label', 'Main navigation');

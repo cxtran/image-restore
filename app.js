@@ -47,7 +47,14 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
+  setHeaders(res, filePath) {
+    // Saved previews have unique filenames, so repeat visits can reuse them.
+    if (/^thumb-(?:generated|restored|prepared)-/.test(path.basename(filePath))) {
+      res.setHeader('Cache-Control', 'private, max-age=3600');
+    }
+  }
+}));
 
 function getAssetVersion() {
   const files = [
@@ -67,6 +74,8 @@ function getAssetVersion() {
     'slideshow.js',
     'slideshow-builder.js',
     'slideshow-images.js',
+    'image-display-size.js',
+    'viewer-gestures.js',
     'slideshow-player.js',
     'slideshow-player.css',
     'slideshow-controls.js',
@@ -89,6 +98,7 @@ function getAssetVersion() {
     'generate.html',
     'generate.js',
     'generation-models.js',
+    'prompt-refinement.js',
     'video.html',
     'video.js',
     'video.css',
@@ -279,6 +289,10 @@ async function bootstrap() {
     await ensureImageVersionSharedColumn();
     await ensureAlbumsTable();
     await ensureImageAlbumColumn();
+    for (const [name, definition] of [['is_favorite', 'TINYINT(1) NOT NULL DEFAULT 0'], ['deleted_at', 'DATETIME NULL']]) {
+      const [columns] = await db.query('SHOW COLUMNS FROM images LIKE ?', [name]);
+      if (!columns.length) await db.query(`ALTER TABLE images ADD COLUMN ${name} ${definition}`);
+    }
     await ensureImageGenerationsTable();
     await ensureVideoGenerationsTable();
     await ensurePrivateSlideshowsTable();

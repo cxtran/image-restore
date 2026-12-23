@@ -1,0 +1,204 @@
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+async function main() {
+  let browser;
+  try { browser = await chromium.launch({headless:true}); }
+  catch (_) { browser = await chromium.launch({channel:'chrome',headless:true}); }
+  try {
+    const page = await browser.newPage({viewport:{width:1440,height:1000},acceptDownloads:true});
+    const errors = []; page.on('pageerror', error => errors.push(error.message));
+    let records = [
+      {id:1,original_name:'Mountain',caption:'A mountain scene',original_path:'/uploads/original.png',current_path:'/uploads/restored.png',created_at:'2026-12-01T12:00:00',is_favorite:false,versions:[{version_num:1,file_path:'/uploads/original.png',kind:'uploaded'},{version_num:2,file_path:'/uploads/restored.png',kind:'restored',model:'klein',prompt:'A mountain with silver clouds'}]},
+      {id:2,original_name:'Cup',caption:'A blue ceramic cup',original_path:'/uploads/generated-cup.png',current_path:'/uploads/generated-cup.png',created_at:'2025-02-01T12:00:00',is_favorite:false,versions:[{version_num:1,file_path:'/uploads/generated-cup.png',kind:'generated',model:'qwen',prompt:'A blue cup in the morning'}]},
+      {id:3,original_name:'Forest',caption:'Green forest',original_path:'/uploads/forest.png',current_path:'/uploads/forest.png',created_at:'2026-12-10T12:00:00',is_favorite:false,versions:[{version_num:1,file_path:'/uploads/forest.png',kind:'uploaded'}]}
+    ];
+    let jobs = [{id:'waiting',state:'queued',prompt:'A lake',model:'klein',width:512,height:512,aspect_ratio:'1:1',queue_position:1},{id:'failed',state:'failed',error:'Test failure',prompt:'A forest',model:'klein',width:512,height:512,aspect_ratio:'1:1'},{id:'saved',state:'saved',prompt:'A cup',model:'qwen',width:512,height:512,aspect_ratio:'1:1',image_id:2,path:'/uploads/generated-cup.png',thumbnail_path:'/uploads/thumb-generated-cup.png'}];
+    let rewriteFails = false, generationStarts = 0;
+    const calls = [];
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="700"><rect width="1000" height="700" fill="#637d88"/><circle cx="750" cy="180" r="90" fill="#dfcb9d"/></svg>';
+    await page.route('http://studio.test/**', async route => {
+      const request = route.request(), url = new URL(request.url()), body = request.method() === 'POST' ? request.postDataJSON() || {} : {};
+      calls.push({url:url.pathname,body});
+      const json = data => route.fulfill({json:data});
+      if (url.pathname === '/api/auth/me') return json({id:9,role:'user'});
+      if (url.pathname === '/api/images/albums') return json([{id:8,name:'Travel'}]);
+      if (url.pathname === '/api/images') return json(records.filter(record => !!record.deleted_at === (url.searchParams.get('trash') === '1')));
+      if (url.pathname === '/api/images/bulk') {
+        for (const record of records.filter(record => body.ids.includes(record.id))) {
+          if (body.action === 'trash') record.deleted_at = new Date().toISOString();
+          if (body.action === 'restore') record.deleted_at = null;
+          if (body.action === 'favorite') record.is_favorite = true;
+          if (body.action === 'unfavorite') record.is_favorite = false;
+          if (body.action === 'move') { record.album_id = body.album_id; record.album_name = body.album_id ? 'Travel' : null; }
+        }
+        return json({updated:body.ids});
+      }
+      if (url.pathname === '/api/images/bulk-download') return route.fulfill({contentType:'application/zip',headers:{'Content-Disposition':'attachment; filename="photos.zip"'},body:Buffer.from('test zip')});
+      if (request.method() === 'DELETE' && /^\/api\/images\/\d+$/.test(url.pathname)) { const id=Number(url.pathname.split('/').pop()),record=records.find(item => item.id === id); if(record)record.deleted_at=new Date().toISOString(); jobs=jobs.filter(job=>job.image_id!==id); return json({}); }
+      if (request.method() === 'DELETE' && url.pathname.startsWith('/api/images/trash/')) { records = records.filter(record => record.id !== Number(url.pathname.split('/').pop())); return json({}); }
+      if (url.pathname === '/api/generations/models') return json([{id:'klein',name:'Klein'}]);
+      if (url.pathname === '/api/generations/rewrite-prompt') return rewriteFails ? route.fulfill({status:503,json:{message:'Remote AI unavailable; your prompt is unchanged.'}}) : json({prompt:body.negative ? 'Unwanted artifacts, accidental duplication, corrupted details.' : 'Morning light illuminates a blue ceramic cup beside the window.',model:'remote-test'});
+      if (request.method() === 'POST' && url.pathname.endsWith('/cancel')) { const item = jobs.find(job => job.id === 'waiting'); item.state = 'cancelled'; return json(item); }
+      if (request.method() === 'POST' && url.pathname.endsWith('/retry')) { const item = {...jobs[1],id:'retry',state:'queued',queue_position:2}; jobs.unshift(item); return json(item); }
+      if (url.pathname === '/api/generations') { if (request.method() === 'POST') generationStarts++; return json(jobs); }
+      if (url.pathname.startsWith('/api/generations/')) return json(jobs.find(job => job.id === url.pathname.split('/').pop()));
+      if (url.pathname.startsWith('/uploads/')) return route.fulfill({contentType:'image/svg+xml',body:svg});
+      const file = path.join(__dirname,'..','public',url.pathname.slice(1));
+      if (fs.existsSync(file) && fs.statSync(file).isFile()) return route.fulfill({path:file});
+      return route.fulfill({status:404,body:''});
+    });
+    await page.goto('http://studio.test/library.html');
+    await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 3);
+    await page.locator('#photoLibrarySearch').fill('silver clouds');
+    assert.equal(await page.locator('.photo-library-card').count(),1);
+    await page.locator('#photoLibraryClearFilters').click();
+    const generatedCard=page.locator('.photo-library-card').filter({has:page.locator('h3',{hasText:'Cup'})});
+    await generatedCard.locator('.photo-library-more > summary').click();
+    await generatedCard.getByRole('button',{name:'Move to Recently deleted',exact:true}).click();
+    await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 2);
+    assert.equal(await page.locator('#photoLibraryDialog').evaluate(dialog=>dialog.open),false);
+    await page.locator('#libraryTrash').click();
+    await page.getByRole('button',{name:'Recover photo',exact:true}).click();
+    await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 0);
+    await page.locator('#libraryTrash').click();
+    await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 3);
+    await page.locator('.library-search-options > summary').click();
+    await page.locator('#libraryModelFilter').selectOption('qwen');
+    assert.equal(await page.locator('.photo-library-card').count(),1);
+    await page.locator('#photoLibraryClearFilters').click();
+    await page.locator('#libraryDateFrom').fill('2026-01-01'); await page.locator('#libraryDateFrom').dispatchEvent('change');
+    assert.equal(await page.locator('.photo-library-card').count(),2);
+    await page.locator('#photoLibraryClearFilters').click();
+    await page.getByRole('button',{name:'Add favorite',exact:true}).first().click();
+    await page.locator('#libraryFavorites').click();
+    assert.equal(await page.locator('.photo-library-card').count(),1);
+    await page.locator('#photoLibraryClearFilters').click();
+    await page.locator('#librarySelectVisible').check();
+    assert.equal(await page.locator('#librarySelectionCount').textContent(),'3 selected');
+    await page.locator('#libraryMoveAlbum').selectOption('8');
+    await page.locator('[data-library-action=move]').click();
+    await page.waitForFunction(() => document.getElementById('librarySelectionCount').textContent === '0 selected');
+    assert.ok(records.every(record => record.album_id === 8));
+    await page.locator('#librarySelectVisible').check();
+    await page.locator('[data-library-action=share]').click();
+    assert.ok(await page.locator('#photoLibraryDialog').evaluate(dialog => dialog.open));
+    await page.locator('#photoLibraryDialogSave').click();
+    await page.waitForFunction(() => !document.getElementById('photoLibraryDialog').open);
+    await page.locator('#librarySelectVisible').check();
+    const download = page.waitForEvent('download'); await page.locator('[data-library-action=download]').click(); await download;
+    await page.locator('[data-library-action=trash]').click(); await page.locator('#photoLibraryDialogSave').click();
+    await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 0);
+    await page.locator('#libraryTrash').click();
+    await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 3);
+    await page.locator('#librarySelectVisible').check(); await page.locator('[data-library-action=restore]').click();
+    await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 0);
+    await page.locator('#libraryTrash').click();
+    await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 3);
+    await page.locator('.library-photo-select input[value="3"]').check();
+    await page.locator('[data-library-action=trash]').click(); await page.locator('#photoLibraryDialogSave').click();
+    await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 2);
+    await page.locator('#libraryTrash').click();
+    await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 1);
+    await page.locator('#librarySelectVisible').check(); await page.locator('[data-library-action=permanent]').click();
+    assert.match(await page.locator('#photoLibraryDialogTitle').textContent(),/Permanently/);
+    await page.locator('#photoLibraryDialogCancel').click();
+    assert.equal(records.length,3);
+    await page.locator('[data-library-action=permanent]').click(); await page.locator('#photoLibraryDialogSave').click();
+    await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 0);
+    assert.equal(records.length,2);
+    await page.locator('#libraryTrash').click();
+    await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 2);
+    await page.evaluate(record => window.LibraryPhotoViewer.open({row:record,filePath:record.current_path,download:()=>{}}),records[0]);
+    await page.locator('.lv-image').waitFor({state:'visible'});
+    await page.locator('.lv-compare').click();
+    await page.locator('.lv-before-image').waitFor({state:'visible'});
+    await page.locator('.lv-comparison-slider').fill('25');
+    assert.match(await page.locator('.lv-before-image').getAttribute('style'),/75%/);
+    await page.locator('.lv-plus').click();
+    const widths = await page.evaluate(() => [document.querySelector('.lv-image').getBoundingClientRect().width,document.querySelector('.lv-before-image').getBoundingClientRect().width]);
+    assert.ok(Math.abs(widths[0]-widths[1]) < 1);
+    await page.locator('.lv-close').click();
+    for (const mode of ['grid','masonry','list']) {
+      await page.locator(`[data-layout=${mode}]`).click(); assert.equal(await page.locator('.photo-library-card').count(),2);
+      assert.ok(await page.locator('.photo-library-card').evaluateAll(cards => cards.every(card => {
+        const checkbox=card.querySelector('.library-photo-select input').getBoundingClientRect(), photo=card.querySelector(':scope > button').getBoundingClientRect();
+        return checkbox.right <= photo.left || checkbox.bottom <= photo.top || checkbox.left >= photo.right || checkbox.top >= photo.bottom;
+      })), 'Library selection must not cover photos');
+    }
+    await page.setViewportSize({width:390,height:1000});
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),false);
+    await page.goto('http://studio.test/generate.html');
+    await page.waitForFunction(() => !document.getElementById('generationHistoryRefresh').disabled);
+    assert.equal(await page.locator('#generationProgressResults .generation-result').count(),1);
+    assert.equal(await page.locator('#generationResults .generation-result[data-state=queued]').count(),0);
+    await page.locator('#generationHistorySearch').fill('forest');
+    assert.equal(await page.locator('#generationResults .generation-result').count(),1);
+    assert.equal(await page.locator('#generationProgressResults .generation-result').count(),1);
+    await page.locator('#generationHistorySearch').fill('');
+    assert.equal(await page.locator('.generation-result').count(),3);
+    assert.ok(await page.locator('[data-id=saved]').evaluate(card => {
+      const checkbox=card.querySelector('.generation-select input').getBoundingClientRect(), preview=card.querySelector('.generation-result-preview').getBoundingClientRect();
+      return checkbox.bottom <= preview.top;
+    }), 'Generate selection must be outside the preview');
+    const original = 'A blue cup by a window'; await page.locator('#generationPrompt').fill(original);
+    await page.locator('#generationImprovePrompt').click();
+    await page.waitForFunction(() => document.getElementById('generationPrompt').value.startsWith('Morning light'));
+    await page.locator('#generationRevertPrompt').click(); assert.equal(await page.locator('#generationPrompt').inputValue(),original);
+    await page.locator('#generationNegativeDetails > summary').click();
+    await page.locator('#generationRegenerateNegative').click();
+    await page.waitForFunction(() => !!document.getElementById('generationNegativePrompt').value);
+    await page.locator('#generationRevertNegative').click(); assert.equal(await page.locator('#generationNegativePrompt').inputValue(),'');
+    rewriteFails = true; await page.locator('#generationImprovePrompt').click();
+    await page.waitForFunction(() => document.getElementById('generationStatus').textContent.includes('unavailable'));
+    assert.equal(await page.locator('#generationPrompt').inputValue(),original);
+    await page.getByRole('button',{name:'Cancel waiting image'}).first().click();
+    await page.waitForFunction(() => document.querySelector('[data-id=waiting]').dataset.state === 'cancelled');
+    assert.equal(await page.locator('#generationProgressSection').isVisible(),false);
+    await page.getByRole('button',{name:'Retry image',exact:true}).last().click();
+    await page.waitForFunction(() => !!document.querySelector('[data-id=retry]'));
+    assert.equal(await page.locator('#generationProgressResults [data-id=retry]').count(),1);
+    Object.assign(jobs.find(job => job.id === 'retry'),{state:'saved',image_id:99,path:'/uploads/finished.png'});
+    await page.waitForFunction(() => !!document.querySelector('#generationResults [data-id=retry][data-state=saved]'));
+    assert.equal(await page.locator('#generationProgressSection').isVisible(),false);
+    const savedCard=page.locator('#generationResults [data-id=saved]');
+    await savedCard.locator('.generation-image-actions > summary').click();
+    await savedCard.getByRole('button',{name:/Delete generated image/}).click();
+    await page.waitForFunction(() => !document.querySelector('#generationResults [data-id=saved]'));
+    assert.equal(await page.locator('dialog[open]').count(),0);
+    const savedJob=(id,batch)=>({id:'photo-'+id,image_id:id,state:'saved',prompt:'Test image',model:'klein',width:512,height:512,aspect_ratio:'1:1',path:'/uploads/test.png',batch_id:batch});
+    jobs=[savedJob(40,'a'),savedJob(41,'a'),savedJob(42,'b')];
+    await page.locator('#generationHistoryRefresh').click();
+    await page.waitForFunction(()=>document.querySelectorAll('#generationResults .generation-result').length===3);
+    await page.locator('.generation-delete-batch').first().click();
+    await page.waitForFunction(()=>document.querySelectorAll('#generationResults .generation-result').length===1);
+    assert.equal(await page.locator('dialog[open]').count(),0);
+    await page.locator('#generationDeletePage').click();
+    await page.waitForFunction(()=>document.querySelectorAll('#generationResults .generation-result').length===0);
+    jobs=[savedJob(43,'c'),savedJob(44,'d')];
+    await page.locator('#generationHistoryRefresh').click();
+    await page.waitForFunction(()=>document.querySelectorAll('#generationResults .generation-result').length===2);
+    await page.locator('#generationSelectPage').check(); await page.locator('#generationDeleteSelected').click();
+    await page.waitForFunction(()=>document.querySelectorAll('#generationResults .generation-result').length===0);
+    assert.equal(await page.locator('dialog[open]').count(),0);
+    records.push(...[4,5].map(id=>({id,original_name:'Generated '+id,original_path:'/uploads/generated-'+id+'.png',current_path:'/uploads/generated-'+id+'.png',versions:[{version_num:1,file_path:'/uploads/generated-'+id+'.png',kind:'generated'}]})));
+    await page.goto('http://studio.test/library.html');
+    await page.waitForFunction(()=>document.querySelectorAll('.photo-library-card').length===3);
+    for(const id of[4,5])await page.locator(`.library-photo-select input[value="${id}"]`).check();
+    await page.locator('[data-library-action=trash]').click();
+    await page.waitForFunction(()=>document.querySelectorAll('.photo-library-card').length===1);
+    assert.equal(await page.locator('dialog[open]').count(),0);
+    await page.locator('#libraryTrash').click();
+    await page.waitForFunction(()=>document.querySelectorAll('.photo-library-card').length===3);
+    await page.locator('#librarySelectVisible').check(); await page.locator('[data-library-action=permanent]').click();
+    await page.waitForFunction(()=>document.querySelectorAll('.photo-library-card').length===0);
+    assert.equal(await page.locator('dialog[open]').count(),0);
+    assert.equal(records.length,1); assert.equal(records[0].id,1);
+    assert.equal(generationStarts,0); assert.deepEqual(errors,[]);
+    assert.ok(calls.some(call => call.url === '/api/images/bulk' && call.body.action === 'share'));
+    console.log('Passed Library bulk actions, ZIP, favorites, prompt/model/date filters, recovery, comparison/zoom, layouts/mobile, remote rewrite/revert/failure, queue cancel/retry.');
+  } finally { await browser.close(); }
+}
+main().catch(error => { console.error(error); process.exitCode=1; });

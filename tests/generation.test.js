@@ -28,7 +28,9 @@ test('Qwen text-to-image uses its generation model, text conditioning, and empty
   assert.equal(graph['12'].class_type, 'EmptySD3LatentImage');
   assert.equal(graph['6'].inputs.text, 'A lake');
   assert.equal(graph['17'].inputs.seed, 7);
-  assert.equal(graph['17'].inputs.steps, 20);
+  assert.equal(graph['17'].inputs.steps, 50);
+  assert.equal(graph['17'].inputs.cfg, 4);
+  assert.equal(graph['17'].inputs.denoise, 1);
   assert.equal(Object.values(graph).some(node => ['LoadImage', 'ReferenceLatent', 'VAEEncode'].includes(node.class_type)), false);
   for (const node of Object.values(graph)) for (const input of Object.values(node.inputs)) if (Array.isArray(input)) assert.ok(graph[input[0]]);
   assert.throws(() => buildGenerationWorkflow({ model: 'invalid' }, 'job'), /Unsupported/);
@@ -48,6 +50,23 @@ test('both models accept a reference without restoration instructions and honor 
     }
     for (const node of Object.values(graph)) for (const input of Object.values(node.inputs)) if (Array.isArray(input)) assert.ok(graph[input[0]]);
   }
+});
+
+test('Qwen native-quality presets are VAE-aligned and reference editing keeps its distinct sampler', () => {
+  const definition = generationModels.find(model => model.id === 'qwen');
+  for (const [ratio,[width,height]] of Object.entries(definition.sizes)) {
+    assert.equal(width % 16,0); assert.equal(height % 16,0);
+    assert.ok(width * height >= 1500000);
+    const [rw,rh] = ratio.split(':').map(Number);
+    assert.ok(Math.abs((width / height) / (rw / rh) - 1) < .015);
+    const graph = buildGenerationWorkflow({prompt:'A blue ceramic cup in window light',width,height,seed:123,model:'qwen'},'quality');
+    assert.equal(graph['17'].inputs.steps,50); assert.equal(graph['17'].inputs.cfg,4);
+    assert.deepEqual(graph['12'].inputs,{width,height,batch_size:1});
+    assert.equal(graph['19'].inputs.images[0],'18');
+  }
+  const reference = buildGenerationWorkflow({prompt:'A blue cup on a wooden table',width:1024,height:1024,seed:123,model:'qwen',referenceImage:'cup.png'},'reference');
+  assert.equal(reference['12'].inputs.steps,4); assert.equal(reference['12'].inputs.cfg,1);
+  assert.equal(reference['9'].inputs.lora_name,'Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors');
 });
 
 function response() { return { code: 200, status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; } }; }
@@ -106,6 +125,8 @@ test('generation saves a new original and version once, preserves ownership, and
   const start = response(); await controller.start({ user: { id: 9 }, body }, start);
   assert.equal(start.code, 202);
   assert.equal(start.body.model, 'qwen');
+  assert.deepEqual([start.body.width,start.body.height],[1472,1104]);
+  assert.equal(start.body.sampling_profile,'qwen-native-50');
   assert.equal(start.body.negative_prompt, 'blur, watermarks');
   assert.equal(start.body.batch_id, body.batch_id);
   assert.equal(start.body.batch_index, 2);
@@ -115,6 +136,8 @@ test('generation saves a new original and version once, preserves ownership, and
   const first = response(), concurrent = response();
   await Promise.all([controller.status(req, first), controller.status(req, concurrent)]);
   assert.equal(first.body.state, 'saved'); assert.equal(first.body.image_id, 42);
+  const stored = await fs.readFile(path.join(uploads, `generated-${start.body.id}.png`));
+  assert.deepEqual(await sharp(stored).raw().toBuffer(), await sharp(bytes).raw().toBuffer(), 'Saving must not add a color wash or blend another image into Qwen output');
   assert.equal(first.body.negative_prompt, 'blur, watermarks');
   assert.equal(images, 1); assert.equal(versions, 1);
   await fs.access(path.join(uploads, `generated-${start.body.id}.png`));

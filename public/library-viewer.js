@@ -16,19 +16,30 @@
     </div>
     <div class="lv-stage">
       <button type="button" class="lv-prev ghost" aria-label="Previous version">‹</button>
-      <div class="lv-viewport" tabindex="0" aria-label="Photo canvas. Scroll or drag to pan when zoomed."><div class="lv-canvas"><img class="lv-image" alt="" draggable="false"></div></div>
+      <div class="lv-viewport" tabindex="0" aria-label="Photo canvas. Use the mouse wheel or pinch to zoom. Drag to pan. Double-click to reset zoom."><div class="lv-canvas"><div class="lv-image-stack"><img class="lv-image" alt="" draggable="false"><img class="lv-before-image" alt="Original photo for comparison" draggable="false" hidden><span class="lv-comparison-line" hidden></span></div></div></div>
+      <label class="lv-comparison-control" hidden><span>Original</span><input class="lv-comparison-slider" type="range" min="0" max="100" value="50" aria-label="Original image visibility"><span>Result</span></label>
       <div class="lv-loading" role="status"></div>
       <button type="button" class="lv-next ghost" aria-label="Next version">›</button>
     </div>
-    <footer class="lv-footer"><span class="lv-count"></span><span class="lv-caption"></span><span class="lv-shortcuts">← → Versions · + − Zoom · Esc Close</span></footer>
+    <footer class="lv-footer"><span class="lv-count"></span><details class="lv-prompt" hidden><summary></summary></details><span class="lv-caption"></span><span class="lv-shortcuts">← → Versions · + − Zoom · Esc Close</span></footer>
     <div class="lv-filmstrip" aria-label="Version navigation"></div>`;
   document.body.appendChild(dialog);
   const el = name => dialog.querySelector('.lv-' + name);
   const image = el('image'), viewport = el('viewport'), canvas = el('canvas');
+  const stack = el('image-stack'), beforeImage = el('before-image');
   let options, versions = [], index = 0, row, selected, comparing = false;
-  let zoom = 'fit', dimensions, generation = 0, previousOverflow, returnFocus, drag, restored = true;
+  let zoom = 'fit', dimensions, generation = 0, previousOverflow, returnFocus, restored = true;
   const vi = () => document.documentElement.lang === 'vi';
   const text = (en, vn) => vi() ? vn : en;
+  function syncPromptLabel() {
+    const summary = el('prompt').querySelector('summary');
+    summary.replaceChildren();
+    const chevron = document.createElement('span'); chevron.className = 'prompt-chevron'; chevron.textContent = '›'; chevron.setAttribute('aria-hidden', 'true');
+    summary.append(chevron, document.createTextNode(text('Prompt', 'Lời nhắc')));
+    summary.setAttribute('aria-label', el('prompt').open ? text('Collapse prompt', 'Thu gọn lời nhắc') : text('Expand prompt', 'Mở rộng lời nhắc'));
+    summary.title = el('prompt').open ? text('Hide image prompt', 'Ẩn lời nhắc ảnh') : text('View image prompt', 'Xem lời nhắc ảnh');
+  }
+  el('prompt').addEventListener('toggle', syncPromptLabel);
   const original = () => row.original_path || row.versions?.find(v => Number(v.version_num) === 1)?.file_path;
   const latest = item => item.current_path || [...(item.versions || [])].sort((a,b) => b.version_num-a.version_num)[0]?.file_path || item.original_path;
   function fitScale() {
@@ -39,6 +50,7 @@
     const scale = zoom === 'fit' ? fitScale() : zoom;
     image.style.width = `${dimensions.width * scale}px`;
     image.style.height = `${dimensions.height * scale}px`;
+    stack.style.width = image.style.width; stack.style.height = image.style.height;
     canvas.style.width = `${Math.max(viewport.clientWidth, dimensions.width * scale + 32)}px`;
     canvas.style.height = `${Math.max(viewport.clientHeight, dimensions.height * scale + 32)}px`;
     el('scale').textContent = `${Math.round(scale * 100)}%`;
@@ -46,25 +58,46 @@
     el('actual').setAttribute('aria-pressed', String(zoom === 1));
     viewport.classList.toggle('lv-can-pan', scale > fitScale());
   }
-  function changeZoom(value) {
+  function changeZoom(value, clientX, clientY) {
     if (!dimensions) return;
     const oldWidth = canvas.offsetWidth, oldHeight = canvas.offsetHeight;
-    const x = (viewport.scrollLeft + viewport.clientWidth / 2) / oldWidth;
-    const y = (viewport.scrollTop + viewport.clientHeight / 2) / oldHeight;
+    const rect = viewport.getBoundingClientRect();
+    const anchorX = clientX == null ? viewport.clientWidth / 2 : clientX - rect.left;
+    const anchorY = clientY == null ? viewport.clientHeight / 2 : clientY - rect.top;
+    const x = (viewport.scrollLeft + anchorX) / oldWidth;
+    const y = (viewport.scrollTop + anchorY) / oldHeight;
     zoom = value; size();
-    viewport.scrollLeft = x * canvas.offsetWidth - viewport.clientWidth / 2;
-    viewport.scrollTop = y * canvas.offsetHeight - viewport.clientHeight / 2;
+    viewport.scrollLeft = x * canvas.offsetWidth - anchorX;
+    viewport.scrollTop = y * canvas.offsetHeight - anchorY;
   }
   function stepZoom(direction) { changeZoom(Math.max(.1, Math.min(8, (zoom === 'fit' ? fitScale() : zoom) * (direction > 0 ? 1.25 : .8)))); }
+  function updateComparison() {
+    el('compare').setAttribute('aria-pressed', String(comparing));
+    el('compare').textContent = comparing ? text('Close comparison','Đóng so sánh') : text('Compare original','So sánh ảnh gốc');
+    el('comparison-control').hidden = !comparing;
+    el('comparison-line').hidden = !comparing;
+    if (!comparing) { beforeImage.hidden = true; return; }
+    const url = new URL(original(), location.href).href;
+    if (beforeImage.src !== url) {
+      beforeImage.hidden = true;
+      beforeImage.onload = () => { beforeImage.hidden = !comparing; };
+      beforeImage.onerror = () => { comparing = false; updateComparison(); el('info').textContent = text('Original photo is unavailable for comparison.','Không tải được ảnh gốc để so sánh.'); };
+      beforeImage.src = url;
+    } else beforeImage.hidden = false;
+    const value = el('comparison-slider').value;
+    beforeImage.style.clipPath = `inset(0 ${100 - Number(value)}% 0 0)`;
+    el('comparison-line').style.left = value + '%';
+    el('comparison-slider').setAttribute('aria-valuetext', `${value}% original`);
+  }
+  el('comparison-slider').oninput = updateComparison;
   function load() {
     const token = ++generation;
     dimensions = null; image.hidden = true;
     el('loading').hidden = false;
     el('loading').textContent = text('Loading photo…', 'Đang tải ảnh…');
-    el('compare').setAttribute('aria-pressed', String(comparing));
-    el('compare').textContent = comparing ? text('Back to version', 'Trở lại phiên bản') : text('Compare original', 'So sánh ảnh gốc');
+    updateComparison();
     el('compare').disabled = !original() || selected === original();
-    const path = comparing ? original() : selected;
+    const path = selected;
     const version = (row.versions || []).find(v => v.file_path === path);
     el('download').disabled = path !== original() && !version;
     const resource = new Image();
@@ -89,6 +122,12 @@
     el('heading').querySelector('strong').title = row.original_name || '';
     el('caption').textContent = row.caption || '';
     el('caption').title = row.caption || '';
+    const generated = /^\/uploads\/generated-/.test(row.original_path || '') || row.versions?.some(version => version.kind === 'generated');
+    el('prompt').open = false;
+    el('prompt').hidden = !generated || !row.caption;
+    syncPromptLabel();
+    if (generated) el('prompt').append(el('caption'));
+    else el('prompt').after(el('caption'));
     el('versions').replaceChildren();
     const seen = new Set();
     const add = (name, value) => { if (value && !seen.has(value)) { el('versions').add(new Option(name, value)); seen.add(value); } };
@@ -102,7 +141,7 @@
       button.setAttribute('aria-label', version.name);
       const thumb = document.createElement('img'); thumb.alt = ''; thumb.loading = 'lazy';
       if (typeof loadSlideshowImage === 'function') {
-        const originalIcon = version.path === row.original_path && String(row.icon_path || '').startsWith('/uploads/icons/') ? row.icon_path : '';
+        const originalIcon = photoThumbnailPath(row, version.path);
         loadSlideshowImage(thumb, { path: version.path, thumbnail_path: originalIcon });
       } else thumb.src = version.path;
       const label = document.createElement('span'); label.textContent = version.name;
@@ -116,6 +155,7 @@
   }
   function selectVersion(path) {
     selected = path; comparing = false; zoom = 'fit';
+    el('comparison-slider').value = '50'; updateComparison();
     index = versions.findIndex(version => version.path === selected);
     el('versions').value = selected;
     el('count').textContent = `${index + 1} / ${versions.length} ${text('versions', 'phiên bản')}`;
@@ -140,17 +180,16 @@
   function finishClose() {
     if (restored) return;
     restored = true;
-    generation++; image.removeAttribute('src');
+    generation++; image.removeAttribute('src'); beforeImage.removeAttribute('src'); comparing = false; updateComparison();
     document.body.style.overflow = previousOverflow;
     if (returnFocus?.isConnected) returnFocus.focus();
   }
   dialog.addEventListener('close', finishClose);
   el('prev').onclick = () => browse(-1); el('next').onclick = () => browse(1);
   el('versions').onchange = () => selectVersion(el('versions').value);
-  el('compare').onclick = () => { comparing = !comparing; load(); };
+  el('compare').onclick = () => { comparing = !comparing; updateComparison(); };
   el('fit').onclick = () => changeZoom('fit'); el('actual').onclick = () => changeZoom(1);
   el('plus').onclick = () => stepZoom(1); el('minus').onclick = () => stepZoom(-1);
-  image.ondblclick = () => changeZoom(zoom === 'fit' ? 1 : 'fit');
   el('download').onclick = () => {
     const path = comparing ? original() : selected;
     const version = row.versions?.find(v => v.file_path === path);
@@ -166,20 +205,12 @@
     if (event.key === '0') changeZoom('fit');
     if (event.key === '1') changeZoom(1);
   });
-  viewport.addEventListener('wheel', event => {
-    if (!event.ctrlKey && !event.metaKey) return;
-    event.preventDefault(); stepZoom(event.deltaY < 0 ? 1 : -1);
-  }, {passive:false});
-  viewport.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || event.pointerType === 'touch' || !viewport.classList.contains('lv-can-pan')) return;
-    drag = { x:event.clientX, y:event.clientY, left:viewport.scrollLeft, top:viewport.scrollTop };
-    viewport.setPointerCapture(event.pointerId); viewport.classList.add('lv-dragging'); event.preventDefault();
+  const clearGestures = window.attachViewerGestures(viewport, {
+    zoom: (factor, x, y) => changeZoom(Math.max(Math.min(.1, fitScale()), Math.min(8, (zoom === 'fit' ? fitScale() : zoom) * factor)), x, y),
+    pan: (x, y) => { viewport.scrollLeft -= x; viewport.scrollTop -= y; },
+    reset: () => changeZoom(zoom === 'fit' ? 1 : 'fit')
   });
-  viewport.addEventListener('pointermove', event => {
-    if (!drag) return;
-    viewport.scrollLeft = drag.left - event.clientX + drag.x; viewport.scrollTop = drag.top - event.clientY + drag.y;
-  });
-  for (const name of ['pointerup','pointercancel','lostpointercapture']) viewport.addEventListener(name, () => { drag = null; viewport.classList.remove('lv-dragging'); });
+  dialog.addEventListener('close', clearGestures);
   if (window.ResizeObserver) new ResizeObserver(size).observe(viewport);
   window.addEventListener('resize', size);
   window.LibraryPhotoViewer = { open };

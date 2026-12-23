@@ -244,14 +244,16 @@ exports.listMyImages = async (req, res) => {
   try {
     const [rows] = await db.query(
       `SELECT i.id, i.original_name, i.caption, i.icon_path, i.original_path, i.current_path,
-              i.album_id, a.name AS album_name, i.created_at, i.updated_at,
+              i.album_id, a.name AS album_name, i.created_at, i.updated_at, i.is_favorite, i.deleted_at,
               v.id AS version_id, v.version_num, v.file_path, v.is_shared AS version_is_shared, v.created_at AS version_created_at,
+              COALESCE(JSON_UNQUOTE(JSON_EXTRACT(v.operations_json, '$.generation.prompt')), JSON_UNQUOTE(JSON_EXTRACT(v.operations_json, '$.ai_prompt'))) AS generation_prompt,
+              COALESCE(JSON_UNQUOTE(JSON_EXTRACT(v.operations_json, '$.generation.model')), JSON_UNQUOTE(JSON_EXTRACT(v.operations_json, '$.ai_model'))) AS generation_model,
               JSON_CONTAINS_PATH(v.operations_json, 'one', '$.generation') AS version_is_generated,
               JSON_CONTAINS_PATH(v.operations_json, 'one', '$.scan_preparation', '$.manual_preparation') AS version_is_prepared
        FROM images i
        LEFT JOIN albums a ON a.id = i.album_id
        LEFT JOIN image_versions v ON v.image_id = i.id
-       WHERE i.user_id = ?
+       WHERE i.user_id = ? AND ${req.query?.trash === '1' ? 'i.deleted_at IS NOT NULL' : 'i.deleted_at IS NULL'}
        ORDER BY i.updated_at DESC, v.version_num ASC`,
       [req.user.id]
     );
@@ -261,6 +263,7 @@ exports.listMyImages = async (req, res) => {
       if (!byId.has(row.id)) {
         byId.set(row.id, {
           id: row.id,
+          is_favorite: Number(row.is_favorite) === 1, deleted_at: row.deleted_at || null,
           original_name: row.original_name,
           caption: row.caption || '',
           icon_path: row.icon_path || '',
@@ -282,6 +285,7 @@ exports.listMyImages = async (req, res) => {
           id: row.version_id,
           version_num: row.version_num,
           file_path: row.file_path,
+          prompt: row.generation_prompt || '', model: row.generation_model || '',
           kind: require('../utils/photoKind').photoKind({ version_num: row.version_num, file_path: row.file_path, is_generated: row.version_is_generated, is_prepared: row.version_is_prepared }),
           is_shared: Number(row.version_is_shared) === 1,
           size_bytes: getFileSizeBytesFromRelPath(row.file_path),
@@ -307,7 +311,7 @@ exports.listSharedImages = async (req, res) => {
               v.version_num, v.file_path, v.is_shared AS version_is_shared, v.created_at AS version_created_at
        FROM images i
        INNER JOIN users u ON u.id = i.user_id
-       INNER JOIN image_versions v ON v.image_id = i.id AND v.is_shared = 1
+       INNER JOIN image_versions v ON v.image_id = i.id AND v.is_shared = 1 AND i.deleted_at IS NULL
        ORDER BY i.updated_at DESC, v.version_num ASC`,
       []
     );
@@ -597,12 +601,14 @@ exports.downloadImage = async (req, res) => {
 exports.deleteImage = async (req, res) => {
   const imageId = Number(req.params.id);
 
+  let connection;
   try {
-    const [rows] = await db.query('SELECT * FROM images WHERE id = ? AND user_id = ?', [imageId, req.user.id]);
+    connection = await db.getConnection(); await connection.beginTransaction();
+    const [rows] = await connection.query('SELECT * FROM images WHERE id = ? AND user_id = ? AND deleted_at IS NOT NULL FOR UPDATE', [imageId, req.user.id]);
     const image = rows[0];
-    if (!image) return res.status(404).json({ message: 'Image not found' });
+    if (!image) throw Object.assign(new Error('Deleted photo not found'), {status:404});
 
-    const [versions] = await db.query('SELECT file_path FROM image_versions WHERE image_id = ?', [imageId]);
+    const [versions] = await connection.query('SELECT file_path FROM image_versions WHERE image_id = ?', [imageId]);
 
     const pathsToDelete = new Set();
     pathsToDelete.add(image.icon_path);
@@ -612,6 +618,7 @@ exports.deleteImage = async (req, res) => {
 
     const cleanup = await deleteFilesIfPresent(Array.from(pathsToDelete));
     if (cleanup.failed.length) {
+      await connection.rollback();
       return res.status(500).json({
         message: 'Image files could not be deleted from server',
         imageId,
@@ -619,12 +626,14 @@ exports.deleteImage = async (req, res) => {
       });
     }
 
-    await db.query('DELETE FROM images WHERE id = ? AND user_id = ?', [imageId, req.user.id]);
+    await connection.query('DELETE FROM images WHERE id = ? AND user_id = ?', [imageId, req.user.id]);
 
+    await connection.commit();
     return res.json({ message: 'Image deleted', imageId, deleted_files: cleanup.deleted.length });
   } catch (error) {
-    return res.status(500).json({ message: 'Delete failed', error: error.message });
-  }
+    if (connection) await connection.rollback();
+    return res.status(error.status || 500).json({ message: error.status ? error.message : 'Delete failed' });
+  } finally { connection?.release(); }
 };
 
 exports.deleteEnhancedVersions = async (req, res) => {

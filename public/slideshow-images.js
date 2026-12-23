@@ -1,5 +1,12 @@
 // Cache decoded photos so revisiting a slide does not downgrade it to a thumbnail.
 const slideshowDecodedImages = new Map();
+// Use an existing preview only when it belongs to the displayed version.
+function photoThumbnailPath(photo, filePath) {
+  const icon = String(photo.icon_path || '');
+  if (filePath === photo.original_path && icon.startsWith('/uploads/icons/')) return icon;
+  if (filePath === photo.current_path && icon.startsWith('/uploads/thumb-')) return icon;
+  return '';
+}
 function prepareSlideshowImage(path) {
   if (slideshowDecodedImages.has(path)) return slideshowDecodedImages.get(path);
   const ready = new Promise((resolve, reject) => {

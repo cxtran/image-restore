@@ -5,5 +5,8 @@ router.use(verifyToken);
 router.get('/', controller.list);
 router.get('/models', controller.models);
 router.post('/', controller.start);
+router.post('/rewrite-prompt', require('../controllers/promptRewriteController').createPromptRewriteController());
+router.post('/:id/cancel', controller.cancel);
+router.post('/:id/retry', controller.retry);
 router.get('/:id', controller.status);
 module.exports = router;
