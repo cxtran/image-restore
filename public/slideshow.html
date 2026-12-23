@@ -115,6 +115,11 @@
       </div>
 
       <p id="builderStatus" class="status">Ready.</p>
+      <dialog id="slideshowCoverDialog" class="photo-library-dialog" aria-labelledby="slideshowCoverTitle">
+        <h2 id="slideshowCoverTitle">Slideshow cover</h2><p>Choose a slide photo, a sample cover, or the automatic first slide.</p>
+        <div id="slideshowCoverChoices" class="album-cover-choices"></div><p id="slideshowCoverError" role="alert"></p>
+        <div class="slideshow-cover-dialog-actions"><button id="slideshowCoverCancel" class="ghost" type="button">Cancel</button><button id="slideshowCoverSave" type="button">Save cover</button></div>
+      </dialog>
     </main>
 
     <script src="/slideshow-images.js?v=__ASSET_VERSION__"></script>

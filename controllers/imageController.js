@@ -173,11 +173,11 @@ exports.uploadMultiplePhotos=async(req,res)=>{
 exports.listAlbums = async (req, res) => {
   try {
     const [rows] = await db.query(
-      `SELECT a.id, a.name, a.created_at, a.cover_image_id, COUNT(i.id) AS image_count
+      `SELECT a.id, a.name, a.created_at, a.cover_image_id, a.cover_mode, COUNT(i.id) AS image_count
        FROM albums a
        LEFT JOIN images i ON i.album_id = a.id
        WHERE a.user_id = ?
-       GROUP BY a.id, a.name, a.created_at, a.cover_image_id
+       GROUP BY a.id, a.name, a.created_at, a.cover_image_id, a.cover_mode
        ORDER BY a.name ASC`,
       [req.user.id]
     );
@@ -186,6 +186,7 @@ exports.listAlbums = async (req, res) => {
       name: row.name,
       created_at: row.created_at,
       cover_image_id: row.cover_image_id ? Number(row.cover_image_id) : null,
+      cover_mode: row.cover_mode === 'sample' ? 'sample' : 'auto',
       image_count: Number(row.image_count || 0)
     })));
   } catch (error) {

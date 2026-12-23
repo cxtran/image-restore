@@ -90,7 +90,8 @@ function sanitizeConfig(input) {
     effect,
     showCaption,
     slides,
-    music
+    music,
+    cover: raw.cover?.mode === 'sample' ? {mode:'sample'} : raw.cover?.mode === 'photo' && slides.some(slide=>slide.path===raw.cover.path) ? {mode:'photo',path:raw.cover.path} : {mode:'auto'}
   };
 }
 
@@ -98,7 +99,8 @@ exports.listPrivateSlideshows = async (req, res) => {
   try {
     const [rows] = await db.query(
       `SELECT id, name, updated_at, JSON_LENGTH(config_json, '$.slides') AS slide_count,
-              JSON_EXTRACT(config_json, '$.slides[0]') AS cover_json
+              JSON_EXTRACT(config_json, '$.slides[0]') AS cover_json,
+              JSON_EXTRACT(config_json, '$.cover') AS selected_cover_json
        FROM private_slideshows
        WHERE user_id = ?
        ORDER BY updated_at DESC, id DESC`,
@@ -106,13 +108,17 @@ exports.listPrivateSlideshows = async (req, res) => {
     );
     return res.json(rows.map((row) => {
       let cover = null;
+      let coverMode = 'auto';
       try {
         const saved = typeof row.cover_json === 'string' ? JSON.parse(row.cover_json) : row.cover_json;
         if (saved?.path) cover = { path: String(saved.path), thumbnail_path: String(saved.thumbnail_path || '') };
+        const selected = typeof row.selected_cover_json === 'string' ? JSON.parse(row.selected_cover_json) : row.selected_cover_json;
+        if (selected?.mode==='sample') { cover=null;coverMode='sample'; }
+        else if(selected?.mode==='photo'&&selected.path){cover={path:String(selected.path),thumbnail_path:String(selected.thumbnail_path||'')};coverMode='photo';}
       } catch (_) { /* Older shows can still be listed without a cover. */ }
       return {
         id: Number(row.id), name: String(row.name || ''), updated_at: row.updated_at,
-        slide_count: Number(row.slide_count || 0), cover
+        slide_count: Number(row.slide_count || 0), cover, cover_mode:coverMode
       };
     }));
   } catch (error) {
@@ -195,7 +201,7 @@ exports.updatePrivateSlideshow = async (req, res) => {
   }
   try {
     const [result] = await db.query(
-      'UPDATE private_slideshows SET name = ?, config_json = ? WHERE id = ? AND user_id = ?',
+      "UPDATE private_slideshows SET name = ?, config_json = JSON_SET(?, '$.cover', COALESCE(JSON_EXTRACT(config_json, '$.cover'), JSON_OBJECT('mode', 'auto'))) WHERE id = ? AND user_id = ?",
       [config.name, JSON.stringify(config), id, req.user.id]
     );
     if (!result.affectedRows) return res.status(404).json({ message: 'Private slideshow not found' });
@@ -203,4 +209,23 @@ exports.updatePrivateSlideshow = async (req, res) => {
   } catch (error) {
     return res.status(500).json({ message: 'Failed to update private slideshow', error: error.message });
   }
+};
+
+exports.updateSlideshowCover = async (req,res) => {
+  const id=Number(req.params.id),mode=req.body?.mode;
+  if(!Number.isSafeInteger(id)||id<1||!['auto','sample','photo'].includes(mode))return res.status(400).json({message:'Invalid slideshow cover option'});
+  try{
+    const [rows]=await db.query('SELECT config_json FROM private_slideshows WHERE id = ? AND user_id = ? LIMIT 1',[id,req.user.id]);
+    if(!rows.length)return res.status(404).json({message:'Private slideshow not found'});
+    const config=typeof rows[0].config_json==='string'?JSON.parse(rows[0].config_json):rows[0].config_json;
+    let cover={mode};
+    if(mode==='photo'){
+      const slide=config?.slides?.find(slide=>slide.path===req.body.path);
+      if(!slide)return res.status(400).json({message:'Choose a photo from this slideshow'});
+      cover={mode,path:slide.path,thumbnail_path:slide.thumbnail_path||''};
+    }
+    const [result]=await db.query("UPDATE private_slideshows SET config_json = JSON_SET(config_json, '$.cover', JSON_EXTRACT(?, '$')) WHERE id = ? AND user_id = ?",[JSON.stringify(cover),id,req.user.id]);
+    if(!result.affectedRows)return res.status(404).json({message:'Private slideshow not found'});
+    return res.json({id,cover});
+  }catch(error){return res.status(500).json({message:'Unable to update slideshow cover'});}
 };

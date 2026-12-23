@@ -86,3 +86,6 @@ body.slideshow-player-body { overflow:hidden; background:#070709; color:#f4f4f6;
 .slideshow-player-body .player-toolbar-fab:hover { background:#303d47; border-color:#b8d5e180; }
 .slideshow-player-body .player-toolbar-fab:focus-visible { outline:2px solid #a8cedd; outline-offset:3px; }
 @media(max-width:540px) { .player-edge-previous { left:8px; } .player-edge-next { right:8px; } .player-zoom-tools { bottom:12px; } }
+.slideshow-player-body.player-controls-idle :is(.player-toolbar,.player-toolbar-fab,.player-zoom-tools,.player-edge-nav,.player-meta) { opacity:0 !important; pointer-events:none !important; }
+.slideshow-player-body :is(.player-zoom-tools,.player-edge-nav,.player-meta) { transition:opacity 180ms ease; }
+@media(prefers-reduced-motion:reduce) { .slideshow-player-body :is(.player-zoom-tools,.player-edge-nav,.player-meta) { transition:none; } }

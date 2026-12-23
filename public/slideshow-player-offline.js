@@ -262,12 +262,22 @@ function renderSlide() {
   else renderGridSlides();
 }
 
+let pointerOverPlayer = matchMedia('(hover: hover)').matches && document.documentElement.matches(':hover');
+function updateHoverPlayback(hovered) {
+  if (pointerOverPlayer === hovered) return;
+  pointerOverPlayer = hovered;
+  setPlaying(state.playing);
+}
+document.documentElement.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') updateHoverPlayback(true); });
+document.documentElement.addEventListener('pointerleave', event => { if (event.pointerType === 'mouse') updateHoverPlayback(false); });
+document.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') updateHoverPlayback(true); }, { passive:true });
+window.addEventListener('blur', () => updateHoverPlayback(false));
 function restartTimer() {
   if (state.timer) {
     clearInterval(state.timer);
     state.timer = null;
   }
-  if (!state.playing || config.slides.length <= 1) return;
+  if (!state.playing || pointerOverPlayer || config.slides.length <= 1) return;
   state.timer = setInterval(() => {
     const step = getPageSize();
     state.index = (state.index + step) % config.slides.length;
@@ -279,7 +289,8 @@ function setPlaying(next) {
   state.playing = Boolean(next);
   togglePlayEl.textContent = state.playing ? '⏸︎' : '▶︎';
   togglePlayEl.setAttribute('aria-label', state.playing ? 'Pause slideshow' : 'Play slideshow');
-  togglePlayEl.title = state.playing ? 'Pause slideshow' : 'Play slideshow';
+  togglePlayEl.title = state.playing && pointerOverPlayer ? 'Paused while hovering. Move the pointer out to resume.' : state.playing ? 'Pause slideshow' : 'Play slideshow';
+  document.body.classList.toggle('player-hover-paused', state.playing && pointerOverPlayer);
   togglePlayEl.setAttribute('aria-pressed', String(state.playing));
   restartTimer();
 }

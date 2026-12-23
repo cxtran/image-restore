@@ -20,6 +20,14 @@ with Fit. Press +/− to zoom or 0 to fit. Zooming pauses automatic playback; us
 Play to resume. Tap the left/right half of the image or use the side arrows to
 change slides. Panning and pinching do not advance slides; each new slide resets
 the zoom. Captions stay above the zoom bar.
+Online and offline slideshows pause while a mouse pointer is inside the player
+window and resume when it leaves. A manual pause or zoom inspection stays paused.
+Album covers can be changed from Library → Albums → Change cover. Choose an album
+photo, Automatic (newest photo), or Sample cover; empty albums use the sample image.
+The saved cover mode is added to existing databases automatically on app startup.
+Saved slideshow cards also have a **Change cover** button. Choose any photo in
+that slideshow, Automatic (first slide), or Sample cover. Cover changes leave
+slide order, music, and playback settings intact and persist through slideshow edits.
 The **Library** combines all saved photos in one place, replacing Your Images.
 All photos shows each photo once; filters select Restored, Generated, Uploaded,
 or Scans & prepared. Optional **Group by type** sections show matching saved

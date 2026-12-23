@@ -16,7 +16,7 @@ async function main() {
       {id:3,original_name:'Forest',caption:'Green forest',original_path:'/uploads/forest.png',current_path:'/uploads/forest.png',created_at:'2026-12-10T12:00:00',is_favorite:false,versions:[{version_num:1,file_path:'/uploads/forest.png',kind:'uploaded'}]}
     ];
     let jobs = [{id:'waiting',state:'queued',prompt:'A lake',model:'klein',width:512,height:512,aspect_ratio:'1:1',queue_position:1},{id:'failed',state:'failed',error:'Test failure',prompt:'A forest',model:'klein',width:512,height:512,aspect_ratio:'1:1'},{id:'saved',state:'saved',prompt:'A cup',model:'qwen',width:512,height:512,aspect_ratio:'1:1',image_id:2,path:'/uploads/generated-cup.png',thumbnail_path:'/uploads/thumb-generated-cup.png'}];
-    let rewriteFails = false, generationStarts = 0;
+    let rewriteFails = false, generationStarts = 0, albumCover=null, albumCoverMode='auto';
     const calls = [];
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="700"><rect width="1000" height="700" fill="#637d88"/><circle cx="750" cy="180" r="90" fill="#dfcb9d"/></svg>';
     await page.route('http://studio.test/**', async route => {
@@ -24,7 +24,8 @@ async function main() {
       calls.push({url:url.pathname,body});
       const json = data => route.fulfill({json:data});
       if (url.pathname === '/api/auth/me') return json({id:9,role:'user'});
-      if (url.pathname === '/api/images/albums') return json([{id:8,name:'Travel'}]);
+      if (url.pathname === '/api/images/albums') return json([{id:8,name:'Travel',cover_image_id:albumCover,cover_mode:albumCoverMode}]);
+      if (url.pathname === '/api/images/albums/8/cover') { albumCover=body.image_id;albumCoverMode=body.cover_mode||'auto';return json({id:8,cover_image_id:albumCover,cover_mode:albumCoverMode}); }
       if (url.pathname === '/api/images') return json(records.filter(record => !!record.deleted_at === (url.searchParams.get('trash') === '1')));
       if (url.pathname === '/api/images/bulk') {
         for (const record of records.filter(record => body.ids.includes(record.id))) {
@@ -50,8 +51,22 @@ async function main() {
       if (fs.existsSync(file) && fs.statSync(file).isFile()) return route.fulfill({path:file});
       return route.fulfill({status:404,body:''});
     });
+    records[0].album_id=8;records[1].album_id=8;
     await page.goto('http://studio.test/library.html');
     await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 3);
+    await page.locator('#libraryAlbums > summary').click();
+    await page.getByRole('button',{name:'Change cover: Travel',exact:true}).click();
+    await page.locator('.album-cover-choice').filter({hasText:'Cup'}).click();
+    await page.getByRole('button',{name:'Save cover',exact:true}).click();
+    await page.waitForFunction(()=>!document.getElementById('photoLibraryDialog').open);assert.equal(albumCover,2);
+    await page.reload();await page.locator('.album-change-cover').waitFor({state:'attached'});
+    if(!await page.getByRole('button',{name:'Change cover: Travel',exact:true}).isVisible())await page.locator('#libraryAlbums > summary').click();
+    await page.getByRole('button',{name:'Change cover: Travel',exact:true}).click();assert.equal(await page.locator('.album-cover-choice[aria-pressed=true]').textContent(),'Cup');
+    await page.locator('.album-cover-choice').filter({hasText:'Automatic'}).click();await page.getByRole('button',{name:'Save cover',exact:true}).click();await page.waitForFunction(()=>!document.getElementById('photoLibraryDialog').open);assert.equal(albumCover,null);
+    await page.getByRole('button',{name:'Change cover: Travel',exact:true}).click();await page.getByRole('button',{name:'Sample cover',exact:true}).click();await page.getByRole('button',{name:'Save cover',exact:true}).click();await page.waitForFunction(()=>!document.getElementById('photoLibraryDialog').open);assert.equal(albumCoverMode,'sample');
+    assert.equal(await page.locator('.photo-library-album-card img').getAttribute('src'),'/media/studio-photography.svg');
+    delete records[0].album_id;delete records[1].album_id;
+    await page.reload();await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 3);
     const promptCard=page.locator('.photo-library-card').filter({has:page.locator('h3',{hasText:'Mountain'})});
     assert.equal(await promptCard.locator('.photo-library-card-actions > button[aria-label="Reuse prompt"]').isVisible(),true);
     await promptCard.getByRole('button',{name:'Reuse prompt',exact:true}).click();

@@ -291,6 +291,7 @@ function renderPrivateList() {
       <div class="slideshow-card-actions">
         <button type="button" class="slideshow-play" data-action="play">▶ Play</button>
         <button type="button" class="ghost" data-action="modify" aria-label="Edit slideshow" title="Edit slideshow">✏️</button>
+        <button type="button" class="ghost" data-action="cover" aria-label="Change cover" title="Change cover">🖼️</button>
         <button type="button" class="ghost" data-action="copy-link" aria-label="Copy slideshow link" title="Copy direct link">🔗</button>
         <button type="button" class="ghost slideshow-delete" data-action="delete" aria-label="Delete slideshow" title="Delete slideshow">🗑️</button>
       </div></div>
@@ -299,7 +300,7 @@ function renderPrivateList() {
     card.querySelector('.slideshow-card-meta').textContent=`${Number(item.slide_count||0)} slides · Updated ${modified}`;
     if(date&&!Number.isNaN(date.getTime()))card.querySelector('.slideshow-card-meta').title=date.toLocaleString();
     const cover=card.querySelector('.slideshow-cover');cover.setAttribute('aria-label',`Play slideshow: ${name}`);
-    if(item.cover?.path){const image=document.createElement('img');image.alt='';image.loading='lazy';loadSlideshowImage(image,item.cover);cover.prepend(image);}
+    {const image=document.createElement('img');image.alt='';image.loading='lazy';if(item.cover?.path)loadSlideshowImage(image,item.cover);else image.src='/media/studio-photography.svg';cover.prepend(image);}
     const directLink=document.createElement('a');
     directLink.href=`/slideshow-player.html?id=${encodeURIComponent(item.id)}`;
     directLink.className='slideshow-direct-link';directLink.textContent='Open link ↗';directLink.title=new URL(directLink.href).href;
@@ -312,6 +313,8 @@ function renderPrivateList() {
       const action = btn.getAttribute('data-action');
       if (action === 'modify') {
         modifyPrivateShow(item.id).catch((err) => log(err.message));
+      } else if(action==='cover') {
+        chooseSlideshowCover(item).catch(error=>log(error.message));
       } else if (action === 'play') {
         playPrivateShow(item.id).catch((err) => log(err.message));
       } else if (action === 'copy-link') {
@@ -328,6 +331,30 @@ function renderPrivateList() {
     }
     privateListEl.appendChild(card);
   });
+}
+
+async function chooseSlideshowCover(item){
+  const data=await api(`/api/slideshow/private/${encodeURIComponent(item.id)}`),config=data.config;
+  const dialog=document.getElementById('slideshowCoverDialog'),choices=document.getElementById('slideshowCoverChoices'),error=document.getElementById('slideshowCoverError');
+  const save=document.getElementById('slideshowCoverSave'),cancel=document.getElementById('slideshowCoverCancel');
+  let selected=config.cover?.mode==='sample'?{mode:'sample'}:config.cover?.mode==='photo'?{mode:'photo',path:config.cover.path}:{mode:'auto'};
+  document.getElementById('slideshowCoverTitle').textContent=`Cover: ${item.name||'Slideshow'}`;choices.replaceChildren();error.textContent='';
+  for(const option of [{mode:'auto',name:'Automatic · first slide'},{mode:'sample',name:'Sample cover'},...(config.slides||[]).map((slide,index)=>({...slide,mode:'photo',name:slide.name||`Slide ${index+1}`}))]){
+    const button=document.createElement('button');button.type='button';button.className='album-cover-choice';button.setAttribute('aria-label',option.name);
+    button.setAttribute('aria-pressed',String(option.mode===selected.mode&&(option.mode!=='photo'||option.path===selected.path)));
+    if(option.mode==='photo'){const image=document.createElement('img');image.alt='';image.loading='lazy';loadSlideshowImage(image,option);button.append(image);}
+    else if(option.mode==='sample'){const image=document.createElement('img');image.src='/media/studio-photography.svg';image.alt='';button.append(image);}
+    else{const symbol=document.createElement('span');symbol.className='album-cover-auto';symbol.textContent='↻';button.append(symbol);}
+    const label=document.createElement('span');label.textContent=option.name;button.append(label);
+    button.onclick=()=>{if(save.disabled)return;selected={mode:option.mode,...(option.mode==='photo'?{path:option.path}:{})};for(const other of choices.children)other.setAttribute('aria-pressed',String(other===button));};choices.append(button);
+  }
+  cancel.onclick=()=>dialog.close();dialog.oncancel=event=>{if(save.disabled)event.preventDefault();};
+  save.onclick=async()=>{
+    save.disabled=true;cancel.disabled=true;error.textContent='';
+    try{await api(`/api/slideshow/private/${encodeURIComponent(item.id)}/cover`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(selected)});await loadPrivateShows();renderPrivateList();dialog.close();log('Slideshow cover updated.');}
+    catch(err){error.textContent=err.message;}finally{save.disabled=false;cancel.disabled=false;}
+  };
+  dialog.showModal();choices.querySelector('[aria-pressed=true]')?.focus();
 }
 
 function syncMyAlbumFilterOptions() {

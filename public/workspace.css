@@ -74,6 +74,19 @@ body.photo-studio .private-item h3 { font-size:15px; line-height:1.5; overflow:h
 .slideshow-empty strong { display:block; font-size:18px; color:var(--ui-ink); }
 .slideshow-empty p { margin:8px 0 20px; }
 #builderStatus:empty { display:none; }
+.photo-library-album-card .album-change-cover { width:100%; margin-top:8px; padding:7px 10px; border:1px solid var(--ui-line); background:var(--ui-field); color:var(--ui-ink); font-size:12px; }
+.album-cover-choices { display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:10px; max-height:50dvh; overflow:auto; padding:4px; }
+.album-cover-choices .album-cover-choice { min-width:0; padding:5px; border:2px solid var(--ui-line); background:var(--ui-field); color:var(--ui-ink); border-radius:8px; text-align:left; }
+.album-cover-choice img,.album-cover-auto { display:block; width:100%; height:100px; object-fit:cover; border-radius:4px; }
+.album-cover-auto { display:grid; place-items:center; background:var(--ui-raised); font-size:32px; }
+.album-cover-choice > span:last-child { display:block; margin:6px 3px 2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; }
+.album-cover-choices .album-cover-choice[aria-pressed=true] { border-color:var(--workspace-accent); box-shadow:0 0 0 1px var(--workspace-accent); }
+#slideshowCoverDialog { box-sizing:border-box; width:min(640px,calc(100vw - 32px)); max-height:85dvh; padding:22px; border:1px solid var(--ui-line); border-radius:12px; background:var(--ui-panel); color:var(--ui-ink); }
+#slideshowCoverDialog::backdrop { background:#0009; }
+#slideshowCoverDialog h2 { margin:0; font-size:20px; }
+#slideshowCoverDialog p { font-size:12px; color:var(--ui-muted); }
+.slideshow-cover-dialog-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:18px; }
+.private-item .slideshow-card-actions { flex-wrap:wrap; }
 @media(hover:none) { .slideshow-cover-play { opacity:1; } }
 body.photo-studio .site-corner-tools { width:180px; height:30px; right:20px; top:10px; }
 body.photo-studio .site-corner-popover { width:330px; }

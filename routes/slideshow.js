@@ -9,6 +9,7 @@ router.post('/music/upload', verifyToken, slideshowController.uploadMusicMiddlew
 router.get('/private', verifyToken, slideshowController.listPrivateSlideshows);
 router.post('/private', verifyToken, slideshowController.createPrivateSlideshow);
 router.get('/private/:id', verifyToken, slideshowController.getPrivateSlideshow);
+router.post('/private/:id/cover', verifyToken, slideshowController.updateSlideshowCover);
 router.put('/private/:id', verifyToken, slideshowController.updatePrivateSlideshow);
 router.delete('/private/:id', verifyToken, slideshowController.deletePrivateSlideshow);
 

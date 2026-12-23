@@ -228,6 +228,7 @@ async function ensureAlbumsTable() {
       user_id INT NOT NULL,
       name VARCHAR(100) NOT NULL,
       cover_image_id INT NULL,
+      cover_mode VARCHAR(16) NOT NULL DEFAULT 'auto',
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       UNIQUE KEY uq_album_user_name (user_id, name),
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -235,6 +236,8 @@ async function ensureAlbumsTable() {
   );
   const [columns] = await db.query("SHOW COLUMNS FROM albums LIKE 'cover_image_id'");
   if (!columns.length) await db.query('ALTER TABLE albums ADD COLUMN cover_image_id INT NULL');
+  const [coverModes] = await db.query("SHOW COLUMNS FROM albums LIKE 'cover_mode'");
+  if (!coverModes.length) await db.query("ALTER TABLE albums ADD COLUMN cover_mode VARCHAR(16) NOT NULL DEFAULT 'auto'");
 }
 
 async function ensureImageAlbumColumn() {

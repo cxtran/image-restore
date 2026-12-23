@@ -67,28 +67,22 @@
     const grid = el('libraryAlbumCovers'); grid.replaceChildren();
     for (const album of albums) {
       const members = photos.filter(photo => Number(photo.album_id) === Number(album.id)).sort((a, b) => (new Date(b.created_at || 0).getTime() || 0) - (new Date(a.created_at || 0).getTime() || 0));
-      const cover = members.find(photo => Number(photo.id) === Number(album.cover_image_id)) || members[0];
+      const cover = album.cover_mode === 'sample' ? null : members.find(photo => Number(photo.id) === Number(album.cover_image_id)) || members[0];
       const card = document.createElement('article'); card.className = 'photo-library-album-card';
       const open = document.createElement('button'); open.type = 'button'; open.setAttribute('aria-label', `${text('Open album', 'Mở album')}: ${album.name}`);
       if (cover) {
         const image = document.createElement('img'); image.alt = ''; image.loading = 'lazy';
         const latest = PhotoLibraryGroups.latestPhotos([cover])[0];
         loadSlideshowImage(image, { path: latest.version.file_path, thumbnail_path: photoThumbnailPath(cover, latest.version.file_path) }); open.append(image);
-      } else { const empty = document.createElement('span'); empty.className = 'photo-library-album-empty'; empty.textContent = text('No photos yet', 'Chưa có ảnh'); open.append(empty); }
+      } else { const image=document.createElement('img');image.src='/media/studio-photography.svg';image.alt=text('Sample album cover','Ảnh bìa mẫu');image.loading='lazy';open.append(image); }
       const name = document.createElement('strong'); name.textContent = album.name; open.append(name);
       open.onclick = () => { pickAlbum(album.id); el('siteContent').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-      const label = document.createElement('label'); label.textContent = text('Cover photo', 'Ảnh bìa');
-      const select = document.createElement('select'); select.setAttribute('aria-label', `${label.textContent}: ${album.name}`);
-      select.add(new Option(text('Automatic (newest photo)', 'Tự động (ảnh mới nhất)'), ''));
-      members.forEach(photo => select.add(new Option(photo.original_name || `Photo ${photo.id}`, String(photo.id))));
-      select.value = members.some(photo => Number(photo.id) === Number(album.cover_image_id)) ? String(album.cover_image_id) : '';
-      select.disabled = !members.length;
-      select.onchange = async () => {
-        select.disabled = true;
-        try { await jsonRequest(`/api/images/albums/${album.id}/cover`, 'POST', { image_id: select.value ? Number(select.value) : null }); await refresh(); }
-        catch (error) { el('photoLibraryStatus').textContent = error.message; renderAlbums(); }
-      };
-      label.append(select); card.append(open, label); grid.append(card);
+      const change=document.createElement('button');change.type='button';change.className='album-change-cover';
+      change.textContent=text('🖼️ Change cover','🖼️ Đổi ảnh bìa');change.setAttribute('aria-label',`${text('Change cover','Đổi ảnh bìa')}: ${album.name}`);
+      change.disabled=trashMode;
+      change.title=trashMode?text('Return to your library to change the cover','Trở lại thư viện để đổi ảnh bìa'):text('Choose a photo or a sample cover','Chọn ảnh hoặc ảnh bìa mẫu');
+      change.onclick=()=>chooseAlbumCover(album,members);
+      card.append(open,change); grid.append(card);
     }
   }
   const editDialog = el('photoLibraryDialog');
@@ -108,6 +102,22 @@
       finally { save.disabled = false; el('photoLibraryDialogCancel').disabled = false; }
     };
     editDialog.showModal(); (input || el('photoLibraryDialogCancel')).focus();
+  }
+  function chooseAlbumCover(album,members){
+    let selected=album.cover_mode==='sample'?'sample':members.some(photo=>Number(photo.id)===Number(album.cover_image_id))?Number(album.cover_image_id):null;
+    editPhoto({title:`${text('Cover photo','Ảnh bìa')}: ${album.name}`,message:text('Choose an album photo, a sample cover, or the automatic newest photo.','Chọn ảnh trong album, ảnh bìa mẫu hoặc tự động dùng ảnh mới nhất.'),accept:text('Save cover','Lưu ảnh bìa')},()=>jsonRequest(`/api/images/albums/${album.id}/cover`,'POST',{image_id:selected==='sample'?null:selected,cover_mode:selected==='sample'?'sample':'auto'}));
+    const choices=document.createElement('div');choices.className='album-cover-choices';choices.setAttribute('role','group');choices.setAttribute('aria-label',text('Album cover choices','Chọn ảnh bìa album'));
+    for(const photo of [null,{sample:true},...members]){
+      const button=document.createElement('button');button.type='button';button.className='album-cover-choice';
+      const id=photo?.sample?'sample':photo?Number(photo.id):null;button.setAttribute('aria-pressed',String(id===selected));
+      const label=photo?.sample?text('Sample cover','Ảnh bìa mẫu'):photo?(photo.original_name||`Photo ${photo.id}`):text('Automatic · newest photo','Tự động · ảnh mới nhất');button.setAttribute('aria-label',label);
+      if(photo?.sample){const image=document.createElement('img');image.src='/media/studio-photography.svg';image.alt='';button.append(image);}
+      else if(photo){const image=document.createElement('img');image.alt='';image.loading='lazy';const latest=PhotoLibraryGroups.latestPhotos([photo])[0];loadSlideshowImage(image,{path:latest.version.file_path,thumbnail_path:photoThumbnailPath(photo,latest.version.file_path)});button.append(image);}
+      else{const symbol=document.createElement('span');symbol.className='album-cover-auto';symbol.textContent='↻';button.append(symbol);}
+      const caption=document.createElement('span');caption.textContent=label;button.append(caption);
+      button.onclick=()=>{if(el('photoLibraryDialogSave').disabled)return;selected=id;for(const other of choices.children)other.setAttribute('aria-pressed',String(other===button));};choices.append(button);
+    }
+    el('photoLibraryDialogContent').append(choices);choices.querySelector('[aria-pressed=true]')?.focus();
   }
   function reusePromptAction(version) {
     const reusePrompt = document.createElement('button'); reusePrompt.type = 'button';
