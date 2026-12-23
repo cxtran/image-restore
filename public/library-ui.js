@@ -67,8 +67,14 @@
     back.textContent = 'Open library →'; sourceActions.append(back);
     let restoreOpened = false;
     const openRestore = () => {
-      if (restoreOpened || !requestedRestorePhoto || !state.currentUser || !state.albumDataLoaded || !window.ImageEnhancement) return;
+      const tool = new URLSearchParams(location.search).get('tool');
+      if (restoreOpened || (!requestedRestorePhoto && !['enhance','restore','batch','scan'].includes(tool)) || !state.currentUser || !state.albumDataLoaded || !window.ImageEnhancement) return;
       restoreOpened = true;
+      if (tool === 'batch' || tool === 'scan') {
+        const button = document.getElementById(tool === 'batch' ? 'libraryBatchTask' : 'libraryScanTask');
+        if (button) button.click();
+        return;
+      }
       const editOriginal = new URLSearchParams(location.search).get('edit') === 'original';
       if (editOriginal) {
         const photo = state.images.find(row => Number(row.id) === requestedRestorePhoto);
@@ -79,7 +85,7 @@
           return;
         }
       }
-      launchEditor.click();
+      (tool === 'restore' ? restoreTask : launchEditor).click();
       const version = Number(new URLSearchParams(location.search).get('version'));
       if (version > 1) void window.ImageEnhancement.loadSavedVersion(version);
     };

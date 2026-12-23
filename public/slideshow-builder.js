@@ -268,27 +268,44 @@ function renderMusic() {
 function renderPrivateList() {
   if (!privateListEl) return;
   privateListEl.innerHTML = '';
+  const countEl=document.getElementById('slideshowSavedCount');if(countEl)countEl.textContent=String(state.privateShows.length);
   if (!state.privateShows.length) {
-    const empty = document.createElement('p');
+    const empty = document.createElement('div');
     empty.className = 'muted';
-    empty.textContent = 'No private slideshows yet.';
+    empty.className='slideshow-empty';
+    const title=document.createElement('strong');title.textContent='Your next story starts here.';
+    const hint=document.createElement('p');hint.textContent='Choose photos, add music, and save a slideshow to watch anytime.';
+    const create=document.createElement('button');create.type='button';create.textContent='＋ Create your first slideshow';create.onclick=()=>document.getElementById('openCreateModal').click();
+    empty.append(title,hint,create);
     privateListEl.appendChild(empty);
     return;
   }
   state.privateShows.forEach((item) => {
     const card = document.createElement('article');
     card.className = 'private-item';
-    const modified = item.updated_at ? new Date(item.updated_at).toLocaleString() : '-';
+    const date=item.updated_at?new Date(item.updated_at):null;
+    const modified=date&&!Number.isNaN(date.getTime())?date.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):'Date unavailable';
     card.innerHTML = `
-      <h3>${item.name || 'Private Slideshow'}</h3>
-      <p>Slides: ${Number(item.slide_count || 0)}</p>
-      <p>Updated: ${modified}</p>
+      <button type="button" class="slideshow-cover" data-action="play"><span class="slideshow-cover-placeholder" aria-hidden="true">▧</span><span class="slideshow-cover-play" aria-hidden="true">▶</span></button>
+      <div class="slideshow-card-content"><h3></h3><p class="slideshow-card-meta"></p>
       <div class="slideshow-card-actions">
-        <button type="button" data-action="modify">Modify</button>
-        <button type="button" class="ghost" data-action="play">Play</button>
-        <button type="button" class="ghost danger" data-action="delete">Delete</button>
-      </div>
+        <button type="button" class="slideshow-play" data-action="play">▶ Play</button>
+        <button type="button" class="ghost" data-action="modify" aria-label="Edit slideshow" title="Edit slideshow">✏️</button>
+        <button type="button" class="ghost" data-action="copy-link" aria-label="Copy slideshow link" title="Copy direct link">🔗</button>
+        <button type="button" class="ghost slideshow-delete" data-action="delete" aria-label="Delete slideshow" title="Delete slideshow">🗑️</button>
+      </div></div>
     `;
+    const name=item.name||'Untitled slideshow';card.querySelector('h3').textContent=name;card.querySelector('h3').title=name;
+    card.querySelector('.slideshow-card-meta').textContent=`${Number(item.slide_count||0)} slides · Updated ${modified}`;
+    if(date&&!Number.isNaN(date.getTime()))card.querySelector('.slideshow-card-meta').title=date.toLocaleString();
+    const cover=card.querySelector('.slideshow-cover');cover.setAttribute('aria-label',`Play slideshow: ${name}`);
+    if(item.cover?.path){const image=document.createElement('img');image.alt='';image.loading='lazy';loadSlideshowImage(image,item.cover);cover.prepend(image);}
+    const directLink=document.createElement('a');
+    directLink.href=`/slideshow-player.html?id=${encodeURIComponent(item.id)}`;
+    directLink.className='slideshow-direct-link';directLink.textContent='Open link ↗';directLink.title=new URL(directLink.href).href;
+    directLink.target='_blank';directLink.rel='noopener';
+    directLink.setAttribute('aria-label',`Open slideshow: ${item.name || 'Private Slideshow'}`);
+    card.querySelector('.slideshow-card-content').append(directLink);
     card.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-action]');
       if (!btn) return;
@@ -297,10 +314,18 @@ function renderPrivateList() {
         modifyPrivateShow(item.id).catch((err) => log(err.message));
       } else if (action === 'play') {
         playPrivateShow(item.id).catch((err) => log(err.message));
+      } else if (action === 'copy-link') {
+        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(directLink.href).then(()=>log('Slideshow link copied. Sign in with the owning account to open it.')).catch(()=>showLink());
+        else showLink();
       } else if (action === 'delete') {
         openDeleteSlideshowModal(item.id, item.name);
       }
     });
+    function showLink(){
+      let input=card.querySelector('.slideshow-copy-fallback');
+      if(!input){input=document.createElement('input');input.className='slideshow-copy-fallback';input.readOnly=true;input.setAttribute('aria-label','Slideshow direct URL');input.value=directLink.href;card.querySelector('.slideshow-card-content').append(input);}
+      input.focus();input.select();log('Copy the selected slideshow URL.');
+    }
     privateListEl.appendChild(card);
   });
 }
@@ -548,14 +573,7 @@ async function modifyPrivateShow(id) {
 }
 
 async function playPrivateShow(id) {
-  const data = await api(`/api/slideshow/private/${encodeURIComponent(id)}`);
-  const cfg = data?.config || null;
-  if (!cfg || !Array.isArray(cfg.slides) || !cfg.slides.length) {
-    throw new Error('Private slideshow has no slides');
-  }
-  const key = `slideshow_config_${Date.now()}`;
-  localStorage.setItem(key, JSON.stringify(cfg));
-  window.open(`/slideshow-player.html?cfg=${encodeURIComponent(key)}`, '_blank');
+  window.open(`/slideshow-player.html?id=${encodeURIComponent(id)}`, '_blank', 'noopener');
 }
 
 async function deletePrivateShow(id) {
@@ -701,6 +719,6 @@ requireLogin()
     renderMusic();
     renderPrivateList();
     closeCreateModal();
-    log('Loaded private slideshows.');
+    log('');
   })
   .catch(() => {});

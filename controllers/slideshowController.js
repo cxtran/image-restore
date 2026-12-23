@@ -97,18 +97,24 @@ function sanitizeConfig(input) {
 exports.listPrivateSlideshows = async (req, res) => {
   try {
     const [rows] = await db.query(
-      `SELECT id, name, updated_at, JSON_LENGTH(config_json, '$.slides') AS slide_count
+      `SELECT id, name, updated_at, JSON_LENGTH(config_json, '$.slides') AS slide_count,
+              JSON_EXTRACT(config_json, '$.slides[0]') AS cover_json
        FROM private_slideshows
        WHERE user_id = ?
        ORDER BY updated_at DESC, id DESC`,
       [req.user.id]
     );
-    return res.json(rows.map((row) => ({
-      id: Number(row.id),
-      name: String(row.name || ''),
-      updated_at: row.updated_at,
-      slide_count: Number(row.slide_count || 0)
-    })));
+    return res.json(rows.map((row) => {
+      let cover = null;
+      try {
+        const saved = typeof row.cover_json === 'string' ? JSON.parse(row.cover_json) : row.cover_json;
+        if (saved?.path) cover = { path: String(saved.path), thumbnail_path: String(saved.thumbnail_path || '') };
+      } catch (_) { /* Older shows can still be listed without a cover. */ }
+      return {
+        id: Number(row.id), name: String(row.name || ''), updated_at: row.updated_at,
+        slide_count: Number(row.slide_count || 0), cover
+      };
+    }));
   } catch (error) {
     return res.status(500).json({ message: 'Failed to list private slideshows', error: error.message });
   }

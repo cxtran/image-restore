@@ -1,5 +1,19 @@
-function getConfigFromQuery() {
+(async function () {
+async function getConfigFromQuery() {
   const params = new URLSearchParams(window.location.search);
+  const id = params.get('id');
+  if (id !== null) {
+    if (!/^[1-9]\d*$/.test(id)) throw new Error('Invalid slideshow link.');
+    document.getElementById('slideMeta').textContent = 'Loading slideshow…';
+    const response = await fetch(`/api/slideshow/private/${encodeURIComponent(id)}`, { credentials:'include' });
+    if (response.status === 401 || response.status === 403) {
+      location.replace(`/login.html?next=${encodeURIComponent(location.pathname + location.search)}`);
+      return null;
+    }
+    if (response.status === 404) throw new Error('This slideshow is unavailable or belongs to another account.');
+    if (!response.ok) throw new Error('Could not load the slideshow. Please try again.');
+    return (await response.json()).config;
+  }
   const key = params.get('cfg');
   if (!key) return null;
   try {
@@ -26,10 +40,20 @@ function normalizeTheme(value) {
   return ['default', 'vintage', 'noir', 'black', 'warm', 'ocean'].includes(v) ? v : 'default';
 }
 
-const config = getConfigFromQuery();
+let config;
+try { config = await getConfigFromQuery(); }
+catch (error) { showLoadError(error.message); return; }
 if (!config || !Array.isArray(config.slides) || config.slides.length === 0) {
-  document.body.innerHTML = '<main class="app-shell"><section class="panel"><h2>No slideshow data found.</h2><p>Go back to slideshow builder and press Play again.</p><a href="/slideshow.html">Back to Slideshow Builder</a></section></main>';
-  throw new Error('Missing slideshow config');
+  showLoadError('No slides found. Open the slideshow builder to add photos.');
+  return;
+}
+function showLoadError(message) {
+  const main=document.createElement('main');main.className='app-shell';
+  const section=document.createElement('section');section.className='panel';
+  const title=document.createElement('h2');title.textContent='Unable to open slideshow';
+  const detail=document.createElement('p');detail.textContent=message;detail.setAttribute('role','alert');
+  const back=document.createElement('a');back.href='/slideshow.html';back.textContent='Back to Slideshow Builder';
+  section.append(title,detail,back);main.append(section);document.body.replaceChildren(main);
 }
 
 const state = {
@@ -76,6 +100,50 @@ const toolbarToggleCollapseEl = document.getElementById('toolbarToggleCollapse')
 const toolbarToggleExpandEl = document.getElementById('toolbarToggleExpand');
 const backBtnEl = document.getElementById('backBtn');
 const bgmEl = document.getElementById('bgm');
+const stageEl=document.getElementById('playerStage'),canvasEl=document.getElementById('playerCanvas');
+stageEl.append(slideCaptionEl);
+stageEl.tabIndex=0;stageEl.setAttribute('aria-label','Slideshow. Tap left or right to change slides. Scroll or pinch to zoom; drag to pan.');
+slideImageEl.draggable=false;
+let zoom=1,panX=0,panY=0;
+function drawZoom(){
+  panX=Math.max(-stageEl.clientWidth*(zoom-1),Math.min(0,panX));
+  panY=Math.max(-stageEl.clientHeight*(zoom-1),Math.min(0,panY));
+  canvasEl.style.transform=`translate(${panX}px, ${panY}px) scale(${zoom})`;
+  document.getElementById('playerZoomValue').value=`${Math.round(zoom*100)}%`;
+  stageEl.classList.toggle('is-zoomed',zoom>1);
+  document.getElementById('playerZoomOut').disabled=zoom<=1;
+  document.getElementById('playerZoomIn').disabled=zoom>=8;
+}
+function resetZoom(){zoom=1;panX=0;panY=0;drawZoom();}
+function changeZoom(factor,clientX,clientY){
+  const rect=stageEl.getBoundingClientRect(),x=clientX==null?rect.width/2:clientX-rect.left,y=clientY==null?rect.height/2:clientY-rect.top;
+  const next=Math.max(1,Math.min(8,zoom*factor));
+  panX=x-(x-panX)*next/zoom;panY=y-(y-panY)*next/zoom;zoom=next;
+  if(zoom>1&&state.playing)setPlaying(false);
+  drawZoom();
+}
+window.attachViewerGestures(stageEl,{zoom:changeZoom,pan:(dx,dy)=>{if(zoom>1){panX+=dx;panY+=dy;drawZoom();}}});
+document.getElementById('playerZoomIn').onclick=()=>changeZoom(1.25);
+document.getElementById('playerZoomOut').onclick=()=>changeZoom(1/1.25);
+document.getElementById('playerZoomFit').onclick=resetZoom;
+document.getElementById('playerEdgePrevious').onclick=()=>move(-1);
+document.getElementById('playerEdgeNext').onclick=()=>move(1);
+const tapPointers=new Map();let multiplePointers=false;
+stageEl.addEventListener('pointerdown',event=>{
+  if(event.button!==0||event.target.closest('button'))return;
+  if(!tapPointers.size)multiplePointers=false;else multiplePointers=true;
+  tapPointers.set(event.pointerId,{x:event.clientX,y:event.clientY,time:performance.now(),moved:false});
+});
+stageEl.addEventListener('pointermove',event=>{
+  const pointer=tapPointers.get(event.pointerId);if(pointer&&Math.hypot(event.clientX-pointer.x,event.clientY-pointer.y)>8)pointer.moved=true;
+});
+stageEl.addEventListener('pointerup',event=>{
+  const pointer=tapPointers.get(event.pointerId);tapPointers.delete(event.pointerId);
+  if(!pointer||pointer.moved||multiplePointers||performance.now()-pointer.time>600)return;
+  const rect=stageEl.getBoundingClientRect();move(event.clientX<rect.left+rect.width/2?-1:1);
+});
+for(const name of ['pointercancel','lostpointercapture'])stageEl.addEventListener(name,event=>tapPointers.delete(event.pointerId));
+new ResizeObserver(drawZoom).observe(stageEl);
 
 playerNameEl.textContent = String(config.name || 'Slideshow');
 speedInputEl.value = String(state.speedSeconds);
@@ -250,6 +318,7 @@ function setToolbarCollapsed(collapsed) {
 }
 
 function renderSlide() {
+  resetZoom();
   updateLayoutUI();
   if (state.layout === 'single') renderSingleSlide();
   else renderGridSlides();
@@ -401,6 +470,9 @@ document.addEventListener('keydown', event => {
     playerSettingsEl.open = false; playerSettingsEl.querySelector('summary').focus();
     return;
   }
+  if (!event.target.closest('input,select,textarea')&&['+','=','-','0'].includes(event.key)) {
+    event.preventDefault();if(event.key==='0')resetZoom();else changeZoom(event.key==='-'?1/1.25:1.25);return;
+  }
   if (event.target.closest('input,select,textarea,button,summary,a')) return;
   if (event.key === 'ArrowLeft') { event.preventDefault(); move(-1); }
   else if (event.key === 'ArrowRight') { event.preventDefault(); move(1); }
@@ -415,3 +487,4 @@ renderSlide();
 applyTheme();
 setToolbarCollapsed(true);
 setPlaying(true);
+})();

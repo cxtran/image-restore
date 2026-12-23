@@ -63,20 +63,31 @@
       <button id="fullscreenBtn" class="ghost" type="button" aria-label="Enter fullscreen" title="Enter fullscreen">⛶</button>
       <button id="backBtn" class="ghost" type="button" aria-label="Back to slideshow builder" title="Back to slideshow builder">↩︎</button>
     </div>
-    <button id="toolbarToggleCollapse" class="player-toolbar-fab toolbar-toggle-collapse" type="button" aria-label="Hide slideshow controls" title="Hide slideshow controls" aria-controls="playerToolbar">⌃</button>
-    <button id="toolbarToggleExpand" class="player-toolbar-fab toolbar-toggle-expand" type="button" aria-label="Show slideshow controls" title="Show slideshow controls" aria-controls="playerToolbar" hidden>⌄</button>
+    <button id="toolbarToggleCollapse" class="player-toolbar-fab toolbar-toggle-collapse" type="button" aria-label="Hide slideshow controls" title="Hide slideshow controls" aria-controls="playerToolbar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h6m4 0h6M4 17h10m4 0h2"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></svg></button>
+    <button id="toolbarToggleExpand" class="player-toolbar-fab toolbar-toggle-expand" type="button" aria-label="Show slideshow controls" title="Show slideshow controls" aria-controls="playerToolbar" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h6m4 0h6M4 17h10m4 0h2"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></svg></button>
 
     <main id="playerStage" class="player-stage">
+      <div id="playerCanvas" class="player-canvas">
       <div class="player-media">
         <img id="slideImage" class="player-image effect-fade" alt="slide" />
         <div id="slideCaption" class="player-caption player-caption-overlay" hidden></div>
       </div>
       <div id="slideGrid" class="player-grid" hidden></div>
+      </div>
       <div id="slideMeta" class="player-meta"></div>
+      <button id="playerEdgePrevious" class="player-edge-nav player-edge-previous" type="button" aria-label="Previous slide" title="Previous slide">‹</button>
+      <button id="playerEdgeNext" class="player-edge-nav player-edge-next" type="button" aria-label="Next slide" title="Next slide">›</button>
     </main>
+    <div class="player-zoom-tools" role="group" aria-label="Image zoom">
+      <button id="playerZoomOut" type="button" aria-label="Zoom out" title="Zoom out (−)">−</button>
+      <output id="playerZoomValue" aria-label="Zoom level">100%</output>
+      <button id="playerZoomIn" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button>
+      <button id="playerZoomFit" type="button" aria-label="Fit image" title="Fit image (0)">⤢</button>
+    </div>
 
     <audio id="bgm" preload="auto"></audio>
     <script src="/slideshow-images.js?v=__ASSET_VERSION__"></script>
+    <script src="/viewer-gestures.js?v=__ASSET_VERSION__"></script>
     <script src="/slideshow-player.js?v=__ASSET_VERSION__"></script>
     <script src="/slideshow-controls.js?v=__ASSET_VERSION__"></script>
   </body>

@@ -76,6 +76,8 @@ function getAssetVersion() {
     'slideshow-images.js',
     'image-display-size.js',
     'viewer-gestures.js',
+    'workspace.js',
+    'workspace.css',
     'enhancement-preview-zoom.js',
     'enhancement-preview-zoom.css',
     'slideshow-player.js',

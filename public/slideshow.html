@@ -9,7 +9,9 @@
     <script src="/studio-theme.js?v=__ASSET_VERSION__"></script>
     <link rel="stylesheet" href="/site-shell.css?v=__ASSET_VERSION__" />
     <script src="/site-shell.js?v=__ASSET_VERSION__" defer></script>
-  </head>
+    <link rel="stylesheet" href="/workspace.css?v=__ASSET_VERSION__">
+  <script src="/workspace.js?v=__ASSET_VERSION__" defer></script>
+</head>
   <body>
     <main class="app-shell">
       <header class="hero">
@@ -28,12 +30,12 @@
         <a href="/admin.html">Admin</a>
       </nav>
 
-      <section class="panel">
+      <section class="panel slideshow-library">
         <div class="panel-head">
-          <h2>All Slideshows</h2>
+          <div><h2>Your slideshows <span id="slideshowSavedCount" class="slideshow-saved-count"></span></h2><p class="slideshow-library-intro">Ready to play. Easy to revisit.</p></div>
           <div class="btn-row">
             <button id="refreshPrivate" class="ghost subtle-btn" type="button">Refresh</button>
-            <button id="openCreateModal" type="button">Create Slideshow</button>
+            <button id="openCreateModal" type="button">＋ New slideshow</button>
           </div>
         </div>
         <div id="privateList" class="private-list"></div>

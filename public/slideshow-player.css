@@ -1,4 +1,20 @@
 /* Photos occupy the viewport. Controls and captions float above them. */
+.player-canvas { position:absolute; inset:0; transform-origin:0 0; }
+.player-stage { touch-action:none; outline:none; }
+.player-stage.is-zoomed { cursor:grab; }
+.player-stage.is-zoomed.viewer-panning { cursor:grabbing; }
+.player-canvas img { user-select:none; -webkit-user-drag:none; }
+.slideshow-player-body .player-edge-nav { position:absolute; top:50%; transform:translateY(-50%); z-index:6; width:42px; height:56px; padding:0; border:1px solid #ffffff25; border-radius:12px; color:#fff; background:#13171bb3; font:36px/1 Arial,sans-serif; opacity:.35; box-shadow:none; }
+.player-edge-previous { left:14px; }
+.player-edge-next { right:14px; }
+.slideshow-player-body .player-edge-nav:hover,.slideshow-player-body .player-edge-nav:focus-visible { opacity:1; background:#26313bcc; }
+.player-zoom-tools { position:fixed; z-index:35; bottom:18px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:4px; padding:5px; border:1px solid #ffffff25; border-radius:12px; background:#15191ee6; box-shadow:0 4px 20px #0004; backdrop-filter:blur(12px); }
+.slideshow-player-body .player-zoom-tools button { display:grid; place-items:center; width:34px; height:34px; padding:0; border:0; border-radius:7px; background:transparent; color:#f1f4f6; font:20px/1 Arial,sans-serif; box-shadow:none; }
+.slideshow-player-body .player-zoom-tools button:hover { background:#ffffff20; }
+.slideshow-player-body .player-zoom-tools button:disabled { opacity:.3; }
+.player-zoom-tools output { min-width:44px; color:#d9e3e9; font:11px "Segoe UI",sans-serif; text-align:center; font-variant-numeric:tabular-nums; }
+.player-zoom-tools :focus-visible,.player-edge-nav:focus-visible { outline:2px solid #a8cedd; outline-offset:2px; }
+@media(hover:none) { .slideshow-player-body .player-edge-nav { opacity:.65; width:36px; height:48px; } }
 html:has(.slideshow-player-body) { scrollbar-gutter:auto; }
 body.slideshow-player-body { overflow:hidden; background:#070709; color:#f4f4f6; }
 .slideshow-player-body .player-stage,
@@ -60,3 +76,13 @@ body.slideshow-player-body { overflow:hidden; background:#070709; color:#f4f4f6;
  .slideshow-player-body .player-toolbar,.slideshow-player-body .player-toolbar-fab { transition:none; }
  .slideshow-player-body .effect-fade,.slideshow-player-body .effect-zoom,.slideshow-player-body .effect-slide { animation:none; }
 }
+.slideshow-player-body .player-caption-overlay,.slideshow-player-body.toolbar-collapsed .player-caption-overlay { bottom:78px; pointer-events:none; }
+.slideshow-player-body .player-toolbar { border-radius:12px; background:#15191ee8; }
+.slideshow-player-body .player-settings-panel { background:#191e24fa; border-radius:12px; }
+.slideshow-player-body .player-toolbar-fab { border-radius:10px; }
+.slideshow-player-body .player-toolbar-fab { display:grid; place-items:center; background:#151b20ed; border-color:#ffffff35; }
+.slideshow-player-body .player-toolbar-fab svg { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; }
+.slideshow-player-body .player-toolbar-fab[aria-expanded=true] { color:#b8d5e1; border-color:#8caab970; background:#26343ded; }
+.slideshow-player-body .player-toolbar-fab:hover { background:#303d47; border-color:#b8d5e180; }
+.slideshow-player-body .player-toolbar-fab:focus-visible { outline:2px solid #a8cedd; outline-offset:3px; }
+@media(max-width:540px) { .player-edge-previous { left:8px; } .player-edge-next { right:8px; } .player-zoom-tools { bottom:12px; } }

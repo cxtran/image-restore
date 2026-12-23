@@ -1,6 +1,25 @@
 # Photo Studio
 
 Create new images from text, enhance existing photos, and restore older photographs.
+The shared workspace uses fixed sidebar navigation, compact headers, and responsive
+panels across Generate, Restore, Video, Library, Slideshow, Shared Images, and Admin.
+Choose **Jump to…** in the sidebar or press **Ctrl/Cmd+K** to search pages and photo
+tools. Use arrow keys and Enter to open a result; Escape closes the search. Photo
+tool links open Enhance, Restore, Batch restore, or Prepare a scan directly.
+Library selection actions stay visible while scrolling when photos are selected.
+Appearance controls remain available by hovering over or focusing the upper-right
+area. A back-to-top button appears on longer pages. Shared workspace styles and
+interactions live in `public/workspace.css` and `public/workspace.js`.
+Each saved slideshow displays a direct `/slideshow-player.html?id=…` link and a
+copy-link button. The player loads the latest saved configuration from the server,
+so links survive reloads and work on other devices. Saved slideshows remain private
+to their owner; signed-out visitors return to the same link after signing in.
+Unsaved preview links using `?cfg=…` continue to use browser-local configuration.
+The online player supports wheel/pinch zoom, drag-to-pan, and a floating zoom bar
+with Fit. Press +/− to zoom or 0 to fit. Zooming pauses automatic playback; use
+Play to resume. Tap the left/right half of the image or use the side arrows to
+change slides. Panning and pinching do not advance slides; each new slide resets
+the zoom. Captions stay above the zoom bar.
 The **Library** combines all saved photos in one place, replacing Your Images.
 All photos shows each photo once; filters select Restored, Generated, Uploaded,
 or Scans & prepared. Optional **Group by type** sections show matching saved
