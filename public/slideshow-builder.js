@@ -355,7 +355,7 @@ for(const id of ['To','Subject','Message'])emailField(id).addEventListener('inpu
 async function openSlideshowEmail(item){
   emailDraft={id:item.id,requestId:newEmailRequestId()};
   emailField('Title').textContent=`Email: ${item.name||'Slideshow'}`;
-  const defaultSubject=`Slideshow: ${String(item.name||'Slideshow').replace(/[\r\n]+/g,' ')}`;
+  const defaultSubject=`${String(item.name||'Slideshow').replace(/[\r\n]+/g,' ')} — shared with you`;
   emailField('To').value='';emailField('Subject').value=defaultSubject;emailField('Message').value='';
   emailField('Url').href=new URL(`/slideshow-player.html?id=${encodeURIComponent(item.id)}`,location.origin).href;emailField('Url').textContent=emailField('Url').href;emailField('Error').textContent='';emailField('Status').textContent='Checking email availability…';emailField('Send').disabled=true;
   emailDialog.showModal();emailField('To').focus();

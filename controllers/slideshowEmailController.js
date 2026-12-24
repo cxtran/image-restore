@@ -9,7 +9,7 @@ exports.createSlideshowEmailController=({db=require('../db'),mailer=createSlides
   }
   function fail(res,error){return res.status(error.status||500).json({message:error.status?error.message:'Email sending is unavailable. Please try again later.'});}
   return {
-    async status(req,res){try{const row=await owned(req);return res.json({configured:mailer.configured(),url:mailer.link(row.id),subject:`Slideshow: ${String(row.name||'Slideshow').replace(/[\r\n]+/g,' ')}`});}catch(error){return fail(res,error);}},
+    async status(req,res){try{const row=await owned(req);return res.json({configured:mailer.configured(),url:mailer.link(row.id),subject:`${String(row.name||'Slideshow').replace(/[\r\n]+/g,' ')} — shared with you`});}catch(error){return fail(res,error);}},
     async send(req,res){
       try{
         const row=await owned(req),body=req.body||{};
