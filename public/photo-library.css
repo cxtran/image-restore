@@ -207,3 +207,15 @@
 .photo-library-layout-list .library-photo-select > span { display:none; }
 .photo-library-layout-list .photo-library-card > button { grid-column:2; grid-row:1; border-radius:6px; }
 .photo-library-layout-list .photo-library-card-copy { grid-column:3; grid-row:1; }
+/* Preserve the full frame in every library layout, including saved versions. */
+.photo-library-card > button > img,.photo-library-version-image > img { box-sizing:border-box; width:100%; height:100%; max-width:100%; object-fit:contain; object-position:center; }
+.photo-library-layout-masonry .photo-library-card > button,.photo-library-layout-masonry .photo-library-card .photo-library-version-image { height:auto; }
+.photo-library-layout-masonry .photo-library-card > button > img,.photo-library-layout-masonry .photo-library-version-image > img { height:auto; max-height:none; }
+.photo-library-album-card img { object-fit:contain; background:var(--ui-canvas); }
+/* Two photo entries per row, with actions below each entry's details. */
+.photo-library-layout-list .photo-library-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; align-items:stretch; }
+.photo-library-layout-list .photo-library-card { min-width:0; box-sizing:border-box; }
+.photo-library-layout-list .photo-library-card-copy { grid-template-columns:minmax(0,1fr); gap:5px; }
+.photo-library-layout-list .photo-library-card-copy > .photo-library-card-actions { grid-column:1; grid-row:auto; justify-content:flex-start; flex-wrap:wrap; gap:5px; margin-top:4px; }
+.photo-library-layout-list .photo-library-card-actions > .photo-library-more { margin-left:auto; }
+@media(max-width:1099px) { .photo-library-layout-list .photo-library-grid { grid-template-columns:minmax(0,1fr); } }

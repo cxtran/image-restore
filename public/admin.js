@@ -28,7 +28,7 @@ const i18n = {
     adminAccount: 'Admin Account',
     checkingAdmin: 'Checking admin access...',
     addUser: 'Add User',
-    email: 'Email',
+    email: 'Username or email',
     passwordMinHint: 'Password (min 8 chars)',
     createUser: 'Create User',
     logout: 'Logout',
@@ -72,7 +72,7 @@ const i18n = {
     adminAccount: 'Tài khoản quản trị',
     checkingAdmin: 'Đang kiểm tra quyền quản trị...',
     addUser: 'Thêm người dùng',
-    email: 'Email',
+    email: 'Tên đăng nhập hoặc email',
     passwordMinHint: 'Mật khẩu (ít nhất 8 ký tự)',
     createUser: 'Tạo người dùng',
     users: 'Người dùng',
@@ -295,7 +295,7 @@ function renderUsers() {
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td>${u.id}</td>
-      <td>${u.email}</td>
+      <td></td>
       <td>${displayRole(u.role || 'user')}</td>
       <td>${fmtDate(u.created_at)}</td>
       <td>${u.image_count ?? 0}</td>
@@ -306,6 +306,7 @@ function renderUsers() {
         </span>
       </td>
     `;
+    tr.children[1].textContent=u.email;
     usersTableBodyEl.appendChild(tr);
   });
 }
@@ -321,12 +322,13 @@ function renderImages() {
           <img src="${img.original_path || ''}" alt="${img.original_name || t('original')}" loading="lazy" />
         </span>
       </td>
-      <td>${img.user_email}</td>
+      <td></td>
       <td>${img.original_name}</td>
       <td>${fmtDate(img.created_at)}</td>
       <td>${fmtDate(img.updated_at)}</td>
       <td><button class="danger ghost" data-delete-image="${img.id}">${t('delete')}</button></td>
     `;
+    tr.children[2].textContent=img.user_email;
     const iconImg = tr.querySelector('.admin-image-icon img');
     if (iconImg) {
       iconImg.addEventListener('error', () => {

@@ -1,6 +1,11 @@
 # Photo Studio
 
 Create new images from text, enhance existing photos, and restore older photographs.
+Accounts accept ordinary usernames or existing email addresses for registration,
+admin creation, and sign-in. Names are trimmed and compared case-insensitively;
+email format is not required. Existing accounts remain valid without migration.
+For API compatibility, `email` remains the stored account-name field, and auth
+and account-creation endpoints accept either `username` or `email` in requests.
 The shared workspace uses fixed sidebar navigation, compact headers, and responsive
 panels across Generate, Restore, Video, Library, Slideshow, Shared Images, and Admin.
 Choose **Jump to…** in the sidebar or press **Ctrl/Cmd+K** to search pages and photo
@@ -12,8 +17,9 @@ area. A back-to-top button appears on longer pages. Shared workspace styles and
 interactions live in `public/workspace.css` and `public/workspace.js`.
 Each saved slideshow displays a direct `/slideshow-player.html?id=…` link and a
 copy-link button. The player loads the latest saved configuration from the server,
-so links survive reloads and work on other devices. Saved slideshows remain private
-to their owner; signed-out visitors return to the same link after signing in.
+so links survive reloads and work on other devices. Anyone with the direct link
+can watch without signing in. The public playback endpoint exposes only playback
+configuration; listing, editing, changing covers, and deleting require the owner’s account.
 Unsaved preview links using `?cfg=…` continue to use browser-local configuration.
 The online player supports wheel/pinch zoom, drag-to-pan, and a floating zoom bar
 with Fit. Press +/− to zoom or 0 to fit. Zooming pauses automatic playback; use
@@ -37,6 +43,11 @@ version previews, captions, sharing, exports, and deletion are available here.
 Each card opens its complete version history or Restore with that photo.
 Old Your Images links redirect to Library, preserving query parameters.
 Categories use saved operation metadata, including legacy fallbacks.
+Grid, Masonry, and List use owner-checked, uncropped WebP previews from
+`/api/images/:id/preview`. Previews retain the entire frame within 960×960 pixels,
+with a bounded in-memory cache and private browser caching. Masonry preserves
+each image's natural aspect ratio; Grid and List fit the full image inside their
+preview frame. Existing square icons are not used for these Library previews.
 The **Generate** workspace offers a curated model list on the configured `COMFYUI_URL`,
 without requiring a source photo. Choose a prompt, aspect ratio and 1–4 images.
 The compact composer includes prompt starters, a character count, and Ctrl/Cmd+Enter

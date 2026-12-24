@@ -12,6 +12,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
       if(url.pathname==='/api/slideshow/private')return route.fulfill({json:emptyShows?[]:[{id:7,name:config.name,updated_at:'2026-12-23T12:00:00Z',slide_count:2,cover:config.cover?.mode==='sample'?null:{path:config.cover?.path||'/uploads/one.svg'}}]});
       if(url.pathname==='/api/slideshow/private/7/cover'){config.cover=route.request().postDataJSON();return route.fulfill({json:{id:7,cover:config.cover}});}
       if(url.pathname==='/api/slideshow/private/7')return route.fulfill({status,json:status===200?{id:7,name:config.name,config}:{message:'Unavailable'}});
+      if(url.pathname==='/api/slideshow/view/7'){assert.equal(route.request().headers().cookie,undefined);return route.fulfill({status,json:status===200?{config}:{message:'Unavailable'}});}
       if(url.pathname.startsWith('/api/'))return route.fulfill({json:[]});
       if(url.pathname.startsWith('/uploads/'))return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="#789"/></svg>'});
       const file=path.join(__dirname,'../public',url.pathname.slice(1));return fs.existsSync(file)&&fs.statSync(file).isFile()?route.fulfill({path:file}):route.fulfill({status:404,body:''});
@@ -27,6 +28,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
     await page.screenshot({path:'data/slideshow-library.png'});
     await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.setViewportSize({width:1280,height:720});
     const popupPromise=page.waitForEvent('popup');await page.locator('.slideshow-play').click();const popup=await popupPromise;await popup.waitForURL('**/slideshow-player.html?id=7');await popup.close();
+    await context.addCookies([{name:'token',value:'test-session-not-sent-to-public-player',url:'http://studio.test'}]);
     await page.evaluate(()=>localStorage.clear());await page.goto('http://studio.test/slideshow-player.html?id=7');
     await page.waitForFunction(()=>document.getElementById('playerName').textContent==='Mountain memories');
     await page.locator('#slideImage').waitFor({state:'visible'});
@@ -63,7 +65,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
     await page.evaluate(config=>localStorage.setItem('legacy-show',JSON.stringify(config)),config);await page.goto('http://studio.test/slideshow-player.html?cfg=legacy-show');await page.waitForFunction(()=>document.getElementById('playerName').textContent==='Mountain memories');
     status=404;await page.goto('http://studio.test/slideshow-player.html?id=7');await page.getByRole('alert').waitFor();assert.match(await page.getByRole('alert').textContent(),/unavailable/);
     status=503;await page.goto('http://studio.test/slideshow-player.html?id=7');await page.getByRole('alert').waitFor();assert.match(await page.getByRole('alert').textContent(),/try again/);
-    status=401;await page.goto('http://studio.test/slideshow-player.html?id=7');await page.waitForURL('**/login.html?next=*');assert.equal(new URL(page.url()).searchParams.get('next'),'/slideshow-player.html?id=7');
+    status=401;await page.goto('http://studio.test/slideshow-player.html?id=7');await page.getByRole('alert').waitFor();assert.match(page.url(),/slideshow-player\.html\?id=7$/);
     emptyShows=true;await page.goto('http://studio.test/slideshow.html');await page.locator('.slideshow-empty').waitFor();await page.getByRole('button',{name:'Create your first slideshow',exact:false}).click();assert.equal(await page.locator('#createSlideshowModal').isVisible(),true);
     status=200;
     const hoverPage=await page.context().newPage();hoverPage.on('pageerror',error=>errors.push(error.message));await hoverPage.clock.install();
@@ -77,6 +79,6 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
       await hoverPage.mouse.move(150,150);await hoverPage.mouse.move(-10,-10);await hoverPage.clock.fastForward(31000);assert.match(await hoverPage.locator('#slideMeta').textContent(),/2\/2/);
     }
     await hoverPage.close();
-    assert.deepEqual(errors,[]);console.log('Passed slideshow links, zoom/gestures, navigation, mobile layout, hover pause/resume for online/offline players, manual pause preservation, load errors and sign-in return.');
+    assert.deepEqual(errors,[]);console.log('Passed login-free slideshow links without cookies, zoom/gestures, navigation, mobile layout, hover pause/resume, manual pause preservation, and load errors.');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

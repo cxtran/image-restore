@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcrypt');
 const db = require('../db');
+const {accountName,validAccountName}=require('../utils/accountName');
 const uploadDir = path.resolve(process.env.UPLOAD_DIR || './uploads');
 
 function relPathToAbs(relPath) {
@@ -48,12 +49,12 @@ exports.listUsers = async (_req, res) => {
 };
 
 exports.createUser = async (req, res) => {
-  const email = String(req.body?.email || '').toLowerCase().trim();
+  const email = accountName(req.body);
   const password = String(req.body?.password || '');
   const role = String(req.body?.role || 'user').toLowerCase();
 
-  if (!email || !password || password.length < 8) {
-    return res.status(400).json({ message: 'Email and password (min 8 chars) are required' });
+  if (!validAccountName(email) || !password || password.length < 8) {
+    return res.status(400).json({ message: 'Username (up to 255 characters) and password (min 8 chars) are required' });
   }
   if (!['user', 'admin'].includes(role)) {
     return res.status(400).json({ message: 'Role must be user or admin' });
@@ -61,7 +62,7 @@ exports.createUser = async (req, res) => {
 
   try {
     const [exists] = await db.query('SELECT id FROM users WHERE email = ?', [email]);
-    if (exists.length > 0) return res.status(409).json({ message: 'Email already registered' });
+    if (exists.length > 0) return res.status(409).json({ message: 'Username already registered' });
 
     const hash = await bcrypt.hash(password, 10);
     const [result] = await db.query(
@@ -70,6 +71,7 @@ exports.createUser = async (req, res) => {
     );
     return res.status(201).json({ id: result.insertId, email, role });
   } catch (error) {
+    if(error.code==='ER_DUP_ENTRY')return res.status(409).json({message:'Username already registered'});
     return res.status(500).json({ message: 'Create user failed', error: error.message });
   }
 };

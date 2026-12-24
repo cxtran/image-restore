@@ -318,7 +318,7 @@ function renderPrivateList() {
       } else if (action === 'play') {
         playPrivateShow(item.id).catch((err) => log(err.message));
       } else if (action === 'copy-link') {
-        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(directLink.href).then(()=>log('Slideshow link copied. Sign in with the owning account to open it.')).catch(()=>showLink());
+        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(directLink.href).then(()=>log('Slideshow link copied. Anyone with the link can watch without signing in.')).catch(()=>showLink());
         else showLink();
       } else if (action === 'delete') {
         openDeleteSlideshowModal(item.id, item.name);

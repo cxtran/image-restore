@@ -24,6 +24,7 @@ async function main() {
       calls.push({url:url.pathname,body});
       const json = data => route.fulfill({json:data});
       if (url.pathname === '/api/auth/me') return json({id:9,role:'user'});
+      if (/^\/api\/images\/\d+\/preview$/.test(url.pathname))return route.fulfill({contentType:'image/svg+xml',body:`<svg xmlns="http://www.w3.org/2000/svg" width="${url.pathname.includes('/1/')?600:1200}" height="${url.pathname.includes('/1/')?1200:600}"><rect width="100%" height="100%" fill="#678"/></svg>`});
       if (url.pathname === '/api/images/albums') return json([{id:8,name:'Travel',cover_image_id:albumCover,cover_mode:albumCoverMode}]);
       if (url.pathname === '/api/images/albums/8/cover') { albumCover=body.image_id;albumCoverMode=body.cover_mode||'auto';return json({id:8,cover_image_id:albumCover,cover_mode:albumCoverMode}); }
       if (url.pathname === '/api/images') return json(records.filter(record => !!record.deleted_at === (url.searchParams.get('trash') === '1')));
@@ -153,6 +154,15 @@ async function main() {
     await page.locator('#libraryShowVersions').check();
     for (const mode of ['grid','masonry','list']) {
       await page.locator(`[data-layout=${mode}]`).click(); assert.equal(await page.locator('.photo-library-card').count(),2);
+      if(mode==='list'){
+        const boxes=await page.locator('.photo-library-card').evaluateAll(cards=>cards.map(card=>{const rect=card.getBoundingClientRect();return {x:rect.x,y:rect.y,right:rect.right};}));
+        assert.ok(Math.abs(boxes[0].y-boxes[1].y)<1&&boxes[1].x>=boxes[0].right,'List must display two entries side by side on desktop');
+      }
+      await page.waitForFunction(()=>[...document.querySelectorAll('.photo-library-card > button > img')].every(image=>image.complete&&image.naturalWidth>0));
+      assert.ok(await page.locator('.photo-library-card > button > img').evaluateAll(images=>images.every(image=>{
+        const frame=image.parentElement.getBoundingClientRect(),rect=image.getBoundingClientRect();
+        return getComputedStyle(image).objectFit==='contain'&&rect.top>=frame.top-1&&rect.bottom<=frame.bottom+1&&rect.width<=frame.width+1&&image.src.includes('/preview?version=');
+      })),mode+' must show full uncropped portrait and landscape previews inside their frames');
       assert.ok(await page.locator('.photo-library-card').evaluateAll(cards => cards.every(card => {
         const mainVersion = card.querySelector(':scope > button').getAttribute('aria-label').match(/version (\d+)/i)?.[1];
         return [...card.querySelectorAll('.photo-library-version-image')].every(button => button.getAttribute('aria-label').match(/version (\d+)/i)?.[1] !== mainVersion);
@@ -163,6 +173,7 @@ async function main() {
       })), 'Library selection must not cover photos');
     }
     await page.setViewportSize({width:390,height:1000});
+    const mobileRows=await page.locator('.photo-library-card').evaluateAll(cards=>cards.map(card=>card.getBoundingClientRect().y));assert.ok(mobileRows[1]>mobileRows[0],'List must stack on mobile');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),false);
     await page.goto('http://studio.test/generate.html');
     await page.waitForFunction(() => !document.getElementById('generationHistoryRefresh').disabled);

@@ -47,7 +47,7 @@
       <section class="panel">
         <h2 id="addUserTitle">Add User</h2>
         <div class="grid-3">
-          <input id="newEmail" type="email" placeholder="Email" />
+          <input id="newEmail" type="text" autocapitalize="none" spellcheck="false" maxlength="255" placeholder="Username or email" />
           <input id="newPassword" type="password" placeholder="Password (min 8 chars)" />
           <select id="newRole">
             <option value="user">user</option>
@@ -83,7 +83,7 @@
             <thead>
               <tr>
                 <th>ID</th>
-                <th>Email</th>
+                <th>Username</th>
                 <th>Role</th>
                 <th>Created</th>
                 <th>Images</th>

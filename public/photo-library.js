@@ -28,6 +28,11 @@
   el('libraryShowDetails').checked = localStorage.getItem('show_image_metadata') !== 'false';
   const vi = () => document.documentElement.lang === 'vi';
   const text = (en, vn) => vi() ? vn : en;
+  function libraryPreview(photo,filePath){
+    const saved=photo.versions?.find(version=>version.file_path===filePath);
+    const version=saved?.version_num||(filePath===photo.original_path?'original':'current');
+    return `/api/images/${photo.id}/preview?version=${encodeURIComponent(version)}&rev=${encodeURIComponent(filePath)}`;
+  }
   function actionIcon(control, icon, label) {
     control.replaceChildren();
     const symbol = document.createElement('span'); symbol.textContent = icon; symbol.setAttribute('aria-hidden', 'true');
@@ -73,7 +78,7 @@
       if (cover) {
         const image = document.createElement('img'); image.alt = ''; image.loading = 'lazy';
         const latest = PhotoLibraryGroups.latestPhotos([cover])[0];
-        loadSlideshowImage(image, { path: latest.version.file_path, thumbnail_path: photoThumbnailPath(cover, latest.version.file_path) }); open.append(image);
+        loadSlideshowImage(image, { path: latest.version.file_path, thumbnail_path: libraryPreview(cover, latest.version.file_path) }); open.append(image);
       } else { const image=document.createElement('img');image.src='/media/sample-cover.webp';image.alt=text('Sample album cover','Ảnh bìa mẫu');image.loading='lazy';open.append(image); }
       const name = document.createElement('strong'); name.textContent = album.name; open.append(name);
       open.onclick = () => { pickAlbum(album.id); el('siteContent').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
@@ -112,7 +117,7 @@
       const id=photo?.sample?'sample':photo?Number(photo.id):null;button.setAttribute('aria-pressed',String(id===selected));
       const label=photo?.sample?text('Sample cover','Ảnh bìa mẫu'):photo?(photo.original_name||`Photo ${photo.id}`):text('Automatic · newest photo','Tự động · ảnh mới nhất');button.setAttribute('aria-label',label);
       if(photo?.sample){const image=document.createElement('img');image.src='/media/sample-cover.webp';image.alt='';button.append(image);}
-      else if(photo){const image=document.createElement('img');image.alt='';image.loading='lazy';const latest=PhotoLibraryGroups.latestPhotos([photo])[0];loadSlideshowImage(image,{path:latest.version.file_path,thumbnail_path:photoThumbnailPath(photo,latest.version.file_path)});button.append(image);}
+      else if(photo){const image=document.createElement('img');image.alt='';image.loading='lazy';const latest=PhotoLibraryGroups.latestPhotos([photo])[0];loadSlideshowImage(image,{path:latest.version.file_path,thumbnail_path:libraryPreview(photo,latest.version.file_path)});button.append(image);}
       else{const symbol=document.createElement('span');symbol.className='album-cover-auto';symbol.textContent='↻';button.append(symbol);}
       const caption=document.createElement('span');caption.textContent=label;button.append(caption);
       button.onclick=()=>{if(el('photoLibraryDialogSave').disabled)return;selected=id;for(const other of choices.children)other.setAttribute('aria-pressed',String(other===button));};choices.append(button);
@@ -184,7 +189,7 @@
     const open = document.createElement('button'); open.type = 'button';
     open.setAttribute('aria-label', `${text('Open', 'Mở')}: ${photo.original_name || 'Photo'}, ${text('version', 'phiên bản')} ${version.version_num}`);
     const image = document.createElement('img'); image.alt = ''; image.loading = 'lazy';
-    const thumbnail = photoThumbnailPath(photo, version.file_path);
+    const thumbnail = libraryPreview(photo, version.file_path);
     loadSlideshowImage(image, { path: version.file_path, thumbnail_path: thumbnail }); open.append(image);
     const view = () => window.LibraryPhotoViewer.open({ row: photo, filePath: version.file_path, download });
     open.onclick = view;
@@ -257,7 +262,7 @@
         const tile = document.createElement('div'); tile.className = 'photo-library-version';
         const button = document.createElement('button'); button.type = 'button'; button.className = 'photo-library-version-image'; button.setAttribute('aria-label', `${text('Open version', 'Mở phiên bản')} ${saved.version_num}: ${photo.original_name}`);
         const thumb = document.createElement('img'); thumb.alt = ''; thumb.loading = 'lazy';
-        loadSlideshowImage(thumb, { path: saved.file_path, thumbnail_path: photoThumbnailPath(photo, saved.file_path) }); button.append(thumb);
+        loadSlideshowImage(thumb, { path: saved.file_path, thumbnail_path: libraryPreview(photo, saved.file_path) }); button.append(thumb);
         button.onclick = () => window.LibraryPhotoViewer.open({ row: photo, filePath: saved.file_path, download });
         const row = document.createElement('div'); const label = document.createElement('span'); label.textContent = `${text('Version', 'Phiên bản')} ${saved.version_num}`;
         row.append(label, reusePromptAction(saved), photoActions(photo, saved)); tile.append(button, row); gallery.append(tile);

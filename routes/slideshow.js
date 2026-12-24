@@ -3,6 +3,7 @@ const { verifyToken } = require('../middlewares/authMiddleware');
 const slideshowController = require('../controllers/slideshowController');
 
 const router = express.Router();
+router.get('/view/:id', slideshowController.getPublicSlideshow);
 
 router.get('/music', verifyToken, slideshowController.listMusic);
 router.post('/music/upload', verifyToken, slideshowController.uploadMusicMiddleware, slideshowController.uploadMusic);

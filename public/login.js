@@ -21,11 +21,11 @@ const i18n = {
     language: 'Language',
     loginTitle: 'Login',
     login: 'Login',
-    email: 'Email',
+    email: 'Username or email',
     password: 'Password',
     showPassword: 'Show Password',
     hidePassword: 'Hide Password',
-    loginFailed: 'Login failed. Check your email and password, then try again.'
+    loginFailed: 'Login failed. Check your username and password, then try again.'
   },
   vi: {
     title: 'Photo Studio - Dang nhap',
@@ -34,11 +34,11 @@ const i18n = {
     language: 'Ngon ngu',
     loginTitle: 'Dang nhap',
     login: 'Dang nhap',
-    email: 'Email',
+    email: 'Tên đăng nhập hoặc email',
     password: 'Mat khau',
     showPassword: 'Hien mat khau',
     hidePassword: 'An mat khau',
-    loginFailed: 'Dang nhap that bai. Hay kiem tra email va mat khau roi thu lai.'
+    loginFailed: 'Dang nhap that bai. Hay kiem tra ten dang nhap va mat khau roi thu lai.'
   }
 };
 
@@ -77,7 +77,7 @@ function applyLanguage() {
   if (heroTitleEl) heroTitleEl.textContent = t('heroTitle');
   if (heroSubtitleEl) heroSubtitleEl.textContent = t('heroSubtitle');
   if (loginTitleEl) loginTitleEl.textContent = t('loginTitle');
-  if (emailEl) emailEl.placeholder = t('email');
+  if (emailEl) { emailEl.placeholder = t('email');emailEl.setAttribute('aria-label',t('email')); }
   if (passwordEl) passwordEl.placeholder = t('password');
   if (loginBtnEl) loginBtnEl.textContent = t('login');
   syncPasswordToggleLabel();

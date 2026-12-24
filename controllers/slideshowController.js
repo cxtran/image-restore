@@ -173,6 +173,22 @@ exports.getPrivateSlideshow = async (req, res) => {
   }
 };
 
+// Direct playback is public; management endpoints remain owner-authenticated.
+exports.getPublicSlideshow = async (req,res) => {
+  const id=Number(req.params.id);
+  if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({message:'Invalid slideshow link'});
+  try{
+    const [[row]]=await db.query('SELECT name, config_json FROM private_slideshows WHERE id = ? LIMIT 1',[id]);
+    if(!row)return res.status(404).json({message:'Slideshow not found'});
+    const parsed=typeof row.config_json==='string'?JSON.parse(row.config_json):row.config_json;
+    const config=sanitizeConfig(parsed);config.name=String(row.name||config.name);
+    config.slides=config.slides.map(({path,thumbnail_path,name,caption})=>({path,thumbnail_path,name,caption}));
+    delete config.cover;
+    res.set('Cache-Control','no-store');
+    return res.json({config});
+  }catch(error){return res.status(500).json({message:'Unable to load slideshow'});}
+};
+
 exports.deletePrivateSlideshow = async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id < 1) {

@@ -5,12 +5,8 @@ async function getConfigFromQuery() {
   if (id !== null) {
     if (!/^[1-9]\d*$/.test(id)) throw new Error('Invalid slideshow link.');
     document.getElementById('slideMeta').textContent = 'Loading slideshow…';
-    const response = await fetch(`/api/slideshow/private/${encodeURIComponent(id)}`, { credentials:'include' });
-    if (response.status === 401 || response.status === 403) {
-      location.replace(`/login.html?next=${encodeURIComponent(location.pathname + location.search)}`);
-      return null;
-    }
-    if (response.status === 404) throw new Error('This slideshow is unavailable or belongs to another account.');
+    const response = await fetch(`/api/slideshow/view/${encodeURIComponent(id)}`, { credentials:'omit' });
+    if (response.status === 404) throw new Error('This slideshow is unavailable or has been deleted.');
     if (!response.ok) throw new Error('Could not load the slideshow. Please try again.');
     return (await response.json()).config;
   }

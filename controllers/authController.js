@@ -2,18 +2,19 @@ require('dotenv').config();
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const db = require('../db');
+const {accountName,validAccountName}=require('../utils/accountName');
 
 const SECRET = process.env.JWT_SECRET || 'fallbackSecret';
 
 exports.register = async (req, res) => {
-  const { email, password } = req.body;
-  if (!email || !password || password.length < 8) {
-    return res.status(400).json({ message: 'Email and password (min 8 chars) are required' });
+  const email=accountName(req.body),password=req.body?.password;
+  if (!validAccountName(email) || typeof password!=='string' || password.length < 8) {
+    return res.status(400).json({ message: 'Username (up to 255 characters) and password (min 8 chars) are required' });
   }
 
   try {
     const [exists] = await db.query('SELECT id FROM users WHERE email = ?', [String(email).toLowerCase()]);
-    if (exists.length > 0) return res.status(409).json({ message: 'Email already registered' });
+    if (exists.length > 0) return res.status(409).json({ message: 'Username already registered' });
 
     const hash = await bcrypt.hash(password, 10);
     const [result] = await db.query('INSERT INTO users (email, password_hash, role) VALUES (?, ?, ?)', [String(email).toLowerCase(), hash, 'user']);
@@ -22,20 +23,22 @@ exports.register = async (req, res) => {
 
     return res.status(201).json({ id: result.insertId, email: String(email).toLowerCase(), role: 'user' });
   } catch (error) {
+    if(error.code==='ER_DUP_ENTRY')return res.status(409).json({message:'Username already registered'});
     return res.status(500).json({ message: 'Register failed', error: error.message });
   }
 };
 
 exports.login = async (req, res) => {
-  const { email, password } = req.body;
+  const email=accountName(req.body),password=req.body?.password;
+  if(!validAccountName(email)||typeof password!=='string'||!password)return res.status(401).json({message:'Login failed. Check your username and password, then try again.'});
 
   try {
     const [rows] = await db.query('SELECT * FROM users WHERE email = ?', [String(email || '').toLowerCase()]);
     const user = rows[0];
-    if (!user) return res.status(401).json({ message: 'Login failed. Check your email and password, then try again.' });
+    if (!user) return res.status(401).json({ message: 'Login failed. Check your username and password, then try again.' });
 
     const isValid = await bcrypt.compare(password || '', user.password_hash);
-    if (!isValid) return res.status(401).json({ message: 'Login failed. Check your email and password, then try again.' });
+    if (!isValid) return res.status(401).json({ message: 'Login failed. Check your username and password, then try again.' });
 
     const role = user.role || 'user';
     const forcePasswordChange = Boolean(user.force_password_change);
