@@ -92,6 +92,42 @@
 .rm-workspace-timing { display:flex; align-items:center; flex-wrap:wrap; gap:4px 12px; min-width:0; }
 .restore-modal.rm-studio .rm-workspace-timing .rm-help { font-size:10px; }
 .rm-workspace-timing .rm-help:empty { display:none; }
+/* Standard Basic and Advanced controls share the workspace palette and scale. */
+.restore-modal.rm-studio .rm-mode-switch { padding:4px; gap:4px; border:1px solid var(--ui-line); border-radius:9px; background:var(--ui-field); }
+.restore-modal.rm-studio .rm-mode-switch .btn { min-height:36px; border-radius:6px; color:var(--ui-muted); font-family:inherit; font-size:12px; font-weight:500; line-height:1.4; }
+.restore-modal.rm-studio .rm-mode-switch .btn[aria-pressed=true] { background:var(--ui-raised); color:var(--ui-ink); border-color:var(--ui-control-line); box-shadow:none; }
+.restore-modal.rm-studio .rm-settings .rm-basic-restoration,
+.restore-modal.rm-studio .rm-settings > .rm-section[data-rm-standard]:not(.rm-mode-switch) { margin:12px 0 0; padding:14px; border:1px solid var(--ui-line); border-radius:9px; background:var(--ui-field); }
+.restore-modal.rm-studio .rm-settings .rm-section-title { color:var(--ui-ink); font-size:12px; font-weight:600; margin:0 0 12px; }
+.restore-modal.rm-studio .rm-settings .rm-help { color:var(--ui-muted); font-size:11px; line-height:1.6; font-weight:400; }
+.restore-modal.rm-studio .rm-settings .rm-toggle { align-items:center; gap:12px; margin:0; padding:10px 0; }
+.restore-modal.rm-studio .rm-settings .rm-toggle strong { color:var(--ui-ink); font-size:12px; font-weight:500; margin:0 0 3px; }
+.restore-modal.rm-studio .rm-settings .rm-toggle input { accent-color:var(--ui-primary); }
+.restore-modal.rm-studio .rm-settings .rm-slider { margin:14px 0; }
+.restore-modal.rm-studio .rm-settings .rm-slider > label { color:var(--ui-muted); font-size:11px; font-weight:500; gap:8px; }
+.restore-modal.rm-studio .rm-settings .rm-value { background:var(--ui-raised); color:var(--ui-ink); border:1px solid var(--ui-line); border-radius:5px; padding:3px 6px; font-size:10px; }
+.restore-modal.rm-studio .rm-settings input[type=range] { accent-color:var(--ui-primary); width:100%; margin:8px 0 0; }
+.restore-modal.rm-studio .rm-settings .rm-select,
+.restore-modal.rm-studio .rm-settings .rm-dimensions input { box-sizing:border-box; background:var(--ui-field); color:var(--ui-ink); border:1px solid var(--ui-control-line); border-radius:7px; min-height:38px; padding:8px 10px; font-family:inherit; font-size:12px; }
+.restore-modal.rm-studio .rm-settings .rm-dimensions label { color:var(--ui-muted); font-size:11px; }
+.restore-modal.rm-studio .rm-settings .btn:not(.primary) { background:var(--ui-panel); color:var(--ui-ink); border-color:var(--ui-control-line); border-radius:7px; font-size:12px; }
+.restore-modal.rm-studio .rm-settings .btn:not(.primary):hover { background:var(--ui-hover); }
+.restore-modal.rm-studio .rm-settings .rm-mode-switch .btn[aria-pressed=true] { background:var(--ui-raised); color:var(--ui-ink); border-color:var(--ui-control-line); }
+.restore-modal.rm-studio .rm-settings :is(button,input,select):focus-visible { outline:2px solid var(--ui-focus); outline-offset:2px; }
+.restore-modal.rm-studio .rm-engine-switch { display:flex; gap:4px; padding:4px; margin:0 0 16px; border:1px solid var(--ui-line); border-radius:9px; background:var(--ui-field); }
+.restore-modal.rm-studio .rm-engine-switch button { flex:1; padding:10px 6px; border:1px solid transparent; border-radius:6px; background:transparent; color:var(--ui-muted); font-size:12px; cursor:pointer; }
+.restore-modal.rm-studio .rm-engine-switch button[aria-pressed=true] { background:var(--ui-raised); color:var(--ui-ink); border-color:var(--ui-control-line); font-weight:600; }
+.restore-modal.rm-studio .rm-engine-switch button:focus-visible { outline:2px solid var(--ui-focus); outline-offset:2px; }
+.restore-modal.rm-studio .rm-preset-manager { margin-top:14px; padding-top:12px; border-top:1px solid var(--ui-line); }
+.restore-modal.rm-studio .rm-preset-manager > summary { cursor:pointer; font-size:12px; color:var(--ui-ink); }
+.restore-modal.rm-studio .rm-preset-manager > .rm-help { margin:10px 0; }
+.restore-modal.rm-studio .rm-preset-manager-row { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; }
+.restore-modal.rm-studio .rm-preset-manager-row input { width:100%; min-width:0; box-sizing:border-box; padding:9px; border:1px solid var(--ui-control-line); border-radius:6px; background:var(--ui-field); color:var(--ui-ink); }
+.restore-modal.rm-studio .rm-preset-manager-row button { padding:6px 10px; font-size:11px; }
+.restore-modal.rm-studio .rm-workflow-preset { margin:0 0 16px; min-width:0; }
+.restore-modal.rm-studio .rm-workflow-preset > label { display:block; margin:0 0 7px; color:var(--ui-muted); font-size:11px; font-weight:500; }
+.restore-modal.rm-studio .rm-workflow-preset > select { width:100%; min-width:0; box-sizing:border-box; background:var(--ui-field); color:var(--ui-ink); border-color:var(--ui-control-line); }
+.restore-modal.rm-studio .rm-workflow-preset > .rm-help { margin:8px 0 0; color:var(--ui-muted); font-size:11px; font-weight:400; line-height:1.6; }
 .rm-workspace-progress { position:absolute; top:12px; left:24px; right:24px; height:44px; min-width:0; }
 .rm-workspace-progress:has(#restoreProgressRow[style*="hidden"]) { display:none; }
 .restore-modal.rm-studio .rm-actions:has(#restoreProgressRow[style*="visible"]) .rm-workspace-statusline { visibility:hidden; }

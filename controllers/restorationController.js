@@ -82,6 +82,7 @@ function createRestorationController(deps = {}) {
     return { photo: row.photo, file, stamp, currentPhoto: row.current_path };
   }
   async function options(body, file) {
+    body = require('../utils/enhancementMode').basicRequest(body);
     const meta = await sharp(await fsp.readFile(file)).metadata();
     const rotated = [5, 6, 7, 8].includes(meta.orientation);
     const width = rotated ? meta.height : meta.width;
@@ -100,6 +101,8 @@ function createRestorationController(deps = {}) {
       if(generativeMask&&!regionPrompt.trim())throw fail(422,'Describe the selected correction.');
       const model = body.ai_model === undefined ? 'klein' : body.ai_model;
       if (!['klein', 'qwen'].includes(model)) throw fail(422, 'Invalid AI model');
+      const workflowPreset = body.ai_workflow_preset ?? 'current';
+      if (!['current', 'lotus'].includes(workflowPreset)) throw fail(422, 'Invalid restoration preset');
       const colorMode = body.ai_color_mode;
       if (colorMode !== undefined && !['original', 'color', 'monochrome'].includes(colorMode)) throw fail(422, 'Invalid output color');
       const warmth = number(body.ai_warmth, 0, 0, 3);
@@ -119,7 +122,7 @@ function createRestorationController(deps = {}) {
       return Object.freeze({ backend, action, people:persons, color_strength: colorStrength, generative_mask:generativeMask, selected_region:generativeMask?await require('../utils/restorationRegions').maskBounds(generativeMask):null, region_prompt:regionPrompt.trim(), repair_feather:number(body.repair_feather,0,0,.02), ai_prompt: prompt.trim(), ai_output_size: outputSize,
         ai_allow_composition: allowComposition, ai_aspect_ratio: aspectRatio,
         ai_negative_prompt: negativePrompt.trim(), ai_use_guidance: body.ai_use_guidance === undefined ? true : bool(body.ai_use_guidance),
-        ai_seed: seed, ai_model: model, ai_quality: quality, ai_color_mode: colorMode,
+        ai_workflow_preset: workflowPreset, ai_seed: seed, ai_model: model, ai_quality: quality, ai_color_mode: colorMode,
         ai_warmth: model === 'qwen' ? warmth : 0, ai_reduce_wrinkles: body.ai_reduce_wrinkles === undefined ? true : bool(body.ai_reduce_wrinkles),
         ai_ethnic_group: require('../utils/restorationEthnicity').resolveEthnicity(body.ai_ethnic_group),
         ai_profile: require('../utils/restorationProfile').resolveProfile(body),

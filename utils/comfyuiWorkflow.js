@@ -16,6 +16,7 @@ function instructionText(options) {
 }
 
 function buildWorkflow(image, options = {}) {
+  if (options.preset === 'lotus') return require('./lotusComfyuiWorkflow').buildWorkflow(image, options);
   if (options.model === 'qwen') return buildQwenWorkflow(image, options);
   if (options.model && options.model !== 'klein') throw new Error('Invalid AI model');
   const node = (classType, inputs, title) => ({ class_type: classType, inputs, _meta: { title } });

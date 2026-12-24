@@ -84,9 +84,13 @@
     close(true);
     open(item, selected);
   });
-  const actionControls = document.createElement('div');
+  const actionControls = document.createElement('div'); actionControls.dataset.rmAdvanced = ''; 
   actionControls.className = 'rm-section';
   actionControls.innerHTML = '<label for="restoreAction" class="rm-section-title">Action</label><select id="restoreAction" class="rm-select"><option value="restore">Restore</option><option value="restore_color">Restore + Color</option><option value="color_only">Color Only</option></select><div id="restoreColorStrengthControl" hidden><label for="restoreColorStrength">Color strength <span id="restoreColorStrengthValue">100%</span></label><input id="restoreColorStrength" type="range" min="0" max="100" value="100"><p class="rm-help">Source detail and dimensions are preserved. Changing strength reuses the generated color.</p></div>';
+  const presetField = document.createElement('div');
+  presetField.className = 'rm-control-field rm-workflow-preset';
+  presetField.innerHTML = '<label for="restoreAiWorkflowPreset">Restoration preset</label><select id="restoreAiWorkflowPreset" class="rm-select" aria-describedby="restoreAiWorkflowPresetHelp"><option value="current">Flexible enhancement</option><option value="lotus">Faithful restoration</option></select><p id="restoreAiWorkflowPresetHelp" class="rm-help">Flexible enhancement follows custom edits and negative prompts. Faithful restoration emphasizes the original appearance.</p>';
+  actionControls.append(presetField);
   el('restoreSettings').prepend(actionControls);
   const selectedArea = document.createElement('details'); selectedArea.className='rm-section';
   const areaSummary=document.createElement('summary'); areaSummary.textContent='Selected-area corrections'; selectedArea.appendChild(areaSummary);
@@ -95,6 +99,8 @@
   correction.id='restoreRegionPromptControl'; selectedArea.appendChild(correction); el('restoreSettings').appendChild(selectedArea);
   el('restoreColorize').closest('label').hidden = true;
   const peopleTools=window.createRestorationPeople({settings:el('restoreSettings'),surface:el('restoreOriginalSurface'),image:el('restoreBefore'),isBusy:()=>!!active,stopPaint:()=>{stopMaskEditing(false);clearUnusedAreaEdit();}});
+  if (!el('restoreBackend').querySelector('option[value="jetson"]')) el('restoreBackend').prepend(new Option('Standard enhancement', 'jetson'));
+  el('restoreBackend').value = 'jetson';
   const defaults = {
     restoreAction:'restore', restoreColorStrength:'100',
     restoreRegionPrompt:'',
@@ -107,7 +113,7 @@
     restoreDeblurStrength: 0, restoreRepair: false, restoreFeather: 0,
     restoreAiColorMode: 'original', restoreAiEthnicGroup: 'original', restoreAiWarmth: '0', restoreAiReduceWrinkles: true, restoreProfileMode: 'off', restoreProfileGender: '', restoreProfileAge: '', restoreProfileBirthPlace: '', restoreProfileAppearance: '',
     restoreAiNegativePrompt: '', restoreAiUseGuidance: true, restoreAiSeed: '', restoreAiAllowComposition: false, restoreAiAspectRatio: 'original',
-    restoreBackend: 'comfyui', restoreAiModel: 'klein', restoreAiPrompt: '', restoreAiOutputSize: '1536', restoreAiHighQuality: false
+    restoreAiWorkflowPreset: 'current', restoreBackend: 'jetson', restoreAiModel: 'klein', restoreAiPrompt: '', restoreAiOutputSize: '1536', restoreAiHighQuality: false
   };
   const sliders = ['restoreAutoStrength', 'restoreFaceStrength', 'sharpen', 'contrast',
     'saturation', 'brightness', 'denoise', 'shadows', 'highlights', 'restoreDeblurStrength', 'restoreFeather'];
@@ -182,7 +188,6 @@
     if (active) return;
     const changed = appliedAvailability !== generativeAvailable;
     appliedAvailability = generativeAvailable;
-    el('restoreBackend').value = 'comfyui';
     syncValues();
     el('restoreUseStandardInput').hidden = true;
     if (changed) renderPresets();
@@ -206,6 +211,10 @@
     else applyAvailability();
     if (!recoveryChecked && !active) void findRecoverableSession(token);
   }
+  const modeDrafts = {};
+  let activeBackend = 'jetson';
+  const modeContextKey = (mode = enhancementMode, backend = el('restoreBackend').value) => `${backend}:${mode}`;
+  const belongsToContext = preset => preset.mode === enhancementMode && (preset.settings.restoreBackend || 'jetson') === el('restoreBackend').value;
   let enhancementMode = 'basic';
   try { if (localStorage.getItem('lotus.enhancement-mode.v1') === 'advanced') enhancementMode = 'advanced'; } catch (_) { }
   function updateAdvancedNotice() {
@@ -220,7 +229,9 @@
   }
   function setEnhancementMode(mode, persist = true) {
     if (active) return;
-    enhancementMode = mode === 'advanced' ? 'advanced' : 'basic';
+    const nextMode = mode === 'advanced' ? 'advanced' : 'basic';
+    if (nextMode !== enhancementMode) { modeDrafts[modeContextKey()] = values(); enhancementMode = nextMode; setValues({ ...(modeDrafts[modeContextKey(nextMode)] || defaults), restoreBackend:el('restoreBackend').value }); dirty(); }
+    enhancementMode = nextMode;
     modal.dataset.mode = enhancementMode;
     el('restoreBasicMode').setAttribute('aria-pressed', String(enhancementMode === 'basic'));
     el('restoreAdvancedMode').setAttribute('aria-pressed', String(enhancementMode === 'advanced'));
@@ -228,7 +239,8 @@
       if (maskPointer !== null && !panStart && !touchPanning) saveMask();
       stopMaskEditing();
     }
-    updateAdvancedNotice(); el('restoreSettings').scrollTop = 0;
+    el('restorePreset').value = ''; el('restorePresetEditor').hidden = true; renderPresets();
+    syncValues(); updateAdvancedNotice(); el('restoreSettings').scrollTop = 0;
     if (persist) { try { localStorage.setItem('lotus.enhancement-mode.v1', enhancementMode); } catch (_) { } }
   }
   el('restoreBasicMode').addEventListener('click', () => setEnhancementMode('basic'));
@@ -634,7 +646,7 @@
     sourceSelect.disabled = value;
     if (value) stopMaskEditing();
     el('restoreSettings').disabled = value;
-    el('restoreSubmit').disabled = value || !generativeAvailable || !el('restoreBefore').naturalWidth;
+    el('restoreSubmit').disabled = value || (el('restoreBackend').value === 'comfyui' && !generativeAvailable) || !el('restoreBefore').naturalWidth;
     el('restoreReset').disabled = value;
     el('applyRestoreBtn').disabled = value || failed?.mode === 'full' || !!preview?.saved;
     el('restoreCancel').hidden = !value;
@@ -657,16 +669,22 @@
     el('restoreColorStrengthControl').hidden = el('restoreAction').value !== 'color_only';
     const generative = el('restoreBackend').value === 'comfyui';
     if (el('restoreAiAspectRatio').value !== 'original') el('restoreAiAllowComposition').checked = true;
-    actionControls.hidden = true;
-    selectedArea.hidden=!generative&&el('restoreAction').value==='color_only';
-    peopleTools.section.hidden=!generative;
+    actionControls.hidden = generative;
+    for (const node of modal.querySelectorAll('[data-rm-standard]')) node.hidden = generative;
+    el('restoreSaveStages').closest('details').hidden = generative;
+    const switcher = el('restoreEngineSwitch');
+    if (switcher) for (const button of switcher.querySelectorAll('button')) { button.setAttribute('aria-pressed', String(button.dataset.backend === el('restoreBackend').value)); button.disabled = !!active; }
+    const badge = modal.querySelector('.rm-ai-badge'); if (badge) badge.textContent = generative ? 'AI enhancement' : 'Standard enhancement';
+    selectedArea.hidden=enhancementMode === 'basic' || (!generative&&el('restoreAction').value==='color_only');
+    peopleTools.section.hidden=enhancementMode === 'basic' || !generative;
+    const modeSwitch = modal.querySelector('.rm-mode-switch'); modeSwitch.removeAttribute('data-rm-standard'); modeSwitch.hidden = false;
     el('restoreMethodSection').hidden = true;
     modal.dataset.provider = generative ? 'comfyui' : 'jetson';
     el('restoreAiWarmthControl').hidden = el('restoreAiModel').value !== 'qwen';
     el('restoreProfileFields').hidden = el('restoreProfileMode').value !== 'override';
-    el('restoreAiSettings').hidden = false;
+    el('restoreAiSettings').hidden = !generative;
     const availabilityStatus = el('restoreAvailabilityStatus');
-    if (availabilityStatus) availabilityStatus.hidden = generativeAvailable;
+    if (availabilityStatus) availabilityStatus.hidden = !generative || generativeAvailable;
     if (!active) el('restoreSubmit').disabled = uploadingPhoto || !generativeAvailable || !el('restoreBefore').naturalWidth;
     el('restoreStandardInputNotice').hidden = !generative || !standardInput;
     el('restoreRegionPromptControl').hidden = !generative;
@@ -704,10 +722,11 @@
     for (const [id, fallback] of Object.entries(defaults)) {
       const input = el(id), value = settings[id] ?? fallback;
       if (typeof fallback === 'boolean') input.checked = value === true;
-      else input.value = id === 'restoreBackend' ? 'comfyui' : value;
+      else input.value = value;
     }
     resize(false);
     peopleTools.load();
+    activeBackend = el('restoreBackend').value;
     syncValues();
   }
   function settingsKey() { return JSON.stringify(values()); }
@@ -770,9 +789,12 @@
     dirty();
   }
   function serialize(settings) {
+    if (enhancementMode === 'basic') {
+      settings = { ...defaults, restoreBackend:settings.restoreBackend, restoreAutoCorrect:settings.restoreAutoCorrect, restoreAutoStrength:settings.restoreAutoStrength, restoreAiModel:settings.restoreAiModel, restoreAiWorkflowPreset:settings.restoreAiWorkflowPreset, restoreAiReduceWrinkles:false, restoreFormat:'png' };
+    }
     if (settings.restoreBackend === 'comfyui') {
       if(settings.restoreRepair&&!settings.repairMask)throw new Error('Mark the selected areas first.');
-      return { action:'restore', backend: 'comfyui', ai_model: settings.restoreAiModel, ai_color_mode: settings.restoreAiColorMode, ai_ethnic_group: settings.restoreAiEthnicGroup, ai_warmth: Number(settings.restoreAiWarmth), ai_reduce_wrinkles: settings.restoreAiReduceWrinkles, ai_profile_mode: settings.restoreProfileMode, ai_profile: { gender: settings.restoreProfileGender, age: settings.restoreProfileAge, birthPlace: settings.restoreProfileBirthPlace, appearance: settings.restoreProfileAppearance }, ai_prompt: settings.restoreAiPrompt, ai_negative_prompt: settings.restoreAiNegativePrompt, ...(settings.restoreAiSeed !== '' ? { ai_seed: Number(settings.restoreAiSeed) } : {}), ai_use_guidance: settings.restoreAiUseGuidance, ai_allow_composition: settings.restoreAiAllowComposition, ai_aspect_ratio: settings.restoreAiAspectRatio, ai_quality: settings.restoreAiHighQuality ? 'high' : 'standard',
+      return { enhancement_mode: enhancementMode, action:'restore', backend: 'comfyui', ai_workflow_preset: settings.restoreAiWorkflowPreset, ai_model: settings.restoreAiModel, ai_color_mode: settings.restoreAiColorMode, ai_ethnic_group: settings.restoreAiEthnicGroup, ai_warmth: Number(settings.restoreAiWarmth), ai_reduce_wrinkles: settings.restoreAiReduceWrinkles, ai_profile_mode: settings.restoreProfileMode, ai_profile: { gender: settings.restoreProfileGender, age: settings.restoreProfileAge, birthPlace: settings.restoreProfileBirthPlace, appearance: settings.restoreProfileAppearance }, ai_prompt: settings.restoreAiPrompt, ai_negative_prompt: settings.restoreAiNegativePrompt, ...(settings.restoreAiSeed !== '' ? { ai_seed: Number(settings.restoreAiSeed) } : {}), ai_use_guidance: settings.restoreAiUseGuidance, ai_allow_composition: settings.restoreAiAllowComposition, ai_aspect_ratio: settings.restoreAiAspectRatio, ai_quality: settings.restoreAiHighQuality ? 'high' : 'standard',
         people:JSON.parse(settings.restorePeople||'[]'),
         repair_enabled:settings.restoreRepair, repair_mask:settings.repairMask||null, region_prompt:settings.restoreRegionPrompt, repair_feather:Number(settings.restoreFeather)/1024,
         ai_output_size: Number(settings.restoreAiOutputSize), source_photo: memorial?.photo,
@@ -786,7 +808,7 @@
       throw new Error('Enter dimensions between 1 and 8192 pixels.');
     }
     return {
-      action:settings.restoreAction, color_strength:Number(settings.restoreColorStrength)/100,
+      backend:'jetson', enhancement_mode: enhancementMode, action:settings.restoreAction, color_strength:Number(settings.restoreColorStrength)/100,
       resize_enabled: settings.restoreResizeEnabled, target_width: width, target_height: height,
       cv_auto: settings.restoreAutoCorrect, cv_auto_strength: Number(settings.restoreAutoStrength) / 100,
       colorize: settings.restoreColorize, face_strength: Number(settings.restoreFaceStrength),
@@ -923,7 +945,7 @@
   }
   async function run(mode, resume, count = 1, replacement = null) {
     if (!memorial || active) return;
-    if (!generativeAvailable) { notice('Generative AI is unavailable. Please try again when the service is online.'); return; }
+    if (el('restoreBackend').value === 'comfyui' && !generativeAvailable) { notice('Generative AI is unavailable. Please try again when the service is online.'); return; }
     const settings = resume?.settings || (mode === 'preview-save' ? aiPreview?.settings : mode === 'full' ? preview?.settings : values());
     if (!settings) return;
     if (![1, 2, 3, 4, 5].includes(count) || (count > 1 && (mode !== 'preview' || settings.restoreBackend !== 'comfyui'))) return;
@@ -1348,6 +1370,7 @@
         id === 'restoreProfileAge' ? item.settings[id] === '' || (Number.isInteger(Number(item.settings[id])) && Number(item.settings[id]) >= 0 && Number(item.settings[id]) <= 130) :
         id === 'restoreAiAspectRatio' ? ['original','1:1','4:5','3:4','2:3','4:3','3:2','16:9','9:16'].includes(item.settings[id]) :
         id === 'restoreAiSeed' ? item.settings[id] === '' || (Number.isSafeInteger(Number(item.settings[id])) && Number(item.settings[id]) >= 0) :
+        id === 'restoreAiWorkflowPreset' ? ['current', 'lotus'].includes(item.settings[id]) :
         id === 'restoreAiModel' ? ['klein', 'qwen'].includes(item.settings[id]) :
         ['restoreAiPrompt', 'restoreAiNegativePrompt'].includes(id) ? typeof item.settings[id] === 'string' && item.settings[id].length <= 2000 :
         id === 'restoreRegionPrompt' ? typeof item.settings[id] === 'string' && item.settings[id].length <= 2000 :
@@ -1366,8 +1389,9 @@
       for (const retired of ['restoreAiPreserveFace', 'restoreAiFaceCleanup', 'restoreAiTask']) {
         if (retired in settings) { delete settings[retired]; migrated = true; }
       }
+      if (!['basic','advanced'].includes(preset.mode)) { migrated = true; return { ...preset, mode:'advanced', settings }; }
       return { ...preset, settings };
-    }).filter(validPreset).slice(0, 12);
+    }).filter(validPreset).slice(0, 48);
     if (migrated) { try { localStorage.setItem(storageKey, JSON.stringify(presets)); } catch (_) { } }
   }
   catch (_) { presets = []; }
@@ -1376,22 +1400,61 @@
     el('restorePreset').replaceChildren();
     const empty = document.createElement('option'); empty.value = ''; empty.textContent = 'Choose a saved preset'; empty.dataset.i18nUi = '';
     el('restorePreset').appendChild(empty);
-    for (const preset of presets) {
-      if (preset.settings.restoreBackend !== 'comfyui') continue;
+    for (const preset of presets.filter(belongsToContext)) {
+
       const option = document.createElement('option'); option.value = preset.name; option.textContent = preset.name; option.translate = false;
       el('restorePreset').appendChild(option);
     }
-    el('restorePreset').value = presets.some(preset => preset.name === selected) ? selected : '';
+    el('restorePreset').value = presets.some(preset => belongsToContext(preset) && preset.name === selected) ? selected : '';
     el('restoreDeletePreset').disabled = !el('restorePreset').value;
+    renderPresetManager();
+  }
+  function renderPresetManager() {
+    let manager = el('restorePresetManager');
+    if (!manager) {
+      manager = document.createElement('details'); manager.id = 'restorePresetManager';
+      manager.className = 'rm-preset-manager';
+      modal.querySelector('.rm-presets').append(manager);
+    }
+    const opened = manager.open;
+    manager.replaceChildren();
+    const summary = document.createElement('summary'); summary.textContent = 'Manage saved presets'; manager.append(summary);
+    const help = document.createElement('p'); help.className = 'rm-help'; help.textContent = `Manage ${enhancementMode === 'basic' ? 'Basic' : 'Advanced'} presets saved in this browser. Removing a preset does not delete photos.`; manager.append(help);
+    const items = presets.filter(belongsToContext);
+    if (!items.length) { const empty = document.createElement('p'); empty.className = 'rm-help'; empty.textContent = 'No saved presets yet.'; manager.append(empty); }
+    for (const preset of items) {
+      const row = document.createElement('div'); row.className = 'rm-preset-manager-row';
+      const input = document.createElement('input'); input.value = preset.name; input.maxLength = 48; input.setAttribute('aria-label', `Name for preset ${preset.name}`);
+      const rename = document.createElement('button'); rename.type = 'button'; rename.className = 'btn'; rename.textContent = 'Rename';
+      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'btn'; remove.textContent = 'Remove';
+      rename.onclick = () => {
+        const name = input.value.trim();
+        if (!name) { input.focus(); return; }
+        if (name !== preset.name && presets.some(item => belongsToContext(item) && item.name === name)) { notice('A preset already uses that name. Choose another name.'); return; }
+        const next = presets.map(item => item === preset ? { ...item, name } : item);
+        try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch (_) { notice('Could not save presets in this browser.'); return; }
+        const selected = el('restorePreset').value === preset.name; presets = next; renderPresets();
+        if (selected) { el('restorePreset').value = name; el('restoreDeletePreset').disabled = false; }
+        notice('Preset renamed.', 'success');
+      };
+      input.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); rename.click(); } };
+      remove.onclick = () => {
+        const next = presets.filter(item => item !== preset);
+        try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch (_) { notice('Could not save presets in this browser.'); return; }
+        presets = next; renderPresets(); notice('Preset removed. Photos are unchanged.', 'success');
+      };
+      row.append(input, rename, remove); manager.append(row);
+    }
+    manager.open = opened;
   }
   function savePreset() {
-    const name = el('restorePresetName').value.trim();
+    const name = el('restorePresetName').value.trim().slice(0, 48);
     if (!name) { el('restorePresetName').focus(); return; }
-    const next = presets.filter(preset => preset.name !== name);
-    if (next.length >= 12) { notice('You can save up to 12 presets.'); return; }
+    const next = presets.filter(preset => !belongsToContext(preset) || preset.name !== name);
+    if (next.filter(item => belongsToContext(item)).length >= 12) { notice('You can save up to 12 presets.'); return; }
     const { repairMask, standardInputJob, ...presetSettings } = values();
     presetSettings.restoreRepair = false;
-    next.push({ name: name.slice(0, 48), settings: presetSettings });
+    next.push({ name: name.slice(0, 48), mode: enhancementMode, settings: presetSettings });
     try { localStorage.setItem(storageKey, JSON.stringify(next)); }
     catch (_) { notice('Could not save presets in this browser.'); return; }
     presets = next; renderPresets(); el('restorePreset').value = name.slice(0, 48);
@@ -1399,7 +1462,7 @@
     notice('Preset saved in this browser.', 'success');
   }
   el('restorePreset').addEventListener('change', () => {
-    const preset = presets.find(item => item.name === el('restorePreset').value);
+    const preset = presets.find(item => belongsToContext(item) && item.name === el('restorePreset').value);
     if (preset) { clearStandardInput(); setValues(preset.settings); el('restoreStartingPreset').value = ''; dirty(); }
     el('restoreDeletePreset').disabled = !preset;
   });
@@ -1416,7 +1479,7 @@
   el('restorePresetName').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); savePreset(); } });
   el('restoreCancelPreset').addEventListener('click', () => { el('restorePresetEditor').hidden = true; el('restoreSavePreset').focus(); });
   el('restoreDeletePreset').addEventListener('click', () => {
-    const next = presets.filter(preset => preset.name !== el('restorePreset').value);
+    const next = presets.filter(preset => !belongsToContext(preset) || preset.name !== el('restorePreset').value);
     try { localStorage.setItem(storageKey, JSON.stringify(next)); }
     catch (_) { notice('Could not save presets in this browser.'); return; }
     presets = next; renderPresets();
@@ -1426,7 +1489,15 @@
     if (event.target.id === 'restoreColorStrength') return;
     if (event.target.id === 'restoreColorize') el('restoreAction').value = el('restoreColorize').checked ? 'restore_color' : 'restore';
     if (event.target.id === 'restoreAction') el('restoreColorize').checked = el('restoreAction').value !== 'restore';
-    if (event.target.id === 'restoreBackend') clearStandardInput();
+    if (event.target.id === 'restoreBackend') {
+      const nextBackend = el('restoreBackend').value;
+      if (nextBackend !== activeBackend) {
+        modeDrafts[modeContextKey(enhancementMode, activeBackend)] = { ...values(), restoreBackend:activeBackend };
+        setValues({ ...(modeDrafts[modeContextKey(enhancementMode,nextBackend)] || defaults), restoreBackend:nextBackend });
+        activeBackend = nextBackend;
+        clearStandardInput(); el('restorePreset').value = ''; el('restorePresetEditor').hidden = true; renderPresets();
+      }
+    }
     el('restoreStartingPreset').value = '';
     dirty();
   }
@@ -1577,7 +1648,7 @@
     if (saved && memorial) await Promise.allSettled(saved.choices.map(choice => request(`/api/images/${memorial.id}/restore/cancel`, { jobId: choice.jobId })));
   });
   function savedControlValues(s) {
-    return { ...defaults, restoreBackend: s.backend || 'jetson', restoreAiModel: s.ai_model || 'klein',
+    return { ...defaults, restoreBackend: s.backend || 'jetson', restoreAiWorkflowPreset: ['current','lotus'].includes(s.ai_workflow_preset) ? s.ai_workflow_preset : 'current', restoreAiModel: s.ai_model || 'klein',
       restoreAction:s.action || 'restore', restoreColorStrength:String(Math.round((s.color_strength ?? 1)*100)),
       restoreRegionPrompt:s.region_prompt||'', restoreRepair:!!s.generative_mask, restoreFeather: Math.round((s.repair_feather || 0) * 1024),
       restorePeople:JSON.stringify(s.people||[]),
@@ -1688,6 +1759,13 @@
   const settingsHeading = document.createElement('div'); settingsHeading.className = 'rm-settings-heading';
   const headingText = document.createElement('h2'); headingText.textContent = 'Enhancement settings'; headingText.dataset.i18nUi = '';
   settingsHeading.append(headingText); settingsPanel.prepend(settingsHeading);
+  const engineSwitch = document.createElement('div'); engineSwitch.id = 'restoreEngineSwitch'; engineSwitch.className = 'rm-engine-switch'; engineSwitch.setAttribute('role','group'); engineSwitch.setAttribute('aria-label','Enhancement method');
+  for (const [backend,label] of [['jetson','Standard'],['comfyui','AI enhancement']]) {
+    const button = document.createElement('button'); button.type = 'button'; button.textContent = label; button.dataset.backend = backend;
+    button.onclick = () => { if (active || el('restoreBackend').value === backend) return; el('restoreBackend').value = backend; el('restoreBackend').dispatchEvent(new Event('change',{bubbles:true})); };
+    engineSwitch.append(button);
+  }
+  settingsHeading.after(engineSwitch);
   const settingsDock=document.createElement('aside');settingsDock.className='rm-settings-dock';settingsPanel.before(settingsDock);settingsDock.append(settingsPanel);
   const pinSettings=document.createElement('button');pinSettings.type='button';pinSettings.id='restorePinSettings';pinSettings.className='rm-settings-pin';pinSettings.setAttribute('aria-controls','restoreSettings');
   pinSettings.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8M9 3v6l-4 5v2h14v-2l-4-5V3M12 16v6"/></svg>';
@@ -1726,10 +1804,11 @@
   availabilityStatus.textContent = 'Checking Generative AI availability…'; availabilityStatus.dataset.i18nUi = '';
   settingsHeading.after(availabilityStatus);
   availabilityStatus.after(el('restoreSessionRecovery'));
-  const savedControls = settingsGroup('Saved image settings', true);
+  const savedControls = settingsGroup('Reuse previous settings', true);
   savedControls.id = 'restoreSavedSettings';
   savedControls.innerHTML += '<label for="restoreSavedVersion" class="rm-help" data-i18n-ui>Saved image version</label><select id="restoreSavedVersion" class="rm-select"></select><button type="button" id="restoreLoadSavedSettings" class="btn" data-i18n-ui>Load settings</button><p id="restoreLoadedSettingsStatus" class="rm-help" role="status" aria-live="polite"></p><details id="restoreSavedPromptDetails" hidden><summary data-i18n-ui>Recorded generation prompt</summary><textarea id="restoreSavedEffectivePrompt" class="rm-ai-prompt" rows="6" readonly aria-label="Recorded generation prompt"></textarea></details>';
-  settingsHeading.after(savedControls);
+  modal.querySelector('.rm-presets').append(savedControls);
+  savedControls.open = false;
   el('restoreLoadSavedSettings').addEventListener('click', () => { void loadSavedVersion(el('restoreSavedVersion').value); });
 
   for (const node of modal.querySelectorAll('[data-rm-standard]')) node.hidden = true;
@@ -1752,13 +1831,19 @@
     if (label) field.append(label);
     field.append(input); target.append(field);
   }
+  el('restoreColorize').closest('label').dataset.rmAdvanced = ''; el('restoreFaceStrength').closest('.rm-slider').dataset.rmAdvanced = '';
+  const startingField = el('restoreStartingPreset'); startingField.dataset.rmAdvanced = ''; modal.querySelector('label[for=restoreStartingPreset]')?.setAttribute('data-rm-advanced','');
   const aiSettings = el('restoreAiSettings');
   const photoSettings = settingsGroup('Photo settings');
   const photoGrid = document.createElement('div'); photoGrid.className = 'rm-control-grid';
   photoSettings.append(photoGrid);
+  // Action controls are hidden in the enhancement workspace; keep the preset visible.
+  photoGrid.before(presetField);
   moveField('restoreAiModel', photoGrid); moveField('restoreAiColorMode', photoGrid);
+  photoGrid.querySelector('#restoreAiColorMode').closest('.rm-control-field').dataset.rmAdvanced = '';
+  el('restoreAiReduceWrinkles').closest('label').dataset.rmAdvanced = ''; el('restoreAiWarmthControl').dataset.rmAdvanced = '';
   photoSettings.append(el('restoreAiReduceWrinkles').closest('label'), el('restoreAiWarmthControl'));
-  const outputSettings = settingsGroup('Output');
+  const outputSettings = settingsGroup('Output'); outputSettings.dataset.rmAdvanced = ''; 
   const autoSaveControl = document.createElement('label');
   autoSaveControl.className = 'rm-toggle';
   const autoSaveInput = document.createElement('input');
@@ -1777,12 +1862,13 @@
   moveField('restoreAiOutputSize', outputSettings);
   outputSettings.append(el('restoreAiHighQuality').closest('label'), el('restoreAiCountLabel'), el('restoreAiCount'));
   outputSettings.append(autoSaveControl);
-  const photoDetails = settingsGroup('Photo details', true);
+  const photoDetails = settingsGroup('Photo details', true); photoDetails.dataset.rmAdvanced = ''; 
   moveField('restoreAiEthnicGroup', photoDetails); moveField('restoreProfileMode', photoDetails);
   photoDetails.append(el('restoreProfileSummary'), el('restoreProfileFields'));
   moveField('restoreAiPrompt', photoDetails);
   moveField('restoreAiNegativePrompt', photoDetails);
   moveField('restoreAiSeed', photoDetails);
+  el('restoreAiUseGuidance').closest('label').dataset.rmAdvanced = '';
   photoSettings.append(el('restoreAiUseGuidance').closest('label'));
   promptControls.remove();
   aiSettings.prepend(photoSettings, outputSettings, photoDetails);

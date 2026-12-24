@@ -162,7 +162,7 @@ function createComfyuiRestoration(deps = {}) {
       '18': { class_type: 'ImageUpscaleWithModel', inputs: { upscale_model: ['3', 0], image: ['1', 0] } },
       '19': { class_type: 'SaveImage', inputs: { images: ['18', 0] } }
     } : buildWorkflow(prepared.uploaded, {
-      prompt, effectivePrompt: settings._effective_positive_prompt, negativePrompt: settings.ai_negative_prompt || '', userEdits, useGuidance: useGuidance && !allowComposition, model: settings.ai_model || 'klein', seed: settings.ai_seed, megapixels: normalized.info.width * normalized.info.height / 1000000
+      preset: settings.ai_workflow_preset, prompt, effectivePrompt: settings._effective_positive_prompt, negativePrompt: settings.ai_negative_prompt || '', userEdits, useGuidance: useGuidance && !allowComposition, model: settings.ai_model || 'klein', seed: settings.ai_seed, megapixels: normalized.info.width * normalized.info.height / 1000000
     });
     // Reference and sampling must share this canvas. Qwen's preview cap is
     // applied after decoding, not by shrinking only its output latent.
