@@ -22,12 +22,15 @@ can watch without signing in. The public playback endpoint exposes only playback
 configuration; listing, editing, changing covers, and deleting require the owner’s account.
 Unsaved preview links using `?cfg=…` continue to use browser-local configuration.
 The online player supports wheel/pinch zoom, drag-to-pan, and a floating zoom bar
-with Fit. Press +/− to zoom or 0 to fit. Zooming pauses automatic playback; use
-Play to resume. Tap the left/right half of the image or use the side arrows to
+with a click-to-fit zoom percentage. Press +/− to zoom or 0 to fit. Zooming preserves
+automatic playback. Tap the left/right half of the image or use the side arrows to
 change slides. Panning and pinching do not advance slides; each new slide resets
 the zoom. Captions stay above the zoom bar.
 Online and offline slideshows pause while a mouse pointer is inside the player
-window and resume when it leaves. A manual pause or zoom inspection stays paused.
+window and resume the remaining slide delay when it leaves. Zoom and toolbar
+interactions do not leave playback permanently paused or restart the slide delay.
+Dragging outside the window also releases hover-pause. Explicit Pause and repeat
+completion remain stopped until the viewer presses Play.
 Album covers can be changed from Library → Albums → Change cover. Choose an album
 photo, Automatic (newest photo), or Sample cover; empty albums use the sample image.
 The saved cover mode is added to existing databases automatically on app startup.

@@ -47,7 +47,7 @@ async function cycleSetting(page,id,button,value){for(let i=0;i<20&&await page.l
     const stage=await page.locator('#playerStage').boundingBox(),cx=stage.width/2,cy=stage.height/2;
     await page.mouse.click(stage.width*.75,cy);await page.waitForFunction(()=>document.getElementById('slideMeta').textContent.includes('2/2'));
     await page.mouse.click(stage.width*.25,cy);await page.waitForFunction(()=>document.getElementById('slideMeta').textContent.includes('1/2'));
-    await page.locator('#playerZoomIn').click();assert.equal(await page.locator('#playerZoomValue').textContent(),'125%');assert.equal(await page.locator('#togglePlay').getAttribute('aria-label'),'Play slideshow');
+    await page.locator('#playerZoomIn').click();assert.equal(await page.locator('#playerZoomValue').textContent(),'125%');assert.equal(await page.locator('#togglePlay').getAttribute('aria-label'),'Pause slideshow');
     const transform=await page.locator('#playerCanvas').getAttribute('style');
     await page.mouse.move(cx,cy);await page.mouse.down();await page.mouse.move(cx-70,cy-35,{steps:5});await page.mouse.up();
     assert.notEqual(await page.locator('#playerCanvas').getAttribute('style'),transform);assert.match(await page.locator('#slideMeta').textContent(),/1\/2/);
@@ -80,6 +80,13 @@ async function cycleSetting(page,id,button,value){for(let i=0;i<20&&await page.l
     await hoverPage.addInitScript(config=>{window.OFFLINE_SLIDESHOW_DATA=config;localStorage.setItem('offline_slideshow_config',JSON.stringify(config));},config);
     for(const route of ['/slideshow-player.html?id=7','/slideshow-player-offline.html']){
       await hoverPage.goto('http://studio.test'+route);await hoverPage.waitForFunction(()=>document.getElementById('playerName').textContent==='Mountain memories');
+      await hoverPage.mouse.move(-10,-10);await hoverPage.clock.fastForward(20000);assert.match(await hoverPage.locator('#slideMeta').textContent(),/1\/2/);
+      await hoverPage.mouse.move(150,150);await hoverPage.locator('#playerZoomIn').click();assert.equal(await hoverPage.locator('#togglePlay').getAttribute('aria-label'),'Pause slideshow');
+      await hoverPage.clock.fastForward(45000);assert.match(await hoverPage.locator('#slideMeta').textContent(),/1\/2/);
+      await hoverPage.mouse.move(200,250);await hoverPage.mouse.down();await hoverPage.mouse.move(-20,250,{steps:4});await hoverPage.mouse.up();
+      assert.equal(await hoverPage.locator('body').evaluate(body=>body.classList.contains('player-hover-paused')),false,'Dragging out of the window must release hover pause');
+      await hoverPage.clock.fastForward(9000);assert.match(await hoverPage.locator('#slideMeta').textContent(),/1\/2/);await hoverPage.clock.fastForward(2000);assert.match(await hoverPage.locator('#slideMeta').textContent(),/2\/2/);
+      await hoverPage.mouse.move(150,150);await hoverPage.locator('#playerZoomValue').click();await hoverPage.locator('#prevSlide').click();
       await hoverPage.mouse.move(80,80);
       const options=await hoverPage.locator('#effectInput option').evaluateAll(options=>options.map(option=>option.value));assert.equal(options.length,13);
       for(const effect of options){
@@ -98,7 +105,7 @@ async function cycleSetting(page,id,button,value){for(let i=0;i<20&&await page.l
       const locked=await hoverPage.locator('#slideImage').boundingBox();await hoverPage.locator('#nextSlide').click();
       await hoverPage.waitForFunction(()=>document.getElementById('slideImage').src.endsWith('two.svg')&&document.getElementById('slideImage').complete);
       const following=await hoverPage.locator('#slideImage').boundingBox();assert.ok(Math.abs(locked.width-following.width)<1&&Math.abs(locked.height-following.height)<1,'Keep framing must retain the same image box across different source dimensions');
-      await hoverPage.locator('#playerZoomValue').click();await hoverPage.locator('#prevSlide').click();await hoverPage.locator('#togglePlay').click();
+      await hoverPage.locator('#playerZoomValue').click();await hoverPage.locator('#prevSlide').click();
       await hoverPage.mouse.move(150,150);assert.equal(await hoverPage.locator('body').evaluate(body=>body.classList.contains('player-hover-paused')),true);
       await hoverPage.clock.fastForward(31000);assert.match(await hoverPage.locator('#slideMeta').textContent(),/1\/2/);
       await hoverPage.mouse.move(-10,-10);await hoverPage.clock.fastForward(31000);assert.match(await hoverPage.locator('#slideMeta').textContent(),/2\/2/);

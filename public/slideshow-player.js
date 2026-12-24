@@ -119,7 +119,7 @@ function changeZoom(factor,clientX,clientY){
   const rect=stageEl.getBoundingClientRect(),x=clientX==null?rect.width/2:clientX-rect.left,y=clientY==null?rect.height/2:clientY-rect.top;
   const next=Math.max(1,Math.min(8,zoom*factor));
   panX=x-(x-panX)*next/zoom;panY=y-(y-panY)*next/zoom;zoom=next;
-  if(zoom>1&&state.playing)setPlaying(false);
+
   drawZoom();
 }
 window.attachViewerGestures(stageEl,{zoom:changeZoom,pan:(dx,dy)=>{if(zoom>1){panX+=dx;panY+=dy;drawZoom();}}});
@@ -155,7 +155,7 @@ function updateRepeatUI(){
 }
 function changeRepeat(){
   Object.assign(state,SlideshowRepeat.normalize({repeatMode:repeatModeInput.value,repeatCount:repeatCountInput.value}));
-  repeatCountInput.value=String(state.repeatCount);state.completedPlays=0;state.ended=false;updateRepeatUI();restartTimer();
+  repeatCountInput.value=String(state.repeatCount);state.completedPlays=0;state.ended=false;updateRepeatUI();restartTimer(false);
 }
 repeatModeInput.onchange=changeRepeat;repeatCountInput.onchange=changeRepeat;updateRepeatUI();
 const fitModeInput=document.getElementById('playerFitMode'),keepFramingInput=document.getElementById('playerKeepFraming');
@@ -344,26 +344,26 @@ function updateHoverPlayback(hovered) {
 }
 document.documentElement.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') updateHoverPlayback(true); });
 document.documentElement.addEventListener('pointerleave', event => { if (event.pointerType === 'mouse') updateHoverPlayback(false); });
-document.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') updateHoverPlayback(true); }, { passive:true });
+document.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') updateHoverPlayback(event.clientX >= 0 && event.clientY >= 0 && event.clientX < window.innerWidth && event.clientY < window.innerHeight); }, { passive:true });
 window.addEventListener('blur', () => updateHoverPlayback(false));
-function restartTimer() {
-  if (state.timer) {
-    clearInterval(state.timer);
-    state.timer = null;
+function restartTimer(reset=true) {
+  if (state.timer !== null) {
+    if(!reset)state.remainingMs=Math.max(0,(state.deadline||performance.now())-performance.now());
+    clearTimeout(state.timer);state.timer=null;
   }
+  if(reset||!Number.isFinite(state.remainingMs))state.remainingMs=state.speedSeconds*1000;
   if (!state.playing || pointerOverPlayer || (config.slides.length <= 1 && state.repeatMode==='always')) return;
-  state.timer = setInterval(() => {
-    const step = getPageSize();
-    const next=SlideshowRepeat.advance({index:state.index,total:config.slides.length,step,completed:state.completedPlays,repeatMode:state.repeatMode,repeatCount:state.repeatCount});
+  const delay=Math.max(1,state.remainingMs);state.deadline=performance.now()+delay;
+  state.timer=setTimeout(()=>{
+    state.timer=null;state.remainingMs=0;
+    const next=SlideshowRepeat.advance({index:state.index,total:config.slides.length,step:getPageSize(),completed:state.completedPlays,repeatMode:state.repeatMode,repeatCount:state.repeatCount});
     state.completedPlays=next.completed;
     if(next.finished){state.ended=true;setPlaying(false);bgmEl.pause();return;}
-    state.index=next.index;
-    renderSlide();
-  }, state.speedSeconds * 1000);
+    state.index=next.index;renderSlide();restartTimer();
+  },delay);
 }
-
 function setPlaying(next) {
-  if(next&&state.ended){state.index=0;state.completedPlays=0;state.ended=false;renderSlide();if(state.musicOn)bgmEl.play().catch(()=>{});}
+  if(next&&state.ended){state.index=0;state.completedPlays=0;state.ended=false;state.remainingMs=state.speedSeconds*1000;renderSlide();if(state.musicOn)bgmEl.play().catch(()=>{});}
   updateRepeatUI();
   state.playing = Boolean(next);
   togglePlayEl.textContent = state.playing ? '⏸︎' : '▶︎';
@@ -371,7 +371,7 @@ function setPlaying(next) {
   togglePlayEl.title = state.playing && pointerOverPlayer ? 'Paused while hovering. Move the pointer out to resume.' : state.playing ? 'Pause slideshow' : 'Play slideshow';
   document.body.classList.toggle('player-hover-paused', state.playing && pointerOverPlayer);
   togglePlayEl.setAttribute('aria-pressed', String(state.playing));
-  restartTimer();
+  restartTimer(false);
 }
 
 function move(delta) {
@@ -415,31 +415,31 @@ themeInputEl?.addEventListener('change', () => {
 layoutInputEl?.addEventListener('change', () => {
   state.layout = normalizeLayout(layoutInputEl.value);
   renderSlide();
-  restartTimer();
+  restartTimer(false);
 });
 titleRowsInputEl?.addEventListener('change', () => {
   state.titleRows = clampNumber(titleRowsInputEl.value || 2, 1, 6, 2);
   titleRowsInputEl.value = String(state.titleRows);
   renderSlide();
-  restartTimer();
+  restartTimer(false);
 });
 titleColsInputEl?.addEventListener('change', () => {
   state.titleCols = clampNumber(titleColsInputEl.value || 3, 1, 8, 3);
   titleColsInputEl.value = String(state.titleCols);
   renderSlide();
-  restartTimer();
+  restartTimer(false);
 });
 mansorySizeInputEl?.addEventListener('change', () => {
   state.mansorySize = clampNumber(mansorySizeInputEl.value || 220, 120, 520, 220);
   mansorySizeInputEl.value = String(state.mansorySize);
   renderSlide();
-  restartTimer();
+  restartTimer(false);
 });
 mansorySizeModeInputEl?.addEventListener('change', () => {
   state.mansorySizeMode = String(mansorySizeModeInputEl.value || 'custom') === 'auto' ? 'auto' : 'custom';
   syncMansorySizeControlState();
   renderSlide();
-  restartTimer();
+  restartTimer(false);
 });
 musicToggleEl.addEventListener('click', () => {
   state.musicOn = !state.musicOn;

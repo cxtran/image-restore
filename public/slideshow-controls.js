@@ -80,7 +80,7 @@
   hide();
   document.documentElement.addEventListener('pointerenter',event=>{if(event.pointerType!=='touch')show();});
   document.documentElement.addEventListener('pointerleave',event=>{if(event.pointerType!=='touch')hide();});
-  document.addEventListener('pointermove',event=>{if(event.pointerType!=='touch')show();},{passive:true});
+  document.addEventListener('pointermove',event=>{if(event.pointerType!=='touch'){if(event.clientX>=0&&event.clientY>=0&&event.clientX<window.innerWidth&&event.clientY<window.innerHeight)show();else hide();}},{passive:true});
   window.addEventListener('blur',hide);
   document.addEventListener('keydown',show);
   document.addEventListener('pointerdown',event=>{
