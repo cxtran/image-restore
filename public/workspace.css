@@ -87,6 +87,26 @@ body.photo-studio .private-item h3 { font-size:15px; line-height:1.5; overflow:h
 #slideshowCoverDialog p { font-size:12px; color:var(--ui-muted); }
 .slideshow-cover-dialog-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:18px; }
 .private-item .slideshow-card-actions { flex-wrap:wrap; }
+.private-item .slideshow-card-actions { gap:5px; }
+.private-item .slideshow-card-actions button:not(.slideshow-play) { display:inline-grid; place-items:center; box-sizing:border-box; width:30px; min-height:36px; padding:4px; flex:none; font-size:14px; }
+.private-item .slideshow-card-actions .slideshow-play { padding:7px 10px; }
+#slideshowEmailDialog { box-sizing:border-box; width:min(540px,calc(100vw - 32px)); max-height:90dvh; padding:22px; border:1px solid var(--ui-line); border-radius:14px; background:var(--ui-panel); color:var(--ui-ink); }
+#slideshowEmailDialog::backdrop { background:#0009; }
+#slideshowEmailForm { display:grid; gap:16px; }
+#slideshowEmailForm header { display:flex; justify-content:space-between; align-items:start; gap:16px; }
+#slideshowEmailForm h2 { margin:0; font-size:19px; }
+#slideshowEmailForm header > div { min-width:0; overflow-wrap:anywhere; }
+#slideshowEmailForm header p { margin:5px 0 0; color:var(--ui-muted); font-size:12px; }
+#slideshowEmailForm header button { width:30px; height:30px; padding:0; font-size:20px; }
+#slideshowEmailForm label { display:grid; gap:7px; color:var(--ui-muted); font-size:12px; }
+#slideshowEmailForm label span { font-size:11px; }
+#slideshowEmailForm :is(input,textarea) { width:100%; box-sizing:border-box; padding:10px; min-height:40px; }
+#slideshowEmailForm footer { display:flex; justify-content:flex-end; gap:8px; }
+.slideshow-email-preview { display:grid; gap:6px; padding:12px; border:1px solid var(--ui-line); border-radius:8px; background:var(--ui-field); font-size:12px; overflow-wrap:anywhere; }
+.slideshow-email-preview :is(span,small) { color:var(--ui-muted); }
+#slideshowEmailStatus { margin:0; font-size:12px; color:var(--ui-muted); }
+#slideshowEmailError { margin:0; font-size:12px; color:var(--ui-danger); }
+#slideshowEmailStatus:empty,#slideshowEmailError:empty { display:none; }
 .slideshow-transition-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-top:16px; }
 .slideshow-transition-options label { display:grid; gap:6px; min-width:0; color:var(--ui-muted); font-size:12px; }
 .slideshow-transition-options :is(select,input) { width:100%; min-width:0; box-sizing:border-box; min-height:38px; padding:8px; }

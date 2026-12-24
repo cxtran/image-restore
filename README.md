@@ -16,7 +16,10 @@ Appearance controls remain available by hovering over or focusing the upper-righ
 area. A back-to-top button appears on longer pages. Shared workspace styles and
 interactions live in `public/workspace.css` and `public/workspace.js`.
 Each saved slideshow displays a direct `/slideshow-player.html?id=…` link and a
-copy-link button. The player loads the latest saved configuration from the server,
+copy-link button. Its Email icon opens an in-app compose dialog and sends through
+the server's SMTP engine. No external email app is needed. Configure a verified
+sender and SMTP credentials using [email setup](deploy/email.md) to enable sending.
+The player loads the latest saved configuration from the server,
 so links survive reloads and work on other devices. Anyone with the direct link
 can watch without signing in. The public playback endpoint exposes only playback
 configuration; listing, editing, changing covers, and deleting require the owner’s account.

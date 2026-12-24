@@ -30,6 +30,14 @@ services:
       PROMPT_SSH_PASSWORD: ${PROMPT_SSH_PASSWORD:-}
       PROMPT_SSH_KEY_FILE: ${PROMPT_SSH_KEY_FILE:-}
       PROMPT_SSH_HOST_KEY: ${PROMPT_SSH_HOST_KEY:-}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-https://image-restore.photokia.com}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Photo Studio}
 
     volumes:
       - uploads_data:/app/uploads

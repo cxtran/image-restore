@@ -301,6 +301,7 @@ function renderPrivateList() {
         <button type="button" class="ghost" data-action="modify" aria-label="Edit slideshow" title="Edit slideshow">✏️</button>
         <button type="button" class="ghost" data-action="cover" aria-label="Change cover" title="Change cover">🖼️</button>
         <button type="button" class="ghost" data-action="copy-link" aria-label="Copy slideshow link" title="Copy direct link">🔗</button>
+        <button type="button" class="ghost" data-action="email" aria-label="Email slideshow link" title="Email slideshow link">📧</button>
         <button type="button" class="ghost slideshow-delete" data-action="delete" aria-label="Delete slideshow" title="Delete slideshow">🗑️</button>
       </div></div>
     `;
@@ -321,6 +322,8 @@ function renderPrivateList() {
       const action = btn.getAttribute('data-action');
       if (action === 'modify') {
         modifyPrivateShow(item.id).catch((err) => log(err.message));
+      } else if(action==='email') {
+        openSlideshowEmail(item);
       } else if(action==='cover') {
         chooseSlideshowCover(item).catch(error=>log(error.message));
       } else if (action === 'play') {
@@ -340,6 +343,42 @@ function renderPrivateList() {
     privateListEl.appendChild(card);
   });
 }
+
+const emailDialog=document.getElementById('slideshowEmailDialog');
+let emailDraft=null,emailSending=false;
+const emailField=id=>document.getElementById('slideshowEmail'+id);
+function newEmailRequestId(){return globalThis.crypto?.randomUUID?.()||`email_${Date.now()}_${Math.random().toString(36).slice(2)}`;}
+function closeSlideshowEmail(){if(!emailSending)emailDialog.close();}
+emailField('Cancel').onclick=closeSlideshowEmail;emailField('Close').onclick=closeSlideshowEmail;
+emailDialog.addEventListener('cancel',event=>{if(emailSending)event.preventDefault();});
+for(const id of ['To','Subject','Message'])emailField(id).addEventListener('input',()=>{if(emailDraft)emailDraft.requestId=newEmailRequestId();});
+async function openSlideshowEmail(item){
+  emailDraft={id:item.id,requestId:newEmailRequestId()};
+  emailField('Title').textContent=`Email: ${item.name||'Slideshow'}`;
+  const defaultSubject=`Slideshow: ${String(item.name||'Slideshow').replace(/[\r\n]+/g,' ')}`;
+  emailField('To').value='';emailField('Subject').value=defaultSubject;emailField('Message').value='';
+  emailField('Url').href=new URL(`/slideshow-player.html?id=${encodeURIComponent(item.id)}`,location.origin).href;emailField('Url').textContent=emailField('Url').href;emailField('Error').textContent='';emailField('Status').textContent='Checking email availability…';emailField('Send').disabled=true;
+  emailDialog.showModal();emailField('To').focus();
+  const draft=emailDraft;
+  try{
+    const settings=await api(`/api/slideshow/private/${encodeURIComponent(item.id)}/email`);
+    if(emailDraft!==draft)return;
+    if(emailField('Subject').value===defaultSubject)emailField('Subject').value=settings.subject||defaultSubject;
+    if(settings.url){emailField('Url').href=settings.url;emailField('Url').textContent=settings.url;}
+    emailField('Send').disabled=!settings.configured;
+    emailField('Status').textContent=settings.configured?'The recipient receives a link to this slideshow.':'Email sending is not available yet. Your draft can stay here until it is enabled.';
+  }catch(error){if(emailDraft===draft){emailField('Status').textContent='';emailField('Error').textContent=error.message;}}
+}
+emailField('Form').addEventListener('submit',async event=>{
+  event.preventDefault();if(emailSending||!emailDraft||emailField('Send').disabled)return;
+  emailSending=true;for(const id of ['Send','Cancel','Close','To','Subject','Message'])emailField(id).disabled=true;
+  emailField('Error').textContent='';emailField('Status').textContent='Sending email…';
+  try{
+    const result=await api(`/api/slideshow/private/${encodeURIComponent(emailDraft.id)}/email`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to:emailField('To').value.trim(),subject:emailField('Subject').value.trim(),message:emailField('Message').value.trim(),request_id:emailDraft.requestId})});
+    emailDialog.close();log(result.message||'Email submitted for delivery.');
+  }catch(error){emailField('Status').textContent='';emailField('Error').textContent=error.message;}
+  finally{emailSending=false;for(const id of ['Send','Cancel','Close','To','Subject','Message'])emailField(id).disabled=false;}
+});
 
 async function chooseSlideshowCover(item){
   const data=await api(`/api/slideshow/private/${encodeURIComponent(item.id)}`),config=data.config;

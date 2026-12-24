@@ -130,6 +130,17 @@
       </div>
 
       <p id="builderStatus" class="status">Ready.</p>
+      <dialog id="slideshowEmailDialog" aria-labelledby="slideshowEmailTitle">
+        <form id="slideshowEmailForm">
+          <header><div><h2 id="slideshowEmailTitle">Email slideshow</h2><p>Send a viewing link directly from Photo Studio.</p></div><button id="slideshowEmailClose" type="button" class="ghost" aria-label="Close email draft">×</button></header>
+          <label>To<input id="slideshowEmailTo" type="email" autocomplete="email" maxlength="254" placeholder="recipient@example.com" required></label>
+          <label>Subject<input id="slideshowEmailSubject" maxlength="200" required></label>
+          <label>Message <span>(optional)</span><textarea id="slideshowEmailMessage" maxlength="2000" rows="4" placeholder="Add a personal note…"></textarea></label>
+          <div class="slideshow-email-preview"><span>Viewing link</span><a id="slideshowEmailUrl" target="_blank" rel="noopener"></a><small>No sign-in required to watch.</small></div>
+          <p id="slideshowEmailStatus" role="status" aria-live="polite"></p><p id="slideshowEmailError" role="alert"></p>
+          <footer><button id="slideshowEmailCancel" type="button" class="ghost">Cancel</button><button id="slideshowEmailSend" type="submit" disabled>📧 Send email</button></footer>
+        </form>
+      </dialog>
       <dialog id="slideshowCoverDialog" class="photo-library-dialog" aria-labelledby="slideshowCoverTitle">
         <h2 id="slideshowCoverTitle">Slideshow cover</h2><p>Choose a slide photo, a sample cover, or the automatic first slide.</p>
         <div id="slideshowCoverChoices" class="album-cover-choices"></div><p id="slideshowCoverError" role="alert"></p>

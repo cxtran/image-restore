@@ -8,7 +8,7 @@ test('direct slideshow playback works without login while management endpoints s
   const base=`http://127.0.0.1:${server.address().port}/api/slideshow`;
   try{
     const response=await fetch(base+'/view/7');assert.equal(response.status,200);const data=await response.json();assert.equal(data.config.name,'My show');assert.equal(data.config.slides[0].path,'/uploads/example.png');assert.equal(data.config.slides[0].owner,undefined);assert.equal(data.config.slides[0].image_id,undefined);assert.equal(data.user_id,undefined);
-    for(const [method,url] of [['GET','/private/7'],['PUT','/private/7'],['DELETE','/private/7'],['POST','/private/7/cover']]){const res=await fetch(base+url,{method});assert.equal(res.status,401,method+' '+url);}
+    for(const [method,url] of [['GET','/private/7'],['PUT','/private/7'],['DELETE','/private/7'],['POST','/private/7/cover'],['GET','/private/7/email'],['POST','/private/7/email']]){const res=await fetch(base+url,{method});assert.equal(res.status,401,method+' '+url);}
     assert.equal((await fetch(base+'/view/bad')).status,400);
     db.query=async()=>[[]];assert.equal((await fetch(base+'/view/7')).status,404);
   }finally{db.query=original;await new Promise(resolve=>server.close(resolve));}

@@ -6,7 +6,7 @@ async function cycleSetting(page,id,button,value){for(let i=0;i<20&&await page.l
   let browser;try{browser=await chromium.launch({headless:true});}catch(_){browser=await chromium.launch({channel:'chrome',headless:true});}
   try{
     const context=await browser.newContext({hasTouch:true}),page=await context.newPage();page.setDefaultTimeout(8000);
-    const errors=[];page.on('pageerror',error=>errors.push(error.message));let status=200,emptyShows=false;
+    const errors=[];page.on('pageerror',error=>errors.push(error.message));let status=200,emptyShows=false,emailConfigured=false,emailFails=false;const emails=[];
     const config={name:'Mountain memories',slides:[{path:'/uploads/one.svg',name:'First'},{path:'/uploads/two.svg',name:'Second'}],speedSeconds:30,effect:'fade',layout:'single',music:[]};
     await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copiedLink=text;}}}));
     await page.context().route('**/*',async route=>{
@@ -14,6 +14,10 @@ async function cycleSetting(page,id,button,value){for(let i=0;i<20&&await page.l
       if(url.pathname==='/api/auth/me')return route.fulfill({json:{id:9,email:'test@example.invalid',role:'user'}});
       if(url.pathname==='/api/slideshow/private')return route.fulfill({json:emptyShows?[]:[{id:7,name:config.name,updated_at:'2026-12-23T12:00:00Z',slide_count:2,cover:config.cover?.mode==='sample'?null:{path:config.cover?.path||'/uploads/one.svg'}}]});
       if(url.pathname==='/api/slideshow/private/7/cover'){config.cover=route.request().postDataJSON();return route.fulfill({json:{id:7,cover:config.cover}});}
+      if(url.pathname==='/api/slideshow/private/7/email'){
+        if(route.request().method()==='GET')return route.fulfill({json:{configured:emailConfigured,url:'http://studio.test/slideshow-player.html?id=7',subject:'Slideshow: Mountain memories'}});
+        emails.push(route.request().postDataJSON());return emailFails?route.fulfill({status:502,json:{message:'Delivery could not be confirmed. Your draft has been kept.'}}):route.fulfill({json:{message:'Email submitted for delivery.',message_id:'test-email'}});
+      }
       if(url.pathname==='/api/slideshow/private/7'){if(route.request().method()==='PUT')Object.assign(config,route.request().postDataJSON().config);return route.fulfill({status,json:status===200?{id:7,name:config.name,config}:{message:'Unavailable'}});}
       if(url.pathname==='/api/slideshow/view/7'){assert.equal(route.request().headers().cookie,undefined);return route.fulfill({status,json:status===200?{config}:{message:'Unavailable'}});}
       if(url.pathname.startsWith('/api/'))return route.fulfill({json:[]});
@@ -27,6 +31,12 @@ async function cycleSetting(page,id,button,value){for(let i=0;i<20&&await page.l
     await page.reload();await page.getByRole('button',{name:'Change cover',exact:true}).click();assert.equal(await page.locator('.album-cover-choice[aria-pressed=true]').textContent(),'Sample cover');
     await page.getByRole('button',{name:'Second',exact:true}).click();await page.getByRole('button',{name:'Save cover',exact:true}).click();await page.waitForFunction(()=>!document.getElementById('slideshowCoverDialog').open);assert.equal(config.cover.path,'/uploads/two.svg');
     await page.getByRole('button',{name:'Copy slideshow link'}).click();await page.waitForFunction(()=>window.copiedLink==='http://studio.test/slideshow-player.html?id=7');
+    await page.getByRole('button',{name:'Email slideshow link',exact:true}).click();await page.waitForFunction(()=>document.getElementById('slideshowEmailStatus').textContent.includes('not available'));assert.equal(await page.locator('#slideshowEmailSend').isDisabled(),true);await page.locator('#slideshowEmailCancel').click();
+    emailConfigured=true;await page.getByRole('button',{name:'Email slideshow link',exact:true}).click();await page.waitForFunction(()=>!document.getElementById('slideshowEmailSend').disabled);assert.equal(await page.locator('#slideshowEmailSubject').inputValue(),'Slideshow: Mountain memories');assert.equal(await page.locator('#slideshowEmailUrl').getAttribute('href'),'http://studio.test/slideshow-player.html?id=7');
+    await page.setViewportSize({width:390,height:844});assert.equal(await page.locator('#slideshowEmailDialog').evaluate(dialog=>dialog.scrollWidth>dialog.clientWidth),false);await page.screenshot({path:'data/internal-email-mobile.png'});await page.setViewportSize({width:1280,height:720});
+    await page.locator('#slideshowEmailTo').fill('not-an-email');await page.locator('#slideshowEmailSend').click();assert.equal(emails.length,0);
+    await page.locator('#slideshowEmailTo').fill('reader@example.invalid');await page.locator('#slideshowEmailMessage').fill('A slideshow for you.');emailFails=true;await page.locator('#slideshowEmailSend').click();await page.waitForFunction(()=>document.getElementById('slideshowEmailError').textContent.includes('draft'));assert.equal(await page.locator('#slideshowEmailTo').inputValue(),'reader@example.invalid');assert.equal(await page.locator('#slideshowEmailDialog').evaluate(dialog=>dialog.open),true);
+    await page.locator('#slideshowEmailMessage').fill('Updated note.');emailFails=false;await page.locator('#slideshowEmailSend').click();await page.waitForFunction(()=>!document.getElementById('slideshowEmailDialog').open);assert.equal(emails.length,2);assert.equal(emails[1].to,'reader@example.invalid');assert.notEqual(emails[0].request_id,emails[1].request_id);assert.equal(await page.locator('a[href^="mailto:"]').count(),0);
     assert.equal(await link.textContent(),'Open link ↗');assert.equal(await page.locator('#slideshowSavedCount').textContent(),'1');await page.locator('.slideshow-cover img').waitFor({state:'visible'});
     await page.screenshot({path:'data/slideshow-library.png'});
     await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.setViewportSize({width:1280,height:720});
