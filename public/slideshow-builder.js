@@ -39,6 +39,10 @@ const createSlideshowModalEl = document.getElementById('createSlideshowModal');
 const modalTitleEl = document.getElementById('modalTitle');
 const savePrivateBtnEl = document.getElementById('savePrivate');
 const slideshowNameEl = document.getElementById('slideshowName');
+SlideshowTransitions.populate(document.getElementById('builderEffect'));
+document.getElementById('builderRepeatMode').onchange=()=>{document.getElementById('builderRepeatCountWrap').hidden=document.getElementById('builderRepeatMode').value!=='count';};
+function syncBuilderRepeat(){const mode=document.getElementById('builderRepeatMode').value,count=document.getElementById('builderRepeatCount').value,button=document.getElementById('builderRepeatCycle');const label=mode==='always'?'Always':mode==='once'?'1':count;button.textContent='🔁 '+label;button.title=`Repeat: ${label} · click to change`;button.setAttribute('aria-label',button.title);}
+document.getElementById('builderRepeatCycle').onclick=()=>{const next=SlideshowRepeat.cycle({repeatMode:document.getElementById('builderRepeatMode').value,repeatCount:document.getElementById('builderRepeatCount').value});document.getElementById('builderRepeatMode').value=next.repeatMode;document.getElementById('builderRepeatCount').value=String(next.repeatCount);syncBuilderRepeat();};syncBuilderRepeat();
 const deleteSlideshowModalEl = document.getElementById('deleteSlideshowModal');
 const deleteSlideshowMessageEl = document.getElementById('deleteSlideshowMessage');
 
@@ -65,13 +69,17 @@ function buildRuntimeConfig() {
   const now = new Date();
   const typedName = String(slideshowNameEl?.value || '').trim();
   const name = typedName || `Slideshow ${now.toISOString().slice(0, 19).replace('T', ' ')}`;
-  const speed = 5;
-  const effect = 'fade';
+  const speed = Math.max(1,Math.min(30,Number(document.getElementById('builderSlideDuration').value)||5));
+  const effect = SlideshowTransitions.normalize(document.getElementById('builderEffect').value);
   const showCaption = false;
   return {
     name,
     speedSeconds: speed,
     effect,
+    transitionDuration:Number(document.getElementById('builderTransitionDuration').value)||650,
+    fitMode:document.getElementById('builderFitMode').value,
+    keepFraming:document.getElementById('builderKeepFraming').checked,
+    ...SlideshowRepeat.normalize({repeatMode:document.getElementById('builderRepeatMode').value,repeatCount:document.getElementById('builderRepeatCount').value}),
     showCaption,
     slides: state.selected.map((x) => ({ ...x })),
     music: state.selectedMusic.map((x) => ({ ...x }))
@@ -479,6 +487,12 @@ function resetBuilderSelection() {
 }
 
 function openCreateModal() {
+  document.getElementById('builderRepeatMode').value='always';document.getElementById('builderRepeatCount').value='2';document.getElementById('builderRepeatCountWrap').hidden=true;
+  syncBuilderRepeat();
+  document.getElementById('builderFitMode').value='fit';document.getElementById('builderKeepFraming').checked=true;
+  document.getElementById('builderEffect').value='fade';
+  document.getElementById('builderTransitionDuration').value='650';
+  document.getElementById('builderSlideDuration').value='5';
   state.editingPrivateId = null;
   if (modalTitleEl) modalTitleEl.textContent = 'Create Slideshow';
   if (savePrivateBtnEl) savePrivateBtnEl.textContent = 'Save';
@@ -580,6 +594,15 @@ async function loadPrivateShow(id) {
     throw new Error('Invalid private slideshow config');
   }
   state.selected = cfg.slides.map((x) => ({ ...x }));
+  const repeat=SlideshowRepeat.normalize(cfg);document.getElementById('builderRepeatMode').value=repeat.repeatMode;document.getElementById('builderRepeatCount').value=String(repeat.repeatCount);document.getElementById('builderRepeatCountWrap').hidden=repeat.repeatMode!=='count';
+  syncBuilderRepeat();
+  document.getElementById('builderFitMode').value=['fit','fill','native'].includes(cfg.fitMode)?cfg.fitMode:'fit';
+  document.getElementById('builderKeepFraming').checked=cfg.keepFraming!==false;
+  document.getElementById('builderEffect').value=SlideshowTransitions.normalize(cfg.effect);
+  const duration=document.getElementById('builderTransitionDuration');
+  if(![...duration.options].some(option=>Number(option.value)===Number(cfg.transitionDuration||650)))duration.add(new Option((cfg.transitionDuration/1000)+'s',cfg.transitionDuration));
+  duration.value=String(cfg.transitionDuration||650);
+  document.getElementById('builderSlideDuration').value=String(cfg.speedSeconds||5);
   state.selectedMusic = Array.isArray(cfg.music) ? cfg.music.map((x) => ({ ...x })) : [];
   if (slideshowNameEl) {
     slideshowNameEl.value = String(cfg.name || data?.name || '').trim();

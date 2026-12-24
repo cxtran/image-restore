@@ -34,6 +34,35 @@ The saved cover mode is added to existing databases automatically on app startup
 Saved slideshow cards also have a **Change cover** button. Choose any photo in
 that slideshow, Automatic (first slide), or Sample cover. Cover changes leave
 slide order, music, and playback settings intact and persist through slideshow edits.
+Slideshow transitions include Fade, Crossfade, gentle zoom in/out, directional
+slides, left/right wipes, soft-focus dissolve, Random, and None. Choose the effect,
+transition speed, and seconds per slide in the builder; effect and transition speed
+can also be previewed in player settings. Saved choices work in public and offline
+playback. Crossfade keeps the previous decoded frame visible during the handoff;
+reduced-motion preferences skip transitions. The shared catalog and animation code
+live in `public/slideshow-transitions.js`.
+Image sizing can be set to Fit whole image, Fill frame (may crop), or Fit without
+upscaling. Keep framing between slides preserves the zoom/pan and displayed frame
+across photos of different dimensions; turn it off to reset zoom for each slide.
+These choices save in the builder and are also available in both players. The
+Clicking the zoom percentage (or pressing 0) returns to the full-image fit mode
+at 100%; +/− and wheel/pinch adjust zoom. There is no separate Fit icon.
+Repeat choices are 1, 2, 3 total plays (including the first), and Always repeat.
+The repeat icon cycles through these four choices, without a dropdown or count input. The choice is saved in the builder and
+can be changed in either player. Finite playback stops on the last slide and
+pauses the selected music; pressing Play after completion starts a fresh run.
+Hover and manual pauses do not consume repeat counts. Manual slide navigation
+starts a fresh count from that position. Existing shows keep repeating by default.
+Player image sizing and repeat are cycle icons on the bottom zoom bar. Click sizing
+to cycle Fit → Fill → No upscaling, or repeat to cycle 1 → 2 → 3 → Always.
+A separate lock icon toggles Keep framing.
+Tooltips describe each current selection; the repeat icon shows infinity or the
+chosen play count. The player uses one horizontal bottom toolbar with no nested
+settings menu. Playback, zoom, sizing, repeat, slide timing, transition, layout,
+theme, music, fullscreen, and back controls are directly accessible. Grid/masonry
+controls appear in the same bar when relevant. On small screens the bar scrolls
+horizontally; the slideshow title remains a quiet chip above the photo. Controls
+and title hide when the mouse leaves the window and return on hover or keyboard use.
 The **Library** combines all saved photos in one place, replacing Your Images.
 All photos shows each photo once; filters select Restored, Generated, Uploaded,
 or Scans & prepared. Optional **Group by type** sections show matching saved

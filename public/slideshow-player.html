@@ -21,13 +21,14 @@
       <label>Seconds per slide
         <input id="speedInput" type="number" min="1" max="30" step="1" value="5" />
       </label>
-      <label>Effect
+      <label>Transition
         <select id="effectInput">
           <option value="fade">Fade</option>
           <option value="zoom">Zoom</option>
           <option value="slide">Slide</option>
         </select>
       </label>
+      <label>Transition speed<select id="transitionDurationInput"><option value="350">Quick · 0.35s</option><option value="650" selected>Smooth · 0.65s</option><option value="1000">Gentle · 1s</option></select></label>
       <label>Layout
         <select id="layoutInput">
           <option value="single">Single</option>
@@ -35,6 +36,10 @@
           <option value="mansory">Masonry</option>
         </select>
       </label>
+      <label>Image sizing<select id="playerFitMode"><option value="fit">Fit whole image</option><option value="fill">Fill frame · may crop</option><option value="native">Fit · no upscaling</option></select></label>
+      <label class="player-keep-framing"><input id="playerKeepFraming" type="checkbox" checked> Keep framing between slides</label>
+      <label>Repeat<select id="playerRepeatMode"><option value="once">Play once</option><option value="count">Play a set number of times</option><option value="always" selected>Always repeat</option></select></label>
+      <label id="playerRepeatCountWrap" hidden>Total plays<input id="playerRepeatCount" type="number" min="1" max="3" step="1" value="2"></label><output id="playerRepeatStatus" class="player-repeat-status" aria-live="polite"></output>
       <label>Theme
         <select id="themeInput">
           <option value="default">Default</option>
@@ -80,13 +85,15 @@
     </main>
     <div class="player-zoom-tools" role="group" aria-label="Image zoom">
       <button id="playerZoomOut" type="button" aria-label="Zoom out" title="Zoom out (−)">−</button>
-      <output id="playerZoomValue" aria-label="Zoom level">100%</output>
+      <button id="playerZoomValue" type="button" aria-label="Zoom 100%. Reset to fit" title="Reset to fit · 100% (0)">100%</button>
       <button id="playerZoomIn" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button>
-      <button id="playerZoomFit" type="button" aria-label="Fit image" title="Fit image (0)">⤢</button>
     </div>
 
     <audio id="bgm" preload="auto"></audio>
     <script src="/slideshow-images.js?v=__ASSET_VERSION__"></script>
+    <script src="/slideshow-transitions.js?v=__ASSET_VERSION__"></script>
+    <script src="/slideshow-sizing.js?v=__ASSET_VERSION__"></script>
+    <script src="/slideshow-repeat.js?v=__ASSET_VERSION__"></script>
     <script src="/viewer-gestures.js?v=__ASSET_VERSION__"></script>
     <script src="/slideshow-player.js?v=__ASSET_VERSION__"></script>
     <script src="/slideshow-controls.js?v=__ASSET_VERSION__"></script>

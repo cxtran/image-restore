@@ -26,13 +26,14 @@
       <label>Seconds per slide
         <input id="speedInput" type="number" min="1" max="30" step="1" value="5" />
       </label>
-      <label>Effect
+      <label>Transition
         <select id="effectInput">
           <option value="fade">Fade</option>
           <option value="zoom">Zoom</option>
           <option value="slide">Slide</option>
         </select>
       </label>
+      <label>Transition speed<select id="transitionDurationInput"><option value="350">Quick · 0.35s</option><option value="650" selected>Smooth · 0.65s</option><option value="1000">Gentle · 1s</option></select></label>
       <label>Layout
         <select id="layoutInput">
           <option value="single">Single</option>
@@ -40,6 +41,10 @@
           <option value="mansory">Masonry</option>
         </select>
       </label>
+      <label>Image sizing<select id="playerFitMode"><option value="fit">Fit whole image</option><option value="fill">Fill frame · may crop</option><option value="native">Fit · no upscaling</option></select></label>
+      <label class="player-keep-framing"><input id="playerKeepFraming" type="checkbox" checked> Keep framing between slides</label>
+      <label>Repeat<select id="playerRepeatMode"><option value="once">Play once</option><option value="count">Play a set number of times</option><option value="always" selected>Always repeat</option></select></label>
+      <label id="playerRepeatCountWrap" hidden>Total plays<input id="playerRepeatCount" type="number" min="1" max="3" step="1" value="2"></label><output id="playerRepeatStatus" class="player-repeat-status" aria-live="polite"></output>
       <label>Theme
         <select id="themeInput">
           <option value="default">Default</option>
@@ -72,16 +77,28 @@
     <button id="toolbarToggleExpand" class="player-toolbar-fab toolbar-toggle-expand" type="button" aria-label="Show slideshow controls" title="Show slideshow controls" aria-controls="playerToolbar" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h6m4 0h6M4 17h10m4 0h2"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></svg></button>
 
     <main id="playerStage" class="player-stage">
+      <div id="playerCanvas" class="player-canvas">
       <div class="player-media">
         <img id="slideImage" class="player-image effect-fade" alt="slide" />
         <div id="slideCaption" class="player-caption player-caption-overlay" hidden></div>
       </div>
       <div id="slideGrid" class="player-grid" hidden></div>
+      </div>
       <div id="slideMeta" class="player-meta"></div>
+      <button id="playerEdgePrevious" class="player-edge-nav player-edge-previous" type="button" aria-label="Previous slide">‹</button><button id="playerEdgeNext" class="player-edge-nav player-edge-next" type="button" aria-label="Next slide">›</button>
     </main>
 
+    <div class="player-zoom-tools" role="group" aria-label="Image zoom">
+      <button id="playerZoomOut" type="button" aria-label="Zoom out" title="Zoom out (−)">−</button>
+      <button id="playerZoomValue" type="button" aria-label="Zoom 100%. Reset to fit" title="Reset to fit · 100% (0)">100%</button>
+      <button id="playerZoomIn" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button>
+    </div>
     <audio id="bgm" preload="auto"></audio>
     <script src="/slideshow-images.js?v=__ASSET_VERSION__"></script>
+    <script src="/slideshow-transitions.js?v=__ASSET_VERSION__"></script>
+    <script src="/slideshow-sizing.js?v=__ASSET_VERSION__"></script>
+    <script src="/slideshow-repeat.js?v=__ASSET_VERSION__"></script>
+    <script src="/viewer-gestures.js?v=__ASSET_VERSION__"></script>
     <script src="/slideshow-player-offline.js?v=__ASSET_VERSION__"></script>
     <script src="/slideshow-controls.js?v=__ASSET_VERSION__"></script>
   </body>

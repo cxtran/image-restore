@@ -2,6 +2,8 @@ const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
 const db = require('../db');
+const {normalize:normalizeEffect}=require('../public/slideshow-transitions');
+const {normalize:normalizeRepeat}=require('../public/slideshow-repeat');
 
 const mediaDir = path.join(__dirname, '..', 'public', 'media');
 if (!fs.existsSync(mediaDir)) {
@@ -64,7 +66,8 @@ function sanitizeConfig(input) {
   const raw = input && typeof input === 'object' ? input : {};
   const name = String(raw.name || '').trim().slice(0, 120);
   const speedSeconds = Math.max(1, Math.min(30, Number(raw.speedSeconds || 5) || 5));
-  const effect = ['fade', 'zoom', 'slide'].includes(String(raw.effect)) ? String(raw.effect) : 'fade';
+  const effect = normalizeEffect(String(raw.effect));
+  const transitionDuration=Math.max(150,Math.min(2000,Number(raw.transitionDuration)||650));
   const showCaption = Boolean(raw.showCaption);
   const slides = Array.isArray(raw.slides) ? raw.slides
     .filter((s) => s && typeof s === 'object' && String(s.path || '').trim())
@@ -88,6 +91,10 @@ function sanitizeConfig(input) {
     name: name || 'Private Slideshow',
     speedSeconds,
     effect,
+    transitionDuration,
+    fitMode: ['fit','fill','native'].includes(raw.fitMode)?raw.fitMode:'fit',
+    keepFraming: raw.keepFraming === undefined ? true : raw.keepFraming === true,
+    ...normalizeRepeat(raw),
     showCaption,
     slides,
     music,

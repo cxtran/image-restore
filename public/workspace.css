@@ -87,6 +87,13 @@ body.photo-studio .private-item h3 { font-size:15px; line-height:1.5; overflow:h
 #slideshowCoverDialog p { font-size:12px; color:var(--ui-muted); }
 .slideshow-cover-dialog-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:18px; }
 .private-item .slideshow-card-actions { flex-wrap:wrap; }
+.slideshow-transition-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-top:16px; }
+.slideshow-transition-options label { display:grid; gap:6px; min-width:0; color:var(--ui-muted); font-size:12px; }
+.slideshow-transition-options :is(select,input) { width:100%; min-width:0; box-sizing:border-box; min-height:38px; padding:8px; }
+@media(max-width:600px) { .slideshow-transition-options { grid-template-columns:minmax(0,1fr); } }
+.slideshow-framing-options { display:flex; flex-wrap:wrap; align-items:center; gap:12px 20px; margin-top:16px; color:var(--ui-muted); font-size:12px; }
+.slideshow-framing-options label { display:flex; align-items:center; gap:8px; }
+.slideshow-framing-options p { flex-basis:100%; margin:0; font-size:11px; }
 @media(hover:none) { .slideshow-cover-play { opacity:1; } }
 body.photo-studio .site-corner-tools { width:180px; height:30px; right:20px; top:10px; }
 body.photo-studio .site-corner-popover { width:330px; }

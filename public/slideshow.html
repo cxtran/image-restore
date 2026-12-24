@@ -53,6 +53,21 @@
               <label for="slideshowName">Slideshow Name</label>
               <input id="slideshowName" type="text" maxlength="120" placeholder="Enter slideshow name" />
             </div>
+            <div class="slideshow-transition-options">
+              <label>Transition<select id="builderEffect"><option value="fade">Fade</option></select></label>
+              <label>Transition speed<select id="builderTransitionDuration"><option value="350">Quick · 0.35s</option><option value="650" selected>Smooth · 0.65s</option><option value="1000">Gentle · 1s</option></select></label>
+              <label>Seconds per slide<input id="builderSlideDuration" type="number" min="1" max="30" value="5"></label>
+            </div>
+            <div class="slideshow-framing-options">
+              <label>Image sizing<select id="builderFitMode"><option value="fit">Fit whole image</option><option value="fill">Fill frame · may crop</option><option value="native">Fit · no upscaling</option></select></label>
+              <label><input id="builderKeepFraming" type="checkbox" checked> Keep framing between slides</label>
+              <p>Preserves zoom and pan when the next photo appears. Fit keeps the whole photo visible.</p>
+            </div>
+            <div class="slideshow-framing-options">
+              <button id="builderRepeatCycle" type="button" class="ghost" title="Repeat: Always · click to change">🔁 Always</button>
+              <span hidden><select id="builderRepeatMode"><option value="once">Play once</option><option value="count">Count</option><option value="always" selected>Always</option></select><label id="builderRepeatCountWrap"><input id="builderRepeatCount" type="number" value="2"></label></span>
+              <p>Click to cycle 1 → 2 → 3 → Always. The number includes the first play.</p>
+            </div>
           </section>
 
           <div class="slideshow-selection-layout">
@@ -123,6 +138,8 @@
     </main>
 
     <script src="/slideshow-images.js?v=__ASSET_VERSION__"></script>
+    <script src="/slideshow-transitions.js?v=__ASSET_VERSION__"></script>
+    <script src="/slideshow-repeat.js?v=__ASSET_VERSION__"></script>
     <script src="/slideshow-builder.js?v=__ASSET_VERSION__"></script>
   </body>
 </html>
