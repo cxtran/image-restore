@@ -1,7 +1,7 @@
 const { languages } = require('../utils/audioWorkflow');
 function createAudioLyricsController(deps = {}) {
-  const client = deps.client || require('../services/remotePromptClient').createRemotePromptClient();
-  const model = deps.model || process.env.OLLAMA_PROMPT_MODEL || 'qwen3.5:9b';
+  const client = deps.client || require('../services/comfyTextClient').createComfyTextClient();
+  const model = deps.model || 'qwen3.5_4b_bf16.safetensors';
   const busy = new Set();
   return async (req, res) => {
     const { prompt, language = 'en', seconds = 60 } = req.body || {};
@@ -14,7 +14,7 @@ function createAudioLyricsController(deps = {}) {
       const lyrics = result.data?.message?.content?.trim();
       if (!lyrics || lyrics.length > 6000) return res.status(502).json({ message: 'The text model returned empty or oversized lyrics. Please try again.' });
       return res.json({ lyrics });
-    } catch (_) { return res.status(503).json({ message: 'Lyrics writing is unavailable on the AI server. You can still enter your own lyrics.' }); }
+    } catch (error) { return res.status(error.code === 'AI_QUEUE_BUSY' ? 429 : 503).json({ message:error.code === 'AI_QUEUE_BUSY' ? error.message : 'Lyrics writing is unavailable on the ComfyUI server. Your existing lyrics are unchanged.' }); }
     finally { busy.delete(req.user.id); }
   };
 }

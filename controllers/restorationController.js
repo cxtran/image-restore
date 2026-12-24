@@ -495,7 +495,9 @@ function createRestorationController(deps = {}) {
     }),
     master: handler(async (req, res) => {
       const job = owned(req);
-      await source(req, job);
+      // Reading an owned result must remain possible after a save updates
+      // current_path. Freshness checks still apply to generation and commit.
+      await source(req);
       if (job.cancelRequested) throw fail(409, 'Enhancement was cancelled');
       const file = job.masterFile || job.localFile;
       if (!file) throw fail(409, 'Generate a preview first');

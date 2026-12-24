@@ -11,37 +11,11 @@ The app adds `images.is_favorite` and `images.deleted_at` during its existing st
 - Favorites are saved per photo on the server. Search includes version prompts and model names; additional filters select a model and an inclusive creation-date range.
 - In the viewer, **Compare original** opens a before/after slider. Both images share the same zoom and pan position. Different aspect ratios are fitted into the result's frame without distortion.
 
-## Prompt rewriting on the AI machine
+## Prompt rewriting and lyrics
 
-Prompt rewriting runs on **10.0.0.20**, never on the app host. The default model is the existing `qwen3.5:9b`. The app sends the complete positive or negative prompt to Ollama and replaces the textarea only after a valid response. Both fields retain their original text for Revert, including across page refreshes. Failures and concurrent user edits never replace the current text.
+Positive/negative prompt rewriting and original lyrics use the remote ComfyUI endpoint (`COMFYUI_URL`), Qwen 3.5 4B (`qwen3.5_4b_bf16.safetensors`), TextGenerate and PreviewAny. Ollama and SSH credentials are no longer used by this app. Existing server-side legacy variables can remain unused; no other application or Ollama installation is modified.
 
-The configured transport uses SSH to the AI machine's existing localhost-only Ollama API. No firewall opening or local model installation is required. Set the following in the app server's ignored `.env`:
-
-```dotenv
-PROMPT_AI_TRANSPORT=ssh
-PROMPT_SSH_HOST=10.0.0.20
-PROMPT_SSH_PORT=22
-PROMPT_SSH_USER=cxtra
-PROMPT_SSH_PASSWORD=<server-side secret>
-PROMPT_SSH_HOST_KEY=SHA256:<verified-host-fingerprint>
-OLLAMA_PROMPT_MODEL=qwen3.5:9b
-```
-
-`PROMPT_SSH_KEY_FILE` can replace password authentication. With Docker, use the provided password environment mapping or mount the key read-only and set `PROMPT_SSH_KEY_FILE` to its container path. Never commit passwords, keys, or the app's `.env`. The host fingerprint is checked for every connection.
-
-### Required repair on 10.0.0.20
-
-The existing Ollama 0.40.22 API responds over SSH, and lists `qwen3.5:9b`, but generation fails with **`llama-server binary not found`**. Automatic approval review rejected repairing/installing the remote runtime, so this repair has not been performed.
-
-On the AI machine, repair or update its official Ollama installation (for example through its Windows installer or `winget upgrade --id Ollama.Ollama`), then restart Ollama. Keep its API bound to localhost; SSH forwarding handles access. Verify there:
-
-```powershell
-ollama run qwen3.5:9b "Rewrite this image prompt: a blue cup by a window"
-```
-
-After that succeeds, the app's configured SSH transport can use it without an API key or per-request service fee. If the app is deployed to another host, copy only the required secret configuration to that server's `.env`.
-
-Alternatively, if a reachable Ollama HTTP API is already managed on the AI machine, set `PROMPT_AI_TRANSPORT=http` and `OLLAMA_URL` to that managed endpoint. No endpoint can be supplied by browser requests.
+Text requests check the existing ComfyUI GPU queue and return a clear busy response when image, music or video work is running or waiting. ComfyUI schedules accepted workflows. Requests have unique IDs, bounded token counts and an 80-second polling deadline; they never globally interrupt other jobs or blindly retry a submission. User text is retained on failure.
 
 ## Generation queue
 

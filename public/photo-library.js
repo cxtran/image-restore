@@ -161,10 +161,6 @@
       catch (error) { el('photoLibraryStatus').textContent = error.message; }
     });
     window.StudioTools?.addPhotoActions?.(menu, photo);
-    if (Number(version.version_num) > 1) button(text('Delete this version', 'Xóa phiên bản này'), async () => {
-      try { await jsonRequest(`/api/images/${photo.id}/versions`,'DELETE',{versions:[Number(version.version_num)]}); await refresh(); }
-      catch (error) { el('photoLibraryStatus').textContent = error.message; }
-    });
     button(text('Move to Recently deleted', 'Chuyển vào mục đã xóa'), () => performLibraryAction('trash',[photo.id]));
     for (const control of menu.querySelectorAll(':scope > button,:scope > a')) {
       const label = control.textContent;
@@ -174,6 +170,24 @@
     menu.addEventListener('click', event => { if (event.target.closest('button,a')) more.open = false; });
     more.addEventListener('toggle', () => { if (more.open) for (const other of document.querySelectorAll('.photo-library-more[open]')) if (other !== more) other.open = false; });
     more.append(toggle, menu); return more;
+  }
+  function deleteVersionAction(photo, version) {
+    const button = document.createElement('button'); button.type = 'button';
+    const number = Number(version.version_num);
+    actionIcon(button, '🗑️', text(`Delete version ${number}`, `Xóa phiên bản ${number}`));
+    button.disabled = number <= 1 || version.file_path === photo.original_path;
+    if (button.disabled) { button.title = text('Original photo is protected', 'Ảnh gốc được bảo vệ'); button.setAttribute('aria-label', button.title); }
+    button.onclick = async () => {
+      if (button.disabled) return;
+      button.disabled = true;
+      try {
+        await jsonRequest(`/api/images/${photo.id}/versions`, 'DELETE', { versions:[number] });
+        for (const key of selectedVersions.keys()) if (key.endsWith(`:${photo.id}`)) selectedVersions.delete(key);
+        await refresh();
+        el('photoLibraryStatus').textContent = text(`Version ${number} deleted. Original photo kept.`, `Đã xóa phiên bản ${number}. Ảnh gốc được giữ lại.`);
+      } catch (error) { el('photoLibraryStatus').textContent = error.message; button.disabled = false; }
+    };
+    return button;
   }
   function cardFor({ photo, version, count }, kind) {
     const selectionKey = `${kind}:${photo.id}`;
@@ -209,7 +223,7 @@
     const restore = document.createElement('a'); restore.href = `/photo-tools.html?photo=${photo.id}`; restore.textContent = text('Restore', 'Khôi phục');
     actionIcon(versions, photo.versions?.length > 1 ? '🗂️' : '🖼️', versions.textContent);
     actionIcon(save, '📥', save.textContent); actionIcon(restore, '🪄', restore.textContent);
-    actions.append(versions, save, restore, reusePromptAction(version), photoActions(photo, version)); copy.append(title, detail);
+    actions.append(versions, save, restore, reusePromptAction(version), deleteVersionAction(photo, version), photoActions(photo, version)); copy.append(title, detail);
     const favorite = document.createElement('button'); favorite.type = 'button'; favorite.setAttribute('aria-pressed', String(!!photo.is_favorite));
     actionIcon(favorite, photo.is_favorite ? '⭐' : '🤍', photo.is_favorite ? text('Remove favorite', 'Bỏ yêu thích') : text('Add favorite', 'Yêu thích'));
     favorite.onclick = async () => { favorite.disabled = true; try { await jsonRequest('/api/images/bulk', 'POST', {ids:[photo.id],action:photo.is_favorite ? 'unfavorite' : 'favorite'}); photo.is_favorite = !photo.is_favorite; render(); } catch (error) { el('photoLibraryStatus').textContent = error.message; favorite.disabled = false; } };
@@ -265,7 +279,7 @@
         loadSlideshowImage(thumb, { path: saved.file_path, thumbnail_path: libraryPreview(photo, saved.file_path) }); button.append(thumb);
         button.onclick = () => window.LibraryPhotoViewer.open({ row: photo, filePath: saved.file_path, download });
         const row = document.createElement('div'); const label = document.createElement('span'); label.textContent = `${text('Version', 'Phiên bản')} ${saved.version_num}`;
-        row.append(label, reusePromptAction(saved), photoActions(photo, saved)); tile.append(button, row); gallery.append(tile);
+        row.append(label, reusePromptAction(saved), deleteVersionAction(photo, saved), photoActions(photo, saved)); tile.append(button, row); gallery.append(tile);
       });
       if (layout === 'list') {
         const otherVersions = document.createElement('details'); otherVersions.className = 'photo-library-other-versions';

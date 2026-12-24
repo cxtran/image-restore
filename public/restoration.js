@@ -100,7 +100,7 @@
   el('restoreColorize').closest('label').hidden = true;
   const peopleTools=window.createRestorationPeople({settings:el('restoreSettings'),surface:el('restoreOriginalSurface'),image:el('restoreBefore'),isBusy:()=>!!active,stopPaint:()=>{stopMaskEditing(false);clearUnusedAreaEdit();}});
   if (!el('restoreBackend').querySelector('option[value="jetson"]')) el('restoreBackend').prepend(new Option('Standard enhancement', 'jetson'));
-  el('restoreBackend').value = 'jetson';
+  el('restoreBackend').value = 'comfyui';
   const defaults = {
     restoreAction:'restore', restoreColorStrength:'100',
     restoreRegionPrompt:'',
@@ -113,7 +113,7 @@
     restoreDeblurStrength: 0, restoreRepair: false, restoreFeather: 0,
     restoreAiColorMode: 'original', restoreAiEthnicGroup: 'original', restoreAiWarmth: '0', restoreAiReduceWrinkles: true, restoreProfileMode: 'off', restoreProfileGender: '', restoreProfileAge: '', restoreProfileBirthPlace: '', restoreProfileAppearance: '',
     restoreAiNegativePrompt: '', restoreAiUseGuidance: true, restoreAiSeed: '', restoreAiAllowComposition: false, restoreAiAspectRatio: 'original',
-    restoreAiWorkflowPreset: 'current', restoreBackend: 'jetson', restoreAiModel: 'klein', restoreAiPrompt: '', restoreAiOutputSize: '1536', restoreAiHighQuality: false
+    restoreAiWorkflowPreset: 'current', restoreBackend: 'comfyui', restoreAiModel: 'klein', restoreAiPrompt: '', restoreAiOutputSize: '1536', restoreAiHighQuality: false
   };
   const sliders = ['restoreAutoStrength', 'restoreFaceStrength', 'sharpen', 'contrast',
     'saturation', 'brightness', 'denoise', 'shadows', 'highlights', 'restoreDeblurStrength', 'restoreFeather'];
@@ -212,11 +212,14 @@
     if (!recoveryChecked && !active) void findRecoverableSession(token);
   }
   const modeDrafts = {};
-  let activeBackend = 'jetson';
+  let activeBackend = 'comfyui';
   const modeContextKey = (mode = enhancementMode, backend = el('restoreBackend').value) => `${backend}:${mode}`;
   const belongsToContext = preset => preset.mode === enhancementMode && (preset.settings.restoreBackend || 'jetson') === el('restoreBackend').value;
-  let enhancementMode = 'basic';
-  try { if (localStorage.getItem('lotus.enhancement-mode.v1') === 'advanced') enhancementMode = 'advanced'; } catch (_) { }
+  const engineModes = { comfyui:'advanced', jetson:'basic' };
+  for (const backend of ['comfyui','jetson']) {
+    try { const saved = localStorage.getItem(`photoStudio.enhancementMode.${backend}.v2`); if (['basic','advanced'].includes(saved)) engineModes[backend] = saved; } catch (_) {}
+  }
+  let enhancementMode = engineModes.comfyui;
   function updateAdvancedNotice() {
     const preset = startingPresets[el('restoreStartingPreset').value] || {};
     const ids = ['restoreDeblurStrength', 'restoreRepair', 'restoreResizeEnabled', 'restorePostFilter',
@@ -241,7 +244,8 @@
     }
     el('restorePreset').value = ''; el('restorePresetEditor').hidden = true; renderPresets();
     syncValues(); updateAdvancedNotice(); el('restoreSettings').scrollTop = 0;
-    if (persist) { try { localStorage.setItem('lotus.enhancement-mode.v1', enhancementMode); } catch (_) { } }
+    engineModes[el('restoreBackend').value] = enhancementMode;
+    if (persist) { try { localStorage.setItem(`photoStudio.enhancementMode.${el('restoreBackend').value}.v2`, enhancementMode); } catch (_) { } }
   }
   el('restoreBasicMode').addEventListener('click', () => setEnhancementMode('basic'));
   el('restoreAdvancedMode').addEventListener('click', () => setEnhancementMode('advanced'));
@@ -685,7 +689,7 @@
     el('restoreAiSettings').hidden = !generative;
     const availabilityStatus = el('restoreAvailabilityStatus');
     if (availabilityStatus) availabilityStatus.hidden = !generative || generativeAvailable;
-    if (!active) el('restoreSubmit').disabled = uploadingPhoto || !generativeAvailable || !el('restoreBefore').naturalWidth;
+    if (!active) el('restoreSubmit').disabled = uploadingPhoto || (generative && !generativeAvailable) || !el('restoreBefore').naturalWidth;
     el('restoreStandardInputNotice').hidden = !generative || !standardInput;
     el('restoreRegionPromptControl').hidden = !generative;
     el('restoreRepair').closest('label').querySelector('strong').textContent = generative ? 'Edit selected area (AI)' : 'Repair damaged areas (LaMa)';
@@ -1493,8 +1497,10 @@
       const nextBackend = el('restoreBackend').value;
       if (nextBackend !== activeBackend) {
         modeDrafts[modeContextKey(enhancementMode, activeBackend)] = { ...values(), restoreBackend:activeBackend };
+        enhancementMode = engineModes[nextBackend];
         setValues({ ...(modeDrafts[modeContextKey(enhancementMode,nextBackend)] || defaults), restoreBackend:nextBackend });
         activeBackend = nextBackend;
+        setEnhancementMode(enhancementMode, false);
         clearStandardInput(); el('restorePreset').value = ''; el('restorePresetEditor').hidden = true; renderPresets();
       }
     }
@@ -1581,7 +1587,7 @@
     modal.querySelector('.modal-content').setAttribute('aria-hidden', 'true');
     el('restoreFullStatus').textContent = window.LotusI18n?.text('Loading…') || 'Loading…';
     el('restoreFullClose').focus();
-    const full = `/api/images/${memorial.id}/restore/jobs/${encodeURIComponent(preview.jobId)}/master`;
+    const full = `/api/images/${memorial.id}/restore/jobs/${encodeURIComponent(preview.fullJobId || preview.jobId)}/master`;
     try {
       await Promise.all([['restoreFullBefore', `/uploads/${encodeURIComponent(memorial.photo)}`], ['restoreFullAfter', full]].map(([id, src]) => new Promise((resolve, reject) => {
         const image = el(id), timer = setTimeout(() => reject(new Error('Unable to load full-resolution comparison.')), 30000);
@@ -1760,7 +1766,7 @@
   const headingText = document.createElement('h2'); headingText.textContent = 'Enhancement settings'; headingText.dataset.i18nUi = '';
   settingsHeading.append(headingText); settingsPanel.prepend(settingsHeading);
   const engineSwitch = document.createElement('div'); engineSwitch.id = 'restoreEngineSwitch'; engineSwitch.className = 'rm-engine-switch'; engineSwitch.setAttribute('role','group'); engineSwitch.setAttribute('aria-label','Enhancement method');
-  for (const [backend,label] of [['jetson','Standard'],['comfyui','AI enhancement']]) {
+  for (const [backend,label] of [['comfyui','AI enhancement'],['jetson','Standard']]) {
     const button = document.createElement('button'); button.type = 'button'; button.textContent = label; button.dataset.backend = backend;
     button.onclick = () => { if (active || el('restoreBackend').value === backend) return; el('restoreBackend').value = backend; el('restoreBackend').dispatchEvent(new Event('change',{bubbles:true})); };
     engineSwitch.append(button);
@@ -1862,7 +1868,7 @@
   moveField('restoreAiOutputSize', outputSettings);
   outputSettings.append(el('restoreAiHighQuality').closest('label'), el('restoreAiCountLabel'), el('restoreAiCount'));
   outputSettings.append(autoSaveControl);
-  const photoDetails = settingsGroup('Photo details', true); photoDetails.dataset.rmAdvanced = ''; 
+  const photoDetails = settingsGroup('Photo details & instructions', true); photoDetails.dataset.rmAdvanced = ''; photoDetails.open = true;
   moveField('restoreAiEthnicGroup', photoDetails); moveField('restoreProfileMode', photoDetails);
   photoDetails.append(el('restoreProfileSummary'), el('restoreProfileFields'));
   moveField('restoreAiPrompt', photoDetails);

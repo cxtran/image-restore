@@ -31,6 +31,15 @@ async function main(){
     assert.equal(await page.locator('.photo-tools-source-actions #libraryUploadTask').count(),1);
     await page.locator('#photoToolsSource').selectOption('1');
     await page.locator('#libraryRestoreTask').click();
+    assert.equal(await page.locator('#restoreBackend').inputValue(),'comfyui');
+    assert.equal(await page.locator('#restoreModal').getAttribute('data-mode'),'advanced');
+    assert.equal(await page.locator('#restoreAiOutputSize').isVisible(),true);
+    assert.equal(await page.locator('#restoreAiPrompt').isVisible(),true);
+    assert.equal(await page.locator('#restoreAiNegativePrompt').isVisible(),true);
+    assert.equal(await page.locator('#restoreAiHighQuality').isVisible(),true);
+    assert.equal(await page.locator('#restoreAutoSave').isVisible(),true);
+    assert.equal(await page.locator('#restoreEngineSwitch button').first().getAttribute('data-backend'),'comfyui');
+    await page.locator('#restoreEngineSwitch button[data-backend="jetson"]').click();
     assert.equal(await page.locator('#restoreBackend').inputValue(),'jetson');
     assert.equal(await page.locator('#restoreAiSettings').isVisible(),false);
     assert.equal(await page.locator('.rm-basic-restoration').isVisible(),true);
@@ -60,6 +69,8 @@ async function main(){
     await page.locator('#restoreEngineSwitch button[data-backend="comfyui"]').click();
     assert.equal(await page.locator('#restoreBackend').inputValue(),'comfyui');
     assert.equal(await page.locator('#restoreAiSettings').isVisible(),true);
+    assert.equal(await page.locator('#restoreModal').getAttribute('data-mode'),'advanced');
+    await page.locator('#restoreBasicMode').click();
     assert.equal(await page.locator('#restorePreset option[value="Mode-specific"]').count(),0);
     assert.equal(await page.locator('#restoreAiOutputSize').isVisible(),false);
     await page.locator('#restoreAdvancedMode').click();

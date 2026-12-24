@@ -20,7 +20,7 @@ async function main() {
     const calls = [];
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="700"><rect width="1000" height="700" fill="#637d88"/><circle cx="750" cy="180" r="90" fill="#dfcb9d"/></svg>';
     await page.route('http://studio.test/**', async route => {
-      const request = route.request(), url = new URL(request.url()), body = request.method() === 'POST' ? request.postDataJSON() || {} : {};
+      const request = route.request(), url = new URL(request.url()), body = ['POST','DELETE'].includes(request.method()) && request.postData() ? request.postDataJSON() || {} : {};
       calls.push({url:url.pathname,body});
       const json = data => route.fulfill({json:data});
       if (url.pathname === '/api/auth/me') return json({id:9,role:'user'});
@@ -28,6 +28,12 @@ async function main() {
       if (url.pathname === '/api/images/albums') return json([{id:8,name:'Travel',cover_image_id:albumCover,cover_mode:albumCoverMode}]);
       if (url.pathname === '/api/images/albums/8/cover') { albumCover=body.image_id;albumCoverMode=body.cover_mode||'auto';return json({id:8,cover_image_id:albumCover,cover_mode:albumCoverMode}); }
       if (url.pathname === '/api/images') return json(records.filter(record => !!record.deleted_at === (url.searchParams.get('trash') === '1')));
+      if (request.method() === 'DELETE' && /^\/api\/images\/\d+\/versions$/.test(url.pathname)) {
+        const record = records.find(item=>item.id===Number(url.pathname.split('/')[3]));
+        record.versions = record.versions.filter(version=>!body.versions.includes(Number(version.version_num)) || Number(version.version_num)===1);
+        record.current_path = record.versions.at(-1).file_path;
+        return json({deleted_versions:body.versions,current_path:record.current_path});
+      }
       if (url.pathname === '/api/images/bulk') {
         for (const record of records.filter(record => body.ids.includes(record.id))) {
           if (body.action === 'trash') record.deleted_at = new Date().toISOString();
@@ -241,6 +247,11 @@ async function main() {
     await page.waitForFunction(()=>document.querySelectorAll('.photo-library-card').length===0);
     assert.equal(await page.locator('dialog[open]').count(),0);
     assert.equal(records.length,1); assert.equal(records[0].id,1);
+    records = [{id:88,original_name:'Version deletion check',original_path:'/uploads/original.png',current_path:'/uploads/enhanced.png',versions:[{version_num:1,file_path:'/uploads/original.png',kind:'uploaded'},{version_num:2,file_path:'/uploads/enhanced.png',kind:'restored'}]}];
+    await page.goto('http://studio.test/library.html');
+    await page.getByRole('button',{name:'Delete version 2',exact:true}).first().click();
+    await page.waitForFunction(()=>!document.querySelector('button[aria-label="Delete version 2"]'));
+    assert.equal(records[0].versions.length,1);assert.equal(records[0].versions[0].version_num,1);assert.equal(records[0].current_path,'/uploads/original.png');
     assert.equal(generationStarts,0); assert.deepEqual(errors,[]);
     assert.ok(calls.some(call => call.url === '/api/images/bulk' && call.body.action === 'share'));
     console.log('Passed Library bulk actions, ZIP, favorites, prompt/model/date filters, recovery, comparison/zoom, layouts/mobile, remote rewrite/revert/failure, queue cancel/retry.');
