@@ -27,10 +27,13 @@
       const video = document.createElement('a'); video.href = '/video.html'; video.textContent = 'Video';
       nav.querySelector('a[href="/generate.html"]').after(video);
     }
+    if (!nav.querySelector('a[href="/audio.html"]')) {
+      const audio = document.createElement('a'); audio.href = '/audio.html'; audio.textContent = 'Music & Sound'; nav.append(audio);
+    }
     // Keep the same navigation order regardless of the page's initial markup.
     const workspaceOrder = [
       '/generate.html', '/photo-tools.html', '/video.html', '/library.html',
-      '/slideshow.html', '/shared-images.html', '/admin.html'
+      '/slideshow.html', '/audio.html', '/shared-images.html', '/admin.html'
     ];
     for (const href of workspaceOrder) {
       const link = nav.querySelector(`a[href="${href}"]`);
@@ -115,6 +118,7 @@
       '/photo-tools.html': ['Restore', 'Khôi phục'],
       '/generate.html': ['Generate', 'Tạo ảnh'],
       '/video.html': ['Video', 'Tạo video'],
+      '/audio.html': ['Music & Sound', 'Nhạc & âm thanh'],
       '/library.html': ['Library', 'Thư viện'],
       '/shared-images.html': ['Shared Images', 'Ảnh chia sẻ'], '/slideshow.html': ['Slide Show', 'Trình chiếu'],
       '/admin.html': ['Administration', 'Quản trị']
@@ -125,6 +129,7 @@
       '/photo-tools.html': 'M4 20l12-12M14 4l1-3 1 3 3 1-3 1-1 3-1-3-3-1ZM5 6l1-3 1 3 3 1-3 1-1 3-1-3-3-1Z',
       '/generate.html': 'M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z',
       '/video.html': 'M3 5h12v14H3ZM15 10l6-4v12l-6-4Z',
+      '/audio.html': 'M9 18V5l12-2v13M9 8l12-2M6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM18 13a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
       '/library.html': 'M3 5h6l2 2h10v13H3ZM5 5V3h6l2 2h6M7 12h10M7 16h6',
       '/shared-images.html': 'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM8.6 10.5l6.8-4M8.6 13.5l6.8 4',
       '/slideshow.html': 'M3 3h18M4 3v13h16V3M12 16v5M8 21l4-3 4 3M10 7l5 3-5 3Z',
@@ -151,6 +156,7 @@
         '/your-images.html': ['Your creative library', 'Thư viện sáng tạo của bạn', 'Every memory. Every version. All in one place.', 'Mọi kỷ niệm, mọi phiên bản, trong một thư viện.'],
         '/generate.html': ['Create something new', 'Sáng tạo ảnh mới', 'Create from a prompt, with an optional reference photo.', 'Tạo ảnh từ mô tả, có thể thêm ảnh tham chiếu.'],
         '/video.html': ['Bring an idea to life', 'Biến ý tưởng thành chuyển động', 'Create a short video from a prompt or animate a photo.', 'Tạo video ngắn từ mô tả hoặc tạo chuyển động cho ảnh.'],
+        '/audio.html': ['Give your story a soundtrack', 'Thêm âm nhạc cho câu chuyện', 'Create songs, instrumental music, and sounds on your AI server.', 'Tạo bài hát, nhạc không lời và âm thanh trên máy chủ AI của bạn.'],
         '/library.html': ['Your image library', 'Thư viện ảnh của bạn', 'Your uploaded photos, restorations, and creations, together.', 'Ảnh tải lên, ảnh khôi phục và ảnh sáng tạo, trong một thư viện.'],
         '/photo-tools.html': ['Restore your photos', 'Khôi phục ảnh của bạn', 'Enhance, restore, and prepare your photos in one place.', 'Nâng cấp, khôi phục và chuẩn bị ảnh tại một nơi.'],
         '/shared-images.html': ['A little inspiration, shared', 'Cùng chia sẻ cảm hứng', 'Explore photos from your community.', 'Khám phá ảnh từ cộng đồng.'],

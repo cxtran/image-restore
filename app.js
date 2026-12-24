@@ -109,6 +109,9 @@ function getAssetVersion() {
     'video.html',
     'video.js',
     'video.css',
+    'audio.html',
+    'audio.js',
+    'audio.css',
     'generate.css',
     'library.css',
     'library-ui.js',
@@ -156,6 +159,7 @@ app.get('/your-images.html', (req, res) => res.redirect(302, `/library.html${req
 app.get('/library.html', serveTemplateWithVersion(path.join(publicDir, 'library.html'), 'Failed to load library'));
 app.get('/generate.html', serveTemplateWithVersion(path.join(publicDir, 'generate.html'), 'Failed to load image generation'));
 app.get('/video.html', serveTemplateWithVersion(path.join(publicDir, 'video.html'), 'Failed to load video generation'));
+app.get('/audio.html', serveTemplateWithVersion(path.join(publicDir, 'audio.html'), 'Failed to load music and sound'));
 app.get('/photo-tools.html', serveTemplateWithVersion(yourImagesTemplatePath, 'Failed to load photo tools', html =>
   html.replace('<body class="page-your">', '<body class="page-your page-photo-tools">')
     .replace('<title>Photo Studio</title>', '<title>Restore image · Photo Studio</title>')));
@@ -170,6 +174,7 @@ app.use('/api/auth', require('./routes/auth'));
 app.use('/api/images', require('./routes/images'));
 app.use('/api/generations', require('./routes/generations'));
 app.use('/api/videos', require('./routes/videos'));
+app.use('/api/audio', require('./routes/audio'));
 app.use('/api/batches', require('./routes/batches'));
 app.use('/api/reviews', require('./routes/reviews'));
 app.use('/api/admin', require('./routes/admin'));
@@ -291,6 +296,15 @@ async function ensureVideoGenerationsTable() {
 
 async function bootstrap() {
   try {
+    await db.query(`CREATE TABLE IF NOT EXISTS audio_generations (
+      id CHAR(36) PRIMARY KEY, user_id INT NOT NULL, request_key CHAR(36) NOT NULL,
+      state VARCHAR(20) NOT NULL DEFAULT 'pending', config_json JSON NOT NULL,
+      share_token CHAR(64) NULL, error TEXT NULL, submitted_at TIMESTAMP NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_audio_request (user_id, request_key), UNIQUE KEY uq_audio_share (share_token),
+      INDEX idx_audio_user (user_id, created_at), INDEX idx_audio_state (state, created_at),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )`);
     await ensureRoleColumn();
     await ensureForcePasswordColumn();
     await ensureImageSharedColumn();

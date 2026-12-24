@@ -35,17 +35,22 @@ const upload = multer({ storage, fileFilter });
 
 exports.uploadMusicMiddleware = upload.single('music');
 
-exports.listMusic = async (_req, res) => {
+exports.listMusic = async (req, res) => {
   try {
     const files = fs.readdirSync(mediaDir, { withFileTypes: true })
       .filter((e) => e.isFile())
       .map((e) => e.name)
       .filter((name) => allowedExt.has(path.extname(name).toLowerCase()))
       .sort((a, b) => a.localeCompare(b));
-    return res.json(files.map((name) => ({
+    const [generated] = await db.query("SELECT id, config_json FROM audio_generations WHERE user_id = ? AND state = 'saved' ORDER BY created_at DESC LIMIT 100", [req.user.id]);
+    const tracks = generated.map(row => {
+      const config = typeof row.config_json === 'string' ? JSON.parse(row.config_json) : row.config_json;
+      return { name: config.title, audio_id: row.id, url: `/api/audio/${row.id}/file` };
+    });
+    return res.json([...tracks, ...files.map((name) => ({
       name,
       url: `/media/${encodeURIComponent(name)}`
-    })));
+    }))]);
   } catch (error) {
     return res.status(500).json({ message: 'Failed to load music list', error: error.message });
   }
@@ -85,6 +90,7 @@ function sanitizeConfig(input) {
     .filter((m) => m && typeof m === 'object' && String(m.url || '').trim())
     .map((m) => ({
       name: String(m.name || ''),
+      ...(typeof m.audio_id === 'string' && /^[a-f0-9-]{36}$/i.test(m.audio_id) ? { audio_id: m.audio_id } : {}),
       url: String(m.url || '')
     })) : [];
   return {
@@ -190,6 +196,7 @@ exports.getPublicSlideshow = async (req,res) => {
     const parsed=typeof row.config_json==='string'?JSON.parse(row.config_json):row.config_json;
     const config=sanitizeConfig(parsed);config.name=String(row.name||config.name);
     config.slides=config.slides.map(({path,thumbnail_path,name,caption})=>({path,thumbnail_path,name,caption}));
+    config.music=config.music.map(({name,url})=>({name,url}));
     delete config.cover;
     res.set('Cache-Control','no-store');
     return res.json({config});

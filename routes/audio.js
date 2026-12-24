@@ -1,0 +1,14 @@
+const router = require('express').Router();
+const { verifyToken } = require('../middlewares/authMiddleware');
+const audio = require('../controllers/audioController').createAudioController();
+router.get('/listen/:token', audio.publicFile);
+router.use(verifyToken);
+router.get('/models', audio.models);
+router.post('/lyrics', require('../controllers/audioLyricsController').createAudioLyricsController());
+router.get('/', audio.list);
+router.post('/', audio.start);
+router.get('/:id/file', audio.file);
+router.get('/:id/download', audio.download);
+router.post('/:id/share', audio.share);
+router.delete('/:id', audio.remove);
+module.exports = router;

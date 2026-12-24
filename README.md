@@ -194,6 +194,8 @@ become library versions while preserving each original. See
 - Image deletion completion no longer shows a popup notification.
 
 ## Local setup
+Music & Sound now supports remote ACE-Step 1.5 song/instrumental creation and Stable Audio Open effects/ambience, with editable AI-assisted lyrics, private previews/downloads, and explicit slideshow use. See [audio setup and behavior](deploy/audio.md).
+
 1. `cp .env.example .env`
 2. Create MySQL/MariaDB database and run `scripts/create_tables.sql`
 3. `npm install`

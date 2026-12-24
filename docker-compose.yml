@@ -17,6 +17,7 @@ services:
       DB_NAME: ${DB_NAME:-image_restore}
       ESRGAN_URL: ${ESRGAN_URL:-}
       COMFYUI_URL: ${COMFYUI_URL:-https://comfyui.photokia.com}
+      AUDIO_COMFYUI_URL: ${AUDIO_COMFYUI_URL:-}
       REALESRGAN_CMD: ${REALESRGAN_CMD:-}
       GFPGAN_CMD: ${GFPGAN_CMD:-}
       DEOLDIFY_CMD: ${DEOLDIFY_CMD:-}

@@ -257,16 +257,22 @@ function renderAvailable() {
 function renderMusic() {
   if (!musicGridEl) return;
   musicGridEl.innerHTML = '';
-  const selectedSet = new Set(state.selectedMusic.map((x) => x.name));
+  const trackKey = track => track.audio_id || track.url;
+  const selectedSet = new Set(state.selectedMusic.map(trackKey));
   state.music.forEach((track) => {
     const tile = document.createElement('button');
     tile.type = 'button';
-    tile.className = `music-tile ${selectedSet.has(track.name) ? 'selected' : ''}`;
-    tile.textContent = track.name;
-    tile.addEventListener('click', () => {
-      const idx = state.selectedMusic.findIndex((x) => x.name === track.name);
+    tile.className = `music-tile ${selectedSet.has(trackKey(track)) ? 'selected' : ''}`;
+    tile.textContent = `${track.audio_id ? '✦ ' : ''}${track.name}`;
+    tile.setAttribute('aria-pressed', String(selectedSet.has(trackKey(track))));
+    tile.addEventListener('click', async () => {
+      const idx = state.selectedMusic.findIndex((x) => trackKey(x) === trackKey(track));
       if (idx >= 0) state.selectedMusic.splice(idx, 1);
-      else state.selectedMusic.push(track);
+      else {
+        tile.disabled = true;
+        try { state.selectedMusic.push(track.audio_id ? await api(`/api/audio/${track.audio_id}/share`, { method: 'POST' }) : track); }
+        catch (error) { log(error.message); tile.disabled = false; return; }
+      }
       renderMusic();
     });
     musicGridEl.appendChild(tile);
@@ -495,7 +501,7 @@ async function loadMySlides() {
 
 async function loadMusic() {
   state.music = await api('/api/slideshow/music');
-  state.selectedMusic = state.selectedMusic.filter((x) => state.music.some((m) => m.name === x.name));
+  state.selectedMusic = state.selectedMusic.filter((x) => state.music.some((m) => x.audio_id ? m.audio_id === x.audio_id : m.url === x.url));
 }
 
 async function loadPrivateShows() {
@@ -809,5 +815,14 @@ requireLogin()
     renderPrivateList();
     closeCreateModal();
     log('');
+    const audioId = new URLSearchParams(location.search).get('audio');
+    if (audioId) {
+      const track = state.music.find(item => item.audio_id === audioId);
+      if (track) {
+        openCreateModal();
+        try { state.selectedMusic = [await api(`/api/audio/${encodeURIComponent(audioId)}/share`, { method: 'POST' })]; renderMusic(); log('Your audio is selected. Add photos and save your slideshow.'); }
+        catch (error) { log(error.message); }
+      } else log('That audio is not available in your account.');
+    }
   })
   .catch(() => {});

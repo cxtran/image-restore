@@ -91,3 +91,13 @@ CREATE TABLE IF NOT EXISTS private_slideshows (
 
 ALTER TABLE images ADD COLUMN IF NOT EXISTS is_favorite TINYINT(1) NOT NULL DEFAULT 0;
 ALTER TABLE images ADD COLUMN IF NOT EXISTS deleted_at DATETIME NULL;
+
+CREATE TABLE IF NOT EXISTS audio_generations (
+  id CHAR(36) PRIMARY KEY, user_id INT NOT NULL, request_key CHAR(36) NOT NULL,
+  state VARCHAR(20) NOT NULL DEFAULT 'pending', config_json JSON NOT NULL,
+  share_token CHAR(64) NULL, error TEXT NULL, submitted_at TIMESTAMP NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_audio_request (user_id, request_key), UNIQUE KEY uq_audio_share (share_token),
+  INDEX idx_audio_user (user_id, created_at), INDEX idx_audio_state (state, created_at),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
