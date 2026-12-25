@@ -21,7 +21,7 @@ let currentLang = (() => {
 
 const i18n = {
   en: {
-    adminTitle: 'Admin - Photo Studio',
+    adminTitle: 'Admin - Photokia Creative',
     language: 'Language',
     administration: 'Administration',
     adminHeroSubtitle: 'Manage users, roles, and all images on the server.',
@@ -65,7 +65,7 @@ const i18n = {
     passwordReset: 'Password reset for user {userId}.'
   },
   vi: {
-    adminTitle: 'Quản trị - Photo Studio',
+    adminTitle: 'Quản trị - Photokia Creative',
     language: 'Ngôn ngữ',
     administration: 'Quản trị',
     adminHeroSubtitle: 'Quản lý người dùng, vai trò và toàn bộ ảnh trên máy chủ.',

@@ -22,7 +22,7 @@ function createSlideshowEmail({env=process.env,createTransport=nodemailer.create
     close(){transporter?.close?.();},
     async send({id,name,to,subject,message}){
       const config=configuration();if(!config)throw Object.assign(new Error('Email sending is unavailable'),{code:'MAIL_UNCONFIGURED'});
-      const url=link(id),senderName=String(env.MAIL_FROM_NAME||'Photo Studio').replace(/[\r\n]+/g,' ').slice(0,100);
+      const url=link(id),senderName=String(env.MAIL_FROM_NAME||'Photokia Creative').replace(/[\r\n]+/g,' ').slice(0,100);
       const {text,html}=buildSlideshowEmail({name,url,message,brandName:senderName});
       const result=await transport(config).sendMail({from:{name:senderName,address:config.from},to,subject,text,html,disableFileAccess:true,disableUrlAccess:true});
       if(!result.accepted?.length)throw Object.assign(new Error('Recipient was not accepted'),{code:'MAIL_NOT_ACCEPTED'});

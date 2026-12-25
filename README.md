@@ -1,4 +1,4 @@
-# Photo Studio
+# Photokia Creative
 
 Create new images from text, enhance existing photos, and restore older photographs.
 Accounts accept ordinary usernames or existing email addresses for registration,

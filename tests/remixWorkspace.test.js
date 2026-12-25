@@ -1,0 +1,29 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('fs/promises'),path=require('path'),os=require('os');
+const {createRemixController}=require('../controllers/remixController');
+const response=()=>({code:200,status(n){this.code=n;return this;},json(body){this.body=body;return this;},set(){return this;},type(){return this;},sendFile(file){this.file=file;return this;}});
+test('remix projects save without audio and enforce upload consent, ownership, source preservation and scoped deletion',async t=>{
+  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'remix-workspace-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));const rows=new Map();let seconds=20,active=0;
+  const db={query:async(sql,args)=>{
+    if(sql.startsWith('SELECT COUNT')||sql.startsWith('SELECT (SELECT COUNT'))return [[{count:sql.includes('audio_remix_transcriptions')?active:rows.size}]];
+    if(sql.startsWith('SELECT *'))return [[...rows.values()].filter(row=>sql.includes('id = ? AND user_id')?row.id===args[0]&&row.user_id===args[1]:row.user_id===args[0])];
+    if(sql.startsWith('INSERT')){rows.set(args[0],{id:args[0],user_id:args[1],name:args[2],config_json:JSON.parse(args[3])});return [{}];}
+    if(sql.startsWith('UPDATE')&&sql.includes('JSON_MERGE_PATCH')){const row=rows.get(args[2]);row.name=args[0];row.config_json={...row.config_json,...JSON.parse(args[1])};return [{}];}
+    if(sql.startsWith('UPDATE')&&sql.includes('JSON_SET')){const row=rows.get(args[2]);row.config_json.tracks[args[0].split('.').pop()]=JSON.parse(args[1]);return [{}];}
+    if(sql.startsWith('DELETE')){rows.delete(args[0]);return [{}];}throw new Error(sql);
+  }};
+  const controller=createRemixController({db,directory,execute:async(_bin,args)=>{assert.ok(args.includes('-protocol_whitelist'));return {stdout:JSON.stringify({format:{duration:seconds},streams:[{codec_type:'audio'}]})};}});
+  const invoke=async(action,body={},params={},user=1,file)=>{const r=response();await controller[action]({body,params,user:{id:user},file},r);return r;};
+  const project=(await invoke('create',{name:'Acoustic arrangement',brief:'Keep the singing unchanged.'})).body;
+  assert.deepEqual(project.tracks,{});assert.equal(project.preserve_melody,true);
+  assert.equal((await invoke('update',{name:'Not mine'},{id:project.id},2)).code,404);
+  const file={buffer:Buffer.from('RIFF0000WAVEfixture'),originalname:'My song.wav'},params={id:project.id,slot:'source'};
+  assert.equal((await invoke('upload',{consent:'false'},params,1,file)).code,422);
+  assert.equal((await invoke('upload',{consent:'true'},params,2,file)).code,404);
+  seconds=900;assert.equal((await invoke('upload',{consent:'true'},params,1,file)).code,422);seconds=20;
+  const uploaded=await invoke('upload',{consent:'true'},params,1,file);assert.equal(uploaded.code,201);assert.equal(uploaded.body.tracks.source.seconds,20);
+  active=1;assert.equal((await invoke('upload',{consent:'true'},params,1,file)).code,409);assert.equal((await invoke('remove',{}, {id:project.id})).code,409);active=0;
+  assert.equal((await invoke('file',{},params,2)).code,404);assert.ok((await invoke('file',{},params)).file.startsWith(directory));
+  const updated=await invoke('update',{name:'Revised brief',brief:'Simpler backing',preserve_melody:false},{id:project.id});assert.equal(updated.body.preserve_melody,true);assert.ok(updated.body.tracks.source);assert.deepEqual(file.buffer,Buffer.from('RIFF0000WAVEfixture'));
+  assert.equal((await invoke('remove',{}, {id:'../../other'})).code,404);assert.equal((await invoke('remove',{}, {id:project.id},2)).code,404);
+  assert.equal((await invoke('remove',{}, {id:project.id})).code,200);assert.equal(rows.size,0);assert.equal((await fs.readdir(directory)).length,0);
+});

@@ -15,9 +15,9 @@ let currentLang = (() => {
 
 const i18n = {
   en: {
-    title: 'Photo Studio - Login',
-    heroTitle: 'Photo Studio',
-    heroSubtitle: 'Sign in to generate, enhance, and restore images with AI.',
+    title: 'Photokia Creative - Login',
+    heroTitle: 'Photokia Creative',
+    heroSubtitle: 'Sign in to create photos, video, music and sound.',
     language: 'Language',
     loginTitle: 'Login',
     login: 'Login',
@@ -28,9 +28,9 @@ const i18n = {
     loginFailed: 'Login failed. Check your username and password, then try again.'
   },
   vi: {
-    title: 'Photo Studio - Dang nhap',
-    heroTitle: 'Photo Studio',
-    heroSubtitle: 'Đăng nhập để tải lên và nâng cấp ảnh bằng AI.',
+    title: 'Photokia Creative - Dang nhap',
+    heroTitle: 'Photokia Creative',
+    heroSubtitle: 'Đăng nhập để sáng tạo ảnh, video, âm nhạc và âm thanh.',
     language: 'Ngon ngu',
     loginTitle: 'Dang nhap',
     login: 'Dang nhap',

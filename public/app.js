@@ -66,7 +66,7 @@ state.albumFilter = (() => {
 
 const i18n = {
   en: {
-    title: 'Photo Studio',
+    title: 'Photokia Creative',
     language: 'Language',
     account: 'Account',
     register: 'Register',
@@ -205,7 +205,7 @@ const i18n = {
     heroSubtitle: 'Generate new images, enhance your photos, and restore memories.'
   },
   vi: {
-    title: 'Photo Studio',
+    title: 'Photokia Creative',
     language: 'Ngôn ngữ',
     account: 'Tài khoản',
     register: 'Đăng ký',

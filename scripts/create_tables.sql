@@ -92,6 +92,55 @@ CREATE TABLE IF NOT EXISTS private_slideshows (
 ALTER TABLE images ADD COLUMN IF NOT EXISTS is_favorite TINYINT(1) NOT NULL DEFAULT 0;
 ALTER TABLE images ADD COLUMN IF NOT EXISTS deleted_at DATETIME NULL;
 
+CREATE TABLE IF NOT EXISTS audio_remix_projects (
+  id CHAR(36) PRIMARY KEY, user_id INT NOT NULL, name VARCHAR(120) NOT NULL,
+  config_json JSON NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_remix_user (user_id), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS audio_voice_references (
+  id CHAR(36) PRIMARY KEY, user_id INT NOT NULL, name VARCHAR(80) NOT NULL,
+  seconds FLOAT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_voice_user (user_id), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS audio_remix_transcriptions (
+  id CHAR(36) PRIMARY KEY, user_id INT NOT NULL, project_id CHAR(36) NOT NULL,
+  request_key CHAR(36) NOT NULL, state VARCHAR(20) NOT NULL DEFAULT 'pending',
+  source_slot VARCHAR(16) NOT NULL, source_file VARCHAR(80) NOT NULL, source_name VARCHAR(160) NOT NULL,
+  language VARCHAR(12) NOT NULL, result_json JSON NULL, error TEXT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, submitted_at TIMESTAMP NULL,
+  UNIQUE KEY uq_transcription_request (user_id,request_key), INDEX idx_transcription_state (state),
+  INDEX idx_transcription_project (project_id,created_at),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (project_id) REFERENCES audio_remix_projects(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS audio_remix_separations (
+  id CHAR(36) PRIMARY KEY, user_id INT NOT NULL, project_id CHAR(36) NOT NULL,
+  request_key CHAR(36) NOT NULL, state VARCHAR(20) NOT NULL DEFAULT 'pending',
+  source_slot VARCHAR(16) NOT NULL, source_file VARCHAR(80) NOT NULL, source_name VARCHAR(160) NOT NULL,
+  result_json JSON NULL, error TEXT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, submitted_at TIMESTAMP NULL,
+  UNIQUE KEY uq_separation_request (user_id,request_key), INDEX idx_separation_state (state),
+  INDEX idx_separation_project (project_id,created_at),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (project_id) REFERENCES audio_remix_projects(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS audio_remix_arrangements (
+  id CHAR(36) PRIMARY KEY, user_id INT NOT NULL, project_id CHAR(36) NOT NULL,
+  request_key CHAR(36) NOT NULL, state VARCHAR(20) NOT NULL DEFAULT 'pending',
+  source_slot VARCHAR(16) NOT NULL, source_file VARCHAR(80) NOT NULL, source_name VARCHAR(160) NOT NULL,
+  config_json JSON NOT NULL, result_json JSON NULL, error TEXT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, submitted_at TIMESTAMP NULL,
+  UNIQUE KEY uq_arrangement_request (user_id,request_key), INDEX idx_arrangement_state (state),
+  INDEX idx_arrangement_project (project_id,created_at),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (project_id) REFERENCES audio_remix_projects(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS audio_generations (
   id CHAR(36) PRIMARY KEY, user_id INT NOT NULL, request_key CHAR(36) NOT NULL,
   state VARCHAR(20) NOT NULL DEFAULT 'pending', config_json JSON NOT NULL,

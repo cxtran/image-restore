@@ -42,7 +42,7 @@
     document.body.classList.add('photo-studio');
     const brand = document.createElement('a');
     brand.href = '/library.html'; brand.className = 'site-brand';
-    brand.innerHTML = '<span class="site-brand-mark" aria-hidden="true">✳</span><span>Photo Studio<small>CREATE · ENHANCE · RESTORE</small></span>';
+    brand.innerHTML = '<span class="site-brand-mark" aria-hidden="true">✳</span><span>Photokia Creative<small>CREATE · RESTORE · REMIX</small></span>';
     nav.prepend(brand);
     const navCaption = document.createElement('span'); navCaption.className = 'site-nav-caption';
     navCaption.textContent = 'WORKSPACE'; brand.after(navCaption);
@@ -110,8 +110,8 @@
     const footer = document.createElement('footer'); footer.className = 'site-footer';
     shell.append(footer);
     const labels = {
-      en: ['AI image creation', 'Create. Enhance. Restore.', 'Skip to content', 'Language', 'Theme'],
-      vi: ['Sáng tạo ảnh bằng AI', 'Tạo ảnh. Nâng cấp. Khôi phục.', 'Đến nội dung chính', 'Ngôn ngữ', 'Giao diện']
+      en: ['Creative media workspace', 'Create. Restore. Remix.', 'Skip to content', 'Language', 'Theme'],
+      vi: ['Không gian sáng tạo đa phương tiện', 'Sáng tạo. Khôi phục. Phối lại.', 'Đến nội dung chính', 'Ngôn ngữ', 'Giao diện']
     };
     const links = {
       '/login.html': ['Sign in', 'Đăng nhập'], '/your-images.html': ['Your Images', 'Ảnh của bạn'],
@@ -156,13 +156,14 @@
         '/your-images.html': ['Your creative library', 'Thư viện sáng tạo của bạn', 'Every memory. Every version. All in one place.', 'Mọi kỷ niệm, mọi phiên bản, trong một thư viện.'],
         '/generate.html': ['Create something new', 'Sáng tạo ảnh mới', 'Create from a prompt, with an optional reference photo.', 'Tạo ảnh từ mô tả, có thể thêm ảnh tham chiếu.'],
         '/video.html': ['Bring an idea to life', 'Biến ý tưởng thành chuyển động', 'Create a short video from a prompt or animate a photo.', 'Tạo video ngắn từ mô tả hoặc tạo chuyển động cho ảnh.'],
-        '/audio.html': ['Give your story a soundtrack', 'Thêm âm nhạc cho câu chuyện', 'Create songs, instrumental music, and sounds on your AI server.', 'Tạo bài hát, nhạc không lời và âm thanh trên máy chủ AI của bạn.'],
+        '/audio.html': ['Music & Sound', 'Nhạc & âm thanh', 'Create something new, or work with a song you already have.', 'Sáng tạo âm thanh mới hoặc xử lý bài hát có sẵn.'],
+        '/remix.html': ['Song workspace', 'Không gian bài hát', 'Rearrange music, separate vocals, and extract lyrics from your song.', 'Phối lại nhạc, tách giọng hát và trích xuất lời từ bài hát của bạn.'],
         '/library.html': ['Your image library', 'Thư viện ảnh của bạn', 'Your uploaded photos, restorations, and creations, together.', 'Ảnh tải lên, ảnh khôi phục và ảnh sáng tạo, trong một thư viện.'],
         '/photo-tools.html': ['Restore your photos', 'Khôi phục ảnh của bạn', 'Enhance, restore, and prepare your photos in one place.', 'Nâng cấp, khôi phục và chuẩn bị ảnh tại một nơi.'],
         '/shared-images.html': ['A little inspiration, shared', 'Cùng chia sẻ cảm hứng', 'Explore photos from your community.', 'Khám phá ảnh từ cộng đồng.'],
         '/slideshow.html': ['Your memories, in motion', 'Kỷ niệm của bạn, trong từng khung hình', 'Create a slideshow worth coming back to.', 'Tạo trình chiếu cho những kỷ niệm đáng nhớ.'],
         '/admin.html': ['Studio administration', 'Quản trị studio', 'Manage your workspace.', 'Quản lý không gian làm việc.'],
-        '/login.html': ['Your ideas. Your images.', 'Ý tưởng của bạn. Hình ảnh của bạn.', 'Generate new images, enhance your photos, and restore memories.', 'Tạo ảnh mới, nâng cấp ảnh và khôi phục kỷ niệm.']
+        '/login.html': ['Your ideas. Every medium.', 'Ý tưởng của bạn. Sáng tạo không giới hạn.', 'Create photos, video, music and sound in one workspace.', 'Sáng tạo ảnh, video, âm nhạc và âm thanh tại một nơi.']
       };
       const heading = headings[path];
       if (heading) {
@@ -170,7 +171,7 @@
         if (title) title.textContent = heading[vi ? 1 : 0];
         if (subtitle) subtitle.textContent = heading[vi ? 3 : 2];
       }
-      eyebrow.textContent = text[0]; footer.textContent = 'Photo Studio · ' + text[1]; skip.textContent = text[2];
+      eyebrow.textContent = text[0]; footer.textContent = 'Photokia Creative · ' + text[1]; skip.textContent = text[2];
       nav.setAttribute('aria-label', vi ? 'Điều hướng chính' : 'Main navigation');
       navCaption.textContent = vi ? 'KHÔNG GIAN LÀM VIỆC' : 'WORKSPACE';
       nav.querySelectorAll('a').forEach(link => { if (link === brand) return; const label = links[link.getAttribute('href')]; if (label) (link.querySelector('.site-nav-label') || link).textContent = label[vi ? 1 : 0]; if (link.getAttribute('href') === '/photo-tools.html') link.title = vi ? 'Khôi phục ảnh' : 'Restore photos'; });

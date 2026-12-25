@@ -19,6 +19,10 @@ Files and metadata are private by default. **Use in a slideshow** (or selecting 
 
 Validation:
 
+Voice references: Song mode can save up to 20 account-owned samples (3–60 seconds, 25 MB maximum). WAV, MP3, M4A, OGG and FLAC are decoded with the existing FFmpeg installation and normalized to stereo 48 kHz WAV under persistent `data/voice-references`. Startup creates `audio_voice_references`; back it up along with these files. Upload requires permission confirmation. Preview/list/remove endpoints require ownership. Removal is blocked while an active song uses the sample. Songs keep the selected reference ID for reuse; removing a sample leaves existing generated songs untouched.
+
+On explicit song creation the app copies the selected sample to ComfyUI's input directory under a random job-specific filename, then uses LoadAudio → VAEEncodeAudio → ReferenceTimbreAudio to condition ACE-Step 1.5, with audio-code generation disabled as recommended by the installed node. This guides timbre, not guaranteed voice cloning. The configured ComfyUI server can retain its input copies; removing a sample from the app does not remove those copies. Keep that server restricted to trusted users. No other saved recording is used automatically.
+
 ```
 npm test
 node scripts/test-audio-ui.cjs

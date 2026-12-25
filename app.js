@@ -112,6 +112,8 @@ function getAssetVersion() {
     'audio.html',
     'audio.js',
     'audio.css',
+    'remix.html', 'remix.js', 'remix.css',
+    'music-workspace.css', 'music-workspace.js',
     'generate.css',
     'library.css',
     'library-ui.js',
@@ -160,9 +162,10 @@ app.get('/library.html', serveTemplateWithVersion(path.join(publicDir, 'library.
 app.get('/generate.html', serveTemplateWithVersion(path.join(publicDir, 'generate.html'), 'Failed to load image generation'));
 app.get('/video.html', serveTemplateWithVersion(path.join(publicDir, 'video.html'), 'Failed to load video generation'));
 app.get('/audio.html', serveTemplateWithVersion(path.join(publicDir, 'audio.html'), 'Failed to load music and sound'));
+app.get('/remix.html', serveTemplateWithVersion(path.join(publicDir, 'remix.html'), 'Failed to load remix workspace'));
 app.get('/photo-tools.html', serveTemplateWithVersion(yourImagesTemplatePath, 'Failed to load photo tools', html =>
   html.replace('<body class="page-your">', '<body class="page-your page-photo-tools">')
-    .replace('<title>Photo Studio</title>', '<title>Restore image · Photo Studio</title>')));
+    .replace('<title>Photokia Creative</title>', '<title>Restore image · Photokia Creative</title>')));
 app.get('/shared-images.html', serveSharedImagesWithVersion);
 app.get('/slideshow.html', serveSlideshowWithVersion);
 app.get('/slideshow-player.html', serveSlideshowPlayerWithVersion);
@@ -296,6 +299,50 @@ async function ensureVideoGenerationsTable() {
 
 async function bootstrap() {
   try {
+    await db.query(`CREATE TABLE IF NOT EXISTS audio_remix_projects (
+      id CHAR(36) PRIMARY KEY, user_id INT NOT NULL, name VARCHAR(120) NOT NULL,
+      config_json JSON NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX idx_remix_user (user_id), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )`);
+    await db.query(`CREATE TABLE IF NOT EXISTS audio_remix_transcriptions (
+      id CHAR(36) PRIMARY KEY, user_id INT NOT NULL, project_id CHAR(36) NOT NULL,
+      request_key CHAR(36) NOT NULL, state VARCHAR(20) NOT NULL DEFAULT 'pending',
+      source_slot VARCHAR(16) NOT NULL, source_file VARCHAR(80) NOT NULL, source_name VARCHAR(160) NOT NULL,
+      language VARCHAR(12) NOT NULL, result_json JSON NULL, error TEXT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, submitted_at TIMESTAMP NULL,
+      UNIQUE KEY uq_transcription_request (user_id,request_key), INDEX idx_transcription_state (state),
+      INDEX idx_transcription_project (project_id,created_at),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (project_id) REFERENCES audio_remix_projects(id) ON DELETE CASCADE
+    )`);
+    await db.query(`CREATE TABLE IF NOT EXISTS audio_remix_separations (
+      id CHAR(36) PRIMARY KEY, user_id INT NOT NULL, project_id CHAR(36) NOT NULL,
+      request_key CHAR(36) NOT NULL, state VARCHAR(20) NOT NULL DEFAULT 'pending',
+      source_slot VARCHAR(16) NOT NULL, source_file VARCHAR(80) NOT NULL, source_name VARCHAR(160) NOT NULL,
+      result_json JSON NULL, error TEXT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, submitted_at TIMESTAMP NULL,
+      UNIQUE KEY uq_separation_request (user_id,request_key), INDEX idx_separation_state (state),
+      INDEX idx_separation_project (project_id,created_at),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (project_id) REFERENCES audio_remix_projects(id) ON DELETE CASCADE
+    )`);
+    await db.query(`CREATE TABLE IF NOT EXISTS audio_remix_arrangements (
+      id CHAR(36) PRIMARY KEY, user_id INT NOT NULL, project_id CHAR(36) NOT NULL,
+      request_key CHAR(36) NOT NULL, state VARCHAR(20) NOT NULL DEFAULT 'pending',
+      source_slot VARCHAR(16) NOT NULL, source_file VARCHAR(80) NOT NULL, source_name VARCHAR(160) NOT NULL,
+      config_json JSON NOT NULL, result_json JSON NULL, error TEXT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, submitted_at TIMESTAMP NULL,
+      UNIQUE KEY uq_arrangement_request (user_id,request_key), INDEX idx_arrangement_state (state),
+      INDEX idx_arrangement_project (project_id,created_at),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (project_id) REFERENCES audio_remix_projects(id) ON DELETE CASCADE
+    )`);
+    await db.query(`CREATE TABLE IF NOT EXISTS audio_voice_references (
+      id CHAR(36) PRIMARY KEY, user_id INT NOT NULL, name VARCHAR(80) NOT NULL,
+      seconds FLOAT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_voice_user (user_id), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )`);
     await db.query(`CREATE TABLE IF NOT EXISTS audio_generations (
       id CHAR(36) PRIMARY KEY, user_id INT NOT NULL, request_key CHAR(36) NOT NULL,
       state VARCHAR(20) NOT NULL DEFAULT 'pending', config_json JSON NOT NULL,
@@ -321,7 +368,7 @@ async function bootstrap() {
     await ensureVideoGenerationsTable();
     await ensurePrivateSlideshowsTable();
     server.listen(PORT, () => {
-      console.log(`Photo Studio running on port ${PORT}`);
+      console.log(`Photokia Creative running on port ${PORT}`);
     });
   } catch (error) {
     console.error('Startup failed:', error.message);

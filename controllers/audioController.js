@@ -21,13 +21,15 @@ function validate(body = {}) {
   if (!model || !Number.isInteger(seconds) || seconds < (model.id === 'ace-step-1.5' ? 10 : 1) || seconds > model.max_seconds) throw fail(400, 'Choose a valid audio type and duration: music 10–180 seconds; sound 1–47 seconds.');
   if (body.kind === 'song' && !lyrics) throw fail(400, 'Add your lyrics, or choose Instrumental.');
   if (!Number.isInteger(bpm) || bpm < 40 || bpm > 240 || !languages.includes(language) || !keys.includes(key)) throw fail(400, 'Choose a tempo from 40–240 BPM, a supported language, and a musical key.');
-  return { title: title || prompt.slice(0, 80), prompt, lyrics: body.kind === 'song' ? lyrics : '', kind: body.kind, model: model.id, seconds, bpm, language, key };
+  if(body.voice_reference_id && (body.kind!=='song'||!uuid(body.voice_reference_id)))throw fail(400,'Choose a saved voice reference for Song mode.');
+  return { title: title || prompt.slice(0, 80), prompt, lyrics: body.kind === 'song' ? lyrics : '', kind: body.kind, model: model.id, seconds, bpm, language, key, ...require('../utils/vocalStyle').validateVocalStyle(body), ...(body.voice_reference_id?{voice_reference_id:body.voice_reference_id}:{}) };
 }
 function createAudioController(deps = {}) {
   const db = deps.db || require('../db');
   const api = deps.client || require('axios').create({ baseURL: process.env.AUDIO_COMFYUI_URL || process.env.COMFYUI_URL || 'https://comfyui.photokia.com', timeout: 30000 });
   const directory = path.resolve(deps.directory || './data/generated-audio');
   const busy = new Map();
+  const voices=deps.voices||require('../services/voiceReferences').createVoiceReferences({db});
   let inventory, inventoryExpiry = 0;
   const wrap = fn => async (req, res) => {
     try { return await fn(req, res); }
@@ -77,9 +79,12 @@ function createAudioController(deps = {}) {
       const [claim] = await db.query("UPDATE audio_generations SET state = 'queued', submitted_at = CURRENT_TIMESTAMP WHERE id = ? AND state = 'pending'", [row.id]);
       if (!claim.affectedRows) return owned(row.id, row.user_id);
       try {
-        const result = await api.post('/prompt', { prompt_id: row.id, client_id: row.id, prompt: buildAudioWorkflow(config(row), row.id) });
+        const settings=config(row);
+        const referenceAudio=settings.voice_reference_id?await voices.sendToComfy(settings.voice_reference_id,row.user_id,row.id,api):undefined;
+        const result = await api.post('/prompt', { prompt_id: row.id, client_id: row.id, prompt: buildAudioWorkflow({...settings,referenceAudio}, row.id) });
         if (result.data.prompt_id !== row.id) return failed(row, 'The AI server did not retain this request ID. Check its ComfyUI version before starting another generation.');
       } catch (error) {
+        if(error.status) return failed(row,error.message);
         if (error.response?.status >= 400 && error.response.status < 500 && ![408,429].includes(error.response.status)) return failed(row, 'The AI server rejected this workflow. Refresh the model connection and try again.');
         // Reconcile the exact ID through history/queue; no automatic submission retry.
       }
@@ -140,6 +145,10 @@ function createAudioController(deps = {}) {
         return res.json(response(prior));
       }
       if (!(await models()).some(model => model.id === settings.model)) throw fail(503, 'The required audio model is not available on the AI server. Refresh the model connection.');
+      if(settings.voice_reference_id){
+        await voices.owned(settings.voice_reference_id,user);
+        for(const name of ['LoadAudio','VAEEncodeAudio','ReferenceTimbreAudio'])if(!(await api.get(`/object_info/${name}`)).data[name])throw fail(503,'Voice-reference nodes are not available on the AI server.');
+      }
       const id = crypto.randomUUID(); settings.seed = crypto.randomInt(0, 2147483647);
       const connection = await db.getConnection();
       try {

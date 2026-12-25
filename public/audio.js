@@ -12,6 +12,7 @@
   let models = [], tracks = [], ready = false, starting = false, writing = false, refreshing = false, polling = false, timer, draftKey, userId;
   let uncertain = null, previousLyrics = null, deleteTarget = null, deleteFocus = null, loaded = false;
   const cards = new Map();
+  let voiceSamples=[],voiceBusy=false;
   const kind = () => document.querySelector('input[name=kind]:checked').value;
   const active = track => ['pending','queued'].includes(track.state);
   const status = (message, tone = 'info') => { el('audioStatus').textContent = message; el('audioStatus').dataset.tone = tone; };
@@ -35,18 +36,20 @@
   }
   const post = (url, body, timeoutMs) => api(url, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body), timeoutMs });
   function settings() {
-    return { title:el('audioTitle').value.trim(), prompt:el('audioPrompt').value.trim(), lyrics:kind()==='song'?el('audioLyrics').value.trim():'', kind:kind(), seconds:Number(el('audioSeconds').value), bpm:Number(el('audioBpm').value), language:el('audioLanguage').value, key:el('audioKey').value };
+    return { title:el('audioTitle').value.trim(), prompt:el('audioPrompt').value.trim(), lyrics:kind()==='song'?el('audioLyrics').value.trim():'', kind:kind(), seconds:Number(el('audioSeconds').value), bpm:Number(el('audioBpm').value), language:el('audioLanguage').value, key:el('audioKey').value, ...(kind()==='song'?{vocal_range:el('audioVocalRange').value,vocal_tone:el('audioVocalTone').value,vocal_delivery:el('audioVocalDelivery').value,...(el('audioVoiceSelect').value?{voice_reference_id:el('audioVoiceSelect').value}:{})}:{}) };
   }
   function saveDraft() { if (draftKey) storage.set(draftKey,JSON.stringify({ ...settings(), lyrics:el('audioLyrics').value })); }
   function sync() {
     const selected = kind(), musical = ['song','instrumental'].includes(selected), model = models.find(item=>item.kinds.includes(selected));
+    el('audioVocalStyle').hidden = selected !== 'song'; el('audioVoiceReference').hidden = selected !== 'song';
     el('audioLyricsSection').hidden = selected !== 'song'; el('audioLyrics').required = selected === 'song'; el('audioLyrics').disabled = selected !== 'song' || writing || starting;
     el('audioTempoLabel').hidden = !musical; el('audioBpm').disabled = !musical || starting;
     el('audioAdvanced').hidden = !musical; el('audioLanguage').disabled = selected !== 'song' || starting;
+    el('audioLanguageLabel').hidden = selected !== 'song';
     const maximum = musical ? 180 : 47, minimum = musical ? 10 : 1;
     el('audioSeconds').min = String(minimum); el('audioSeconds').max = String(maximum); el('audioDurationLimit').textContent = `${minimum}–${maximum} sec`;
     el('audioModelName').textContent = model?.name || 'Model unavailable';
-    el('audioSubmit').disabled = !ready || !model || starting || writing || tracks.some(active);
+    el('audioSubmit').disabled = !ready || !model || starting || writing || voiceBusy || tracks.some(active);
     el('audioSubmit').textContent = starting ? 'Starting…' : `✦ Create ${selected==='effect'?'sound effect':selected==='ambience'?'ambience':selected==='instrumental'?'music':'song'}`;
     el('audioSubmit').title = tracks.some(active) ? 'Your current audio will finish before you can start another.' : '';
     el('audioWriteLyrics').disabled = !ready || writing || starting;
@@ -57,6 +60,7 @@
     for (const input of el('audioForm').querySelectorAll('input:not(#audioBpm),select:not(#audioLanguage),#audioPrompt')) input.disabled = starting;
     for (const button of el('audioExamples').querySelectorAll('button')) button.disabled = starting || writing;
     el('audioRefresh').disabled = !ready || refreshing || starting;
+    el('audioVoiceUpload').disabled = voiceBusy || starting; el('audioVoiceRemove').disabled = voiceBusy || starting || tracks.some(active);
   }
   function modeChanged(clamp = true) {
     const value = kind(); el('audioPromptLabel').textContent = value==='song'?'Describe your song':value==='instrumental'?'Describe your music':value==='effect'?'Describe the sound':'Describe the atmosphere';
@@ -72,6 +76,8 @@
   function applySettings(track) {
     const choice=document.querySelector(`input[name=kind][value="${track.kind}"]`);if(choice)choice.checked=true;
     for(const [field,key] of [['audioTitle','title'],['audioPrompt','prompt'],['audioLyrics','lyrics'],['audioSeconds','seconds'],['audioBpm','bpm'],['audioLanguage','language'],['audioKey','key']])if(track[key]!==undefined)el(field).value=String(track[key]);
+    for (const [id,field] of [['audioVocalRange','vocal_range'],['audioVocalTone','vocal_tone'],['audioVocalDelivery','vocal_delivery']]) el(id).value = track[field] || 'auto';
+    el('audioVoiceSelect').value = voiceSamples.some(sample=>sample.id===track.voice_reference_id)?track.voice_reference_id:'';syncVoicePreview();
     previousLyrics=null;modeChanged();saveDraft();
   }
   function action(label, icon, run) {
@@ -105,6 +111,7 @@
     }
     const details=document.createElement('details'),summary=document.createElement('summary'),prompt=document.createElement('p');summary.textContent='Description & settings';prompt.textContent=track.prompt;details.append(summary,prompt);
     if(track.lyrics){const lyrics=document.createElement('p');lyrics.textContent=track.lyrics;details.append(lyrics);}
+    const voice=document.createElement('p');voice.textContent=[track.vocal_range,track.vocal_tone,track.vocal_delivery].filter(Boolean).map(value=>value.replaceAll('_',' ')).join(' · ');if(voice.textContent)details.append(voice);
     const model=document.createElement('p');model.textContent=`${track.model==='ace-step-1.5'?'ACE-Step 1.5 Turbo':'Stable Audio Open 1.0'}${['song','instrumental'].includes(track.kind)?` · ${track.bpm} BPM · ${track.key}`:''} · Seed ${track.seed}`;details.append(model);article.append(details);return article;
   }
   function arrange(container, nodes) {
@@ -161,7 +168,7 @@
   };
   el('audioRefresh').onclick=async()=>{
     if(refreshing||starting)return;refreshing=true;sync();
-    const results=await Promise.allSettled([loadModels(),loadHistory()]);const error=results.find(result=>result.status==='rejected');
+    const results=await Promise.allSettled([loadModels(),loadHistory(),loadVoiceSamples()]);const error=results.find(result=>result.status==='rejected');
     if(error)status(error.reason.message,'error');else status('Audio and model connection refreshed.');refreshing=false;sync();schedule();
   };
   el('audioDeleteCancel').onclick=()=>el('audioDelete').close();
@@ -173,12 +180,39 @@
     catch(error){el('audioDeleteError').textContent=error.message;}
     finally{el('audioDeleteConfirm').disabled=false;el('audioDeleteCancel').disabled=false;}
   };
+  async function loadVoiceSamples(){
+    const selected=el('audioVoiceSelect').value;voiceSamples=await api('/api/audio/voices');
+    el('audioVoiceSelect').replaceChildren(new Option('No reference · use vocal style',''));
+    for(const sample of voiceSamples)el('audioVoiceSelect').add(new Option(sample.name,sample.id));
+    el('audioVoiceSelect').value=voiceSamples.some(sample=>sample.id===selected)?selected:'';syncVoicePreview();
+  }
+  function syncVoicePreview(){
+    const sample=voiceSamples.find(item=>item.id===el('audioVoiceSelect').value),preview=el('audioVoicePreview');preview.pause();preview.hidden=!sample;
+    if(sample)preview.src=sample.url;else preview.removeAttribute('src');el('audioVoiceRemove').hidden=!sample;
+  }
+  el('audioVoiceSelect').addEventListener('change',()=>{syncVoicePreview();saveDraft();});
+  el('audioVoiceUpload').onclick=async()=>{
+    if(voiceBusy||starting)return;const file=el('audioVoiceFile').files[0],name=el('audioVoiceName').value.trim();
+    if(!file||!name||!el('audioVoiceConsent').checked){el('audioVoiceStatus').textContent='Choose a recording, give it a name, and confirm permission.';return;}
+    if(file.size>25*1024*1024){el('audioVoiceStatus').textContent='Use an audio file up to 25 MB.';return;}
+    voiceBusy=true;sync();el('audioVoiceStatus').textContent='Checking and saving your sample…';
+    try{const data=new FormData();data.append('voice',file);data.append('name',name);data.append('consent','true');const sample=await api('/api/audio/voices',{method:'POST',body:data,timeoutMs:90000});await loadVoiceSamples();el('audioVoiceSelect').value=sample.id;syncVoicePreview();saveDraft();el('audioVoiceFile').value='';el('audioVoiceConsent').checked=false;el('audioVoiceStatus').textContent='Sample saved and selected. Generate a new song to use it.';}
+    catch(error){el('audioVoiceStatus').textContent=error.message;}finally{voiceBusy=false;sync();}
+  };
+  el('audioVoiceRemove').onclick=()=>{if(voiceBusy)return;el('audioVoiceDeleteError').textContent='';el('audioVoiceDelete').showModal();};
+  el('audioVoiceDeleteCancel').onclick=()=>el('audioVoiceDelete').close();
+  el('audioVoiceDelete').addEventListener('cancel',event=>{if(voiceBusy)event.preventDefault();});
+  el('audioVoiceDeleteConfirm').onclick=async()=>{
+    const id=el('audioVoiceSelect').value;if(!id||voiceBusy)return;voiceBusy=true;sync();el('audioVoiceDeleteConfirm').disabled=true;el('audioVoiceDeleteCancel').disabled=true;
+    try{await api('/api/audio/voices/'+encodeURIComponent(id),{method:'DELETE'});await loadVoiceSamples();saveDraft();el('audioVoiceDelete').close();el('audioVoiceStatus').textContent='Sample removed from your library.';}
+    catch(error){el('audioVoiceDeleteError').textContent=error.message;}finally{voiceBusy=false;el('audioVoiceDeleteConfirm').disabled=false;el('audioVoiceDeleteCancel').disabled=false;sync();}
+  };
   el('heroLogout').onclick=async()=>{await post('/api/auth/logout',{});location.href='/login.html';};
   el('languageToggle').value=storage.get('ui_language')==='vi'?'vi':'en';document.documentElement.lang=el('languageToggle').value;
   el('languageToggle').onchange=event=>{storage.set('ui_language',event.target.value);document.documentElement.lang=event.target.value;};
   modeChanged();
   (async()=>{
-    try{const user=await api('/api/auth/me');if(user.force_password_change){location.href='/photo-tools.html';return;}userId=user.id;el('heroLogout').hidden=false;document.querySelector('.section-nav a[href="/admin.html"]').hidden=user.role!=='admin';draftKey=`photoStudio.audioDraft.${userId}.v1`;try{const draft=JSON.parse(storage.get(draftKey));if(draft)applySettings(draft);}catch(_){} }
+    try{const user=await api('/api/auth/me');if(user.force_password_change){location.href='/photo-tools.html';return;}userId=user.id;el('heroLogout').hidden=false;document.querySelector('.section-nav a[href="/admin.html"]').hidden=user.role!=='admin';draftKey=`photoStudio.audioDraft.${userId}.v1`;await loadVoiceSamples();try{const draft=JSON.parse(storage.get(draftKey));if(draft)applySettings(draft);}catch(_){} }
     catch(error){if([401,403].includes(error.status))location.href='/login.html?next=%2Faudio.html';else status(error.message,'error');return;}
     const results=await Promise.allSettled([loadModels(),loadHistory()]);const error=results.find(result=>result.status==='rejected');if(error){status(error.reason.message,'error');el('audioLibraryStatus').textContent='Use refresh to reconnect. Your saved tracks are kept.';}
     ready=true;sync();schedule();

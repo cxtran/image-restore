@@ -26,7 +26,7 @@ async function comparisonExport(original, result, { credit = false } = {}) {
     ),
   );
   const label = Buffer.from(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${h + top + bottom}"><g fill="white" font-family="sans-serif" font-size="20"><text x="12" y="32">Before</text><text x="${w[0] + gap + 12}" y="32">After</text>${credit ? `<text x="12" y="${h + top + 29}" font-size="16">Image Restore Studio · restore.photokia.com</text>` : ""}</g></svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${h + top + bottom}"><g fill="white" font-family="sans-serif" font-size="20"><text x="12" y="32">Before</text><text x="${w[0] + gap + 12}" y="32">After</text>${credit ? `<text x="12" y="${h + top + 29}" font-size="16">Photokia Creative · creative.photokia.com</text>` : ""}</g></svg>`,
   );
   return sharp({
     create: {

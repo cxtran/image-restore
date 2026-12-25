@@ -1,6 +1,6 @@
 # In-app slideshow email
 
-Photo Studio uses Nodemailer on the server. The email icon opens an in-app compose
+Photokia Creative uses Nodemailer on the server. The email icon opens an in-app compose
 dialog; no desktop mail app is launched. Delivery uses an authenticated SMTP relay.
 The app does not run an internet-facing mail server or receive incoming email.
 
@@ -14,14 +14,14 @@ Do not replace existing inbound MX records or existing SPF records indiscriminat
 Set these in `/srv/docker/image-restore/.env` (or the local app's ignored `.env`):
 
 ```dotenv
-PUBLIC_APP_URL=https://image-restore.photokia.com
+PUBLIC_APP_URL=https://creative.photokia.com
 SMTP_HOST=smtp.resend.com
 SMTP_PORT=587
 SMTP_SECURE=false
 SMTP_USER=resend
 SMTP_PASSWORD=YOUR_RESEND_API_KEY
 MAIL_FROM=slideshows@photokia.com
-MAIL_FROM_NAME=Photo Studio
+MAIL_FROM_NAME=Photokia Creative
 ```
 
 The sender must use a domain verified in that Resend account. The API key stays

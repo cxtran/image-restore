@@ -22,6 +22,7 @@ function installedAudioModels(nodes) {
 }
 function buildAudioWorkflow(settings, id) {
   const { prompt, lyrics, seconds, seed, kind, bpm, language, key } = settings;
+  const voice = require('./vocalStyle').vocalInstructions(settings);
   const node = (class_type, inputs) => ({ class_type, inputs });
   if (!/^[a-f0-9-]{36}$/i.test(id)) throw new Error('Invalid audio job ID');
   let graph;
@@ -30,7 +31,7 @@ function buildAudioWorkflow(settings, id) {
       '1': node('UNETLoader', { unet_name: 'acestep_v1.5_turbo.safetensors', weight_dtype: 'default' }),
       '2': node('DualCLIPLoader', { clip_name1: 'qwen_0.6b_ace15.safetensors', clip_name2: 'qwen_1.7b_ace15.safetensors', type: 'ace', device: 'default' }),
       '3': node('VAELoader', { vae_name: 'ace_1.5_vae.safetensors' }),
-      '4': node('TextEncodeAceStepAudio1.5', { clip: ['2',0], tags: kind === 'instrumental' ? `${prompt}, instrumental, no vocals` : prompt,
+      '4': node('TextEncodeAceStepAudio1.5', { clip: ['2',0], tags: kind === 'instrumental' ? `${prompt}, instrumental, no vocals` : voice ? `${prompt}\nVocal style: ${voice}.` : prompt,
         lyrics: kind === 'instrumental' ? '[Instrumental]' : lyrics, seed, bpm, duration: seconds, timesignature: '4', language: kind === 'instrumental' ? 'unknown' : language,
         keyscale: key, generate_audio_codes: true, cfg_scale: 2, temperature: 0.85, top_p: 0.9, top_k: 0, min_p: 0 }),
       '5': node('ConditioningZeroOut', { conditioning: ['4',0] }),
@@ -49,6 +50,14 @@ function buildAudioWorkflow(settings, id) {
       '8': node('KSampler', { model: ['1',0], seed, steps: 50, cfg: 7, sampler_name: 'dpmpp_3m_sde', scheduler: 'exponential', positive: ['7',0], negative: ['7',1], latent_image: ['6',0], denoise: 1 })
     };
   } else throw new Error('Unsupported audio model');
+  if(settings.referenceAudio){
+    if(kind!=='song'||settings.model!=='ace-step-1.5'||!/^studio-voice-[a-f0-9-]{36}\.wav$/.test(settings.referenceAudio))throw new Error('Invalid voice reference');
+    graph['11']=node('LoadAudio',{audio:settings.referenceAudio});
+    graph['12']=node('VAEEncodeAudio',{audio:['11',0],vae:['3',0]});
+    graph['13']=node('ReferenceTimbreAudio',{conditioning:['4',0],latent:['12',0]});
+    graph['8'].inputs.positive=['13',0];
+    graph['4'].inputs.generate_audio_codes=false;
+  }
   graph['9'] = node('VAEDecodeAudio', { samples: ['8',0], vae: [settings.model === 'ace-step-1.5' ? '3' : '1', settings.model === 'ace-step-1.5' ? 0 : 2] });
   graph['10'] = node('SaveAudioMP3', { audio: ['9',0], filename_prefix: `audio/studio-${id}`, quality: '320k' });
   return graph;
