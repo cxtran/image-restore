@@ -13,6 +13,8 @@
   let uncertain = null, previousLyrics = null, deleteTarget = null, deleteFocus = null, loaded = false;
   const cards = new Map();
   let voiceSamples=[],voiceBusy=false;
+  const styleTemplates=window.PhotokiaMusicTemplates.styles,songTemplatePrompt=window.PhotokiaMusicTemplates.songPrompt;
+  let previousTemplatePrompt=null,lastTemplatePrompt=null,templateConfirming=false;
   const kind = () => document.querySelector('input[name=kind]:checked').value;
   const active = track => ['pending','queued'].includes(track.state);
   const status = (message, tone = 'info') => { el('audioStatus').textContent = message; el('audioStatus').dataset.tone = tone; };
@@ -61,6 +63,10 @@
     for (const button of el('audioExamples').querySelectorAll('button')) button.disabled = starting || writing;
     el('audioRefresh').disabled = !ready || refreshing || starting;
     el('audioVoiceUpload').disabled = voiceBusy || starting; el('audioVoiceRemove').disabled = voiceBusy || starting || tracks.some(active);
+    const template=styleTemplates.find(item=>item.id===el('audioStyleTemplate').value);
+    el('audioStyleTemplates').hidden=selected!=='song';el('audioStyleTemplate').disabled=!ready||starting||writing;
+    el('audioUseTemplate').disabled=!ready||starting||writing||!template;el('audioUndoTemplate').disabled=!ready||starting||writing;
+    el('audioUndoTemplate').hidden=previousTemplatePrompt===null;el('audioTemplatePreview').hidden=!template;el('audioTemplatePreview').textContent=template?.hint||'';
   }
   function modeChanged(clamp = true) {
     const value = kind(); el('audioPromptLabel').textContent = value==='song'?'Describe your song':value==='instrumental'?'Describe your music':value==='effect'?'Describe the sound':'Describe the atmosphere';
@@ -74,12 +80,34 @@
     sync();
   }
   function applySettings(track) {
+    previousTemplatePrompt=null;lastTemplatePrompt=null;
     const choice=document.querySelector(`input[name=kind][value="${track.kind}"]`);if(choice)choice.checked=true;
     for(const [field,key] of [['audioTitle','title'],['audioPrompt','prompt'],['audioLyrics','lyrics'],['audioSeconds','seconds'],['audioBpm','bpm'],['audioLanguage','language'],['audioKey','key']])if(track[key]!==undefined)el(field).value=String(track[key]);
     for (const [id,field] of [['audioVocalRange','vocal_range'],['audioVocalTone','vocal_tone'],['audioVocalDelivery','vocal_delivery']]) el(id).value = track[field] || 'auto';
     el('audioVoiceSelect').value = voiceSamples.some(sample=>sample.id===track.voice_reference_id)?track.voice_reference_id:'';syncVoicePreview();
+    el('audioStyleTemplate').value=styleTemplates.find(item=>songTemplatePrompt(item)===el('audioPrompt').value)?.id||'';
     previousLyrics=null;modeChanged();saveDraft();
   }
+  function confirmTemplate(title,message,action){
+    if(templateConfirming)return Promise.resolve(false);templateConfirming=true;
+    const dialog=el('audioTemplateConfirm'),focus=document.activeElement;el('audioTemplateConfirmTitle').textContent=title;el('audioTemplateConfirmMessage').textContent=message;el('audioTemplateAccept').textContent=action;
+    return new Promise(resolve=>{let settled=false;const finish=accepted=>{if(settled)return;settled=true;dialog.close();templateConfirming=false;if(focus?.isConnected&&!focus.disabled)focus.focus();resolve(accepted);};
+      el('audioTemplateCancel').onclick=()=>finish(false);el('audioTemplateAccept').onclick=()=>finish(true);dialog.oncancel=event=>{event.preventDefault();finish(false);};dialog.showModal();el('audioTemplateCancel').focus();
+    });
+  }
+  for(const template of styleTemplates)el('audioStyleTemplate').add(new Option(template.name,template.id));
+  el('audioStyleTemplate').onchange=()=>sync();
+  el('audioUseTemplate').onclick=async()=>{
+    if(!ready||starting||writing||kind()!=='song')return;const template=styleTemplates.find(item=>item.id===el('audioStyleTemplate').value);if(!template)return;
+    const old=el('audioPrompt').value,prompt=songTemplatePrompt(template);if(old===prompt)return;
+    if(old.trim()&&!styleTemplates.some(item=>songTemplatePrompt(item)===old)&&!await confirmTemplate('Replace song description?','Use the '+template.name+' starting prompt instead of your current description. Your lyrics stay unchanged.','Use template'))return;
+    previousTemplatePrompt=old;lastTemplatePrompt=prompt;el('audioPrompt').value=prompt;sync();saveDraft();status(template.name+' template applied. Edit the description and lyrics before creating your song.');
+  };
+  el('audioUndoTemplate').onclick=async()=>{
+    if(previousTemplatePrompt===null||starting||writing)return;
+    if(el('audioPrompt').value!==lastTemplatePrompt&&!await confirmTemplate('Restore previous description?','Restore the description from before the template. Edits made afterward will be discarded; your lyrics stay unchanged.','Restore description'))return;
+    el('audioPrompt').value=previousTemplatePrompt;previousTemplatePrompt=null;lastTemplatePrompt=null;el('audioStyleTemplate').value='';sync();saveDraft();status('Previous song description restored.');
+  };
   function action(label, icon, run) {
     const button=document.createElement('button');button.type='button';button.textContent=icon;button.title=label;button.setAttribute('aria-label',label);button.onclick=run;return button;
   }

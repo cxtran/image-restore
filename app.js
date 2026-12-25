@@ -309,13 +309,15 @@ async function bootstrap() {
       id CHAR(36) PRIMARY KEY, user_id INT NOT NULL, project_id CHAR(36) NOT NULL,
       request_key CHAR(36) NOT NULL, state VARCHAR(20) NOT NULL DEFAULT 'pending',
       source_slot VARCHAR(16) NOT NULL, source_file VARCHAR(80) NOT NULL, source_name VARCHAR(160) NOT NULL,
-      language VARCHAR(12) NOT NULL, result_json JSON NULL, error TEXT NULL,
+      language VARCHAR(12) NOT NULL, model VARCHAR(40) NOT NULL DEFAULT 'whisper-medium', result_json JSON NULL, error TEXT NULL,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, submitted_at TIMESTAMP NULL,
       UNIQUE KEY uq_transcription_request (user_id,request_key), INDEX idx_transcription_state (state),
       INDEX idx_transcription_project (project_id,created_at),
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
       FOREIGN KEY (project_id) REFERENCES audio_remix_projects(id) ON DELETE CASCADE
     )`);
+    const [transcriptionColumns]=await db.query("SHOW COLUMNS FROM audio_remix_transcriptions LIKE 'model'");
+    if(!transcriptionColumns.length)await db.query("ALTER TABLE audio_remix_transcriptions ADD COLUMN model VARCHAR(40) NOT NULL DEFAULT 'whisper-medium' AFTER language");
     await db.query(`CREATE TABLE IF NOT EXISTS audio_remix_separations (
       id CHAR(36) PRIMARY KEY, user_id INT NOT NULL, project_id CHAR(36) NOT NULL,
       request_key CHAR(36) NOT NULL, state VARCHAR(20) NOT NULL DEFAULT 'pending',

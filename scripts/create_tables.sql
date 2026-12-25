@@ -109,7 +109,7 @@ CREATE TABLE IF NOT EXISTS audio_remix_transcriptions (
   id CHAR(36) PRIMARY KEY, user_id INT NOT NULL, project_id CHAR(36) NOT NULL,
   request_key CHAR(36) NOT NULL, state VARCHAR(20) NOT NULL DEFAULT 'pending',
   source_slot VARCHAR(16) NOT NULL, source_file VARCHAR(80) NOT NULL, source_name VARCHAR(160) NOT NULL,
-  language VARCHAR(12) NOT NULL, result_json JSON NULL, error TEXT NULL,
+  language VARCHAR(12) NOT NULL, model VARCHAR(40) NOT NULL DEFAULT 'whisper-medium', result_json JSON NULL, error TEXT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, submitted_at TIMESTAMP NULL,
   UNIQUE KEY uq_transcription_request (user_id,request_key), INDEX idx_transcription_state (state),
   INDEX idx_transcription_project (project_id,created_at),

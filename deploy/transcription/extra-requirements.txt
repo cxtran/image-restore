@@ -1,0 +1,4 @@
+# Install in the separate Photokia-ASR venv, never ComfyUI's environment.
+qwen-asr==0.0.6
+transformers==4.57.6
+accelerate==1.12.0
