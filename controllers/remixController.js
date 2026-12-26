@@ -11,11 +11,11 @@ function createRemixController(deps={}){
   function settings(body={}){
     const name=typeof body.name==='string'?body.name.trim():'',brief=typeof body.brief==='string'?body.brief.trim():'',lyrics=typeof body.lyrics==='string'?body.lyrics:'';
     if(!name||name.length>120||brief.length>3000||lyrics.length>30000)throw fail(422,'Use a project name up to 120 characters, arrangement brief up to 3,000, and lyrics up to 30,000.');
-    const arrangement=body.arrangement||{change:'balanced',vocal_db:0,backing_db:-6};
+    const arrangement=body.arrangement||{change:'balanced',vocal_db:0,backing_db:0};
     const cleanup=arrangement.cleanup??'preserve';
     if(!['preserve','remove-vocals'].includes(cleanup))throw fail(422,'Choose a supported backing cleanup option.');
     if(!['subtle','balanced','bold'].includes(arrangement.change)||!Number.isFinite(arrangement.vocal_db)||arrangement.vocal_db< -18||arrangement.vocal_db>6||!Number.isFinite(arrangement.backing_db)||arrangement.backing_db< -24||arrangement.backing_db>6)throw fail(422,'Choose supported arrangement settings.');
-    return {name,brief,lyrics,preserve_melody:true,preserve_lyrics:true,arrangement:{change:arrangement.change,cleanup,vocal_db:arrangement.vocal_db,backing_db:arrangement.backing_db}};
+    return {name,brief,lyrics,preserve_melody:true,preserve_lyrics:true,arrangement:{change:arrangement.change,cleanup,mix_version:2,vocal_db:arrangement.vocal_db,backing_db:arrangement.backing_db}};
   }
   return {
     uploadMiddleware:multer({storage:multer.memoryStorage(),limits:{fileSize:100*1024*1024,files:1}}).single('audio'),

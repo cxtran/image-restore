@@ -4,7 +4,7 @@ const node=(class_type,inputs)=>({class_type,inputs});
 function buildArrangementWorkflow(s,id){
   if(!/^[a-f0-9-]{36}$/i.test(id)||!Number.isFinite(s.seconds)||s.seconds<1||s.seconds>600||!['subtle','balanced','bold'].includes(s.change))throw new Error('Invalid arrangement settings');
   for(const name of [s.vocalsAudio,s.backingAudio])if(!/^studio-arrange-[a-f0-9-]{36}-(vocals|backing)\.(wav|mp3|m4a|ogg|flac)$/.test(name))throw new Error('Invalid arrangement input');
-  const revised=s.workflow_version===2;
+  const mastered=s.workflow_version===3,revised=mastered||s.workflow_version===2;
   if(revised&&!['preserve','remove-vocals'].includes(s.cleanup))throw new Error('Invalid backing cleanup');
   const graph={
     '1':node('UNETLoader',{unet_name:'acestep_v1.5_turbo.safetensors',weight_dtype:'default'}),
@@ -37,9 +37,16 @@ function buildArrangementWorkflow(s,id){
   // A second source-separation pass can erase instruments and introduce watery
   // artifacts. Keep the model output intact unless the user hears vocal bleed.
   const clean=!revised||s.cleanup==='remove-vocals'?[add('PhotoStudioSeparateVocals',{audio:last})[0],1]:last;
-  const mixed=add('PhotoStudioArrangementMix',{vocals:['6',0],backing:clean,seconds:s.seconds,vocal_db:s.vocal_db,backing_db:s.backing_db});
-  graph['10']=node('SaveAudioMP3',{audio:mixed,filename_prefix:`studio-arrange-${id}/song`,quality:'320k'});
-  graph['11']=node('SaveAudioMP3',{audio:clean,filename_prefix:`studio-arrange-${id}/backing`,quality:'320k'});
+  const backing=mastered?add('PhotoStudioArrangementMaster',{audio:clean,target_lufs:-16}):clean;
+  const vocals=mastered?add('PhotoStudioArrangementMaster',{audio:['6',0],target_lufs:-16}):['6',0];
+  const mixed=add('PhotoStudioArrangementMix',{vocals,backing,seconds:s.seconds,vocal_db:s.vocal_db,backing_db:s.backing_db,...(mastered?{preserve_rate:true}:{})});
+  const song=mastered?add('PhotoStudioArrangementMaster',{audio:mixed,target_lufs:-16}):mixed;
+  graph['10']=node('SaveAudioMP3',{audio:song,filename_prefix:`studio-arrange-${id}/song`,quality:'320k'});
+  graph['11']=node('SaveAudioMP3',{audio:backing,filename_prefix:`studio-arrange-${id}/backing`,quality:'320k'});
+  if(mastered){
+    graph['12']=node('SaveAudio',{audio:song,filename_prefix:`studio-arrange-${id}/song_lossless`});
+    graph['13']=node('SaveAudio',{audio:backing,filename_prefix:`studio-arrange-${id}/backing_lossless`});
+  }
   return graph;
 }
 module.exports={buildArrangementWorkflow};

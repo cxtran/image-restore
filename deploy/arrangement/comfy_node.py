@@ -4,7 +4,14 @@ ACE-Step nodes generate the accompaniment; these nodes edit their existing sampl
 Install as custom_nodes/photo_studio_arrangement/__init__.py.
 """
 import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import tempfile
 import numpy as np
+import soundfile as sf
 import torch
 import comfy.audio
 
@@ -110,12 +117,14 @@ class PhotoStudioArrangementMix:
     @classmethod
     def INPUT_TYPES(cls):
         return {'required': {'vocals': ('AUDIO',), 'backing': ('AUDIO',), 'seconds': ('FLOAT', {'default': 60, 'min': 1, 'max': 600}),
-                             'vocal_db': ('FLOAT', {'default': 0, 'min': -18, 'max': 6}), 'backing_db': ('FLOAT', {'default': -6, 'min': -24, 'max': 6})}}
+                             'vocal_db': ('FLOAT', {'default': 0, 'min': -18, 'max': 6}), 'backing_db': ('FLOAT', {'default': 0, 'min': -24, 'max': 6})},
+                'optional': {'preserve_rate': ('BOOLEAN', {'default': False})}}
     RETURN_TYPES = ('AUDIO',)
     FUNCTION = 'execute'
     CATEGORY = 'Photokia Creative/Audio editing'
-    def execute(self, vocals, backing, seconds, vocal_db, backing_db):
-        voice, rate = fit(vocals, seconds)
+    def execute(self, vocals, backing, seconds, vocal_db, backing_db, preserve_rate=False):
+        rate = max(int(vocals['sample_rate']), int(backing['sample_rate'])) if preserve_rate else int(vocals['sample_rate'])
+        voice, rate = fit(vocals, seconds, rate)
         music, _ = fit(backing, seconds, rate)
         # The vocal timeline is never shifted, replaced, stretched or resung.
         wave = voice * (10 ** (vocal_db / 20)) + music * (10 ** (backing_db / 20))
@@ -124,4 +133,55 @@ class PhotoStudioArrangementMix:
             wave = wave * (.98 / peak)
         return ({'waveform': wave, 'sample_rate': rate},)
 
-NODE_CLASS_MAPPINGS = {cls.__name__: cls for cls in (PhotoStudioArrangementMetadata, PhotoStudioArrangementText, PhotoStudioFitAudio, PhotoStudioCrossfadeAudio, PhotoStudioArrangementMix)}
+class PhotoStudioArrangementMaster:
+    """Level existing recordings with measured loudness, without composing audio."""
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {'required': {'audio': ('AUDIO',), 'target_lufs': ('FLOAT', {'default': -16, 'min': -24, 'max': -14})}}
+    RETURN_TYPES = ('AUDIO',)
+    FUNCTION = 'execute'
+    CATEGORY = 'Photokia Creative/Audio editing'
+
+    def execute(self, audio, target_lufs):
+        if not math.isfinite(target_lufs) or not -24 <= target_lufs <= -14:
+            raise ValueError('Invalid loudness target.')
+        seconds = audio['waveform'].shape[-1] / audio['sample_rate']
+        wave, rate = fit(audio, seconds)
+        # Do not turn silence or near-silent noise into a loud track.
+        if seconds < .4 or float(wave.abs().max()) < .0001:
+            return ({'waveform': wave, 'sample_rate': rate},)
+        binary = os.environ.get('FFMPEG_BIN') or shutil.which('ffmpeg')
+        if not binary:
+            raise RuntimeError('FFmpeg is required for arrangement loudness balancing.')
+        def run(args):
+            result = subprocess.run([binary, '-hide_banner', '-nostdin', '-y', *args], stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace',
+                                    timeout=300, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+            if result.returncode:
+                raise RuntimeError('Arrangement loudness balancing failed.')
+            return result.stderr
+        with tempfile.TemporaryDirectory(prefix='photokia-master-') as temporary:
+            source, output = (os.path.join(temporary, name) for name in ('source.wav', 'output.wav'))
+            sf.write(source, wave[0].numpy().T, rate, subtype='FLOAT')
+            analysis = run(['-i', source, '-af', f'loudnorm=I={target_lufs}:TP=-2:LRA=11:print_format=json', '-f', 'null', '-'])
+            matches = re.findall(r'\{[^{}]*"input_i"[^{}]*\}', analysis)
+            if not matches:
+                raise RuntimeError('Could not measure arrangement loudness.')
+            measured = json.loads(matches[-1])
+            values = {key: float(measured[key]) for key in ('input_i', 'input_tp', 'input_lra', 'input_thresh', 'target_offset')}
+            if not all(math.isfinite(value) for value in values.values()):
+                # EBU gating cannot measure silence or very short, sparse material.
+                peak = float(wave.abs().max())
+                return ({'waveform': wave * min(1, (10 ** (-2 / 20)) / peak), 'sample_rate': rate},)
+            # Bound amplification so a failed/near-silent generation is not boosted excessively.
+            target = min(target_lufs, values['input_i'] + 12)
+            offset = values['target_offset'] if target == target_lufs else 0
+            filtering = (f'loudnorm=I={target}:TP=-2:LRA=11:measured_I={values["input_i"]}'
+                         f':measured_TP={values["input_tp"]}:measured_LRA={values["input_lra"]}'
+                         f':measured_thresh={values["input_thresh"]}:offset={offset}:linear=true')
+            run(['-i', source, '-af', filtering, '-ar', str(rate), '-ac', '2', '-c:a', 'pcm_f32le', output])
+            data, output_rate = sf.read(output, dtype='float32', always_2d=True)
+        mastered, _ = fit({'waveform': torch.from_numpy(np.ascontiguousarray(data.T))[None], 'sample_rate': output_rate}, seconds, rate)
+        return ({'waveform': mastered, 'sample_rate': rate},)
+
+NODE_CLASS_MAPPINGS = {cls.__name__: cls for cls in (PhotoStudioArrangementMetadata, PhotoStudioArrangementText, PhotoStudioFitAudio, PhotoStudioCrossfadeAudio, PhotoStudioArrangementMix, PhotoStudioArrangementMaster)}

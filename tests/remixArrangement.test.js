@@ -24,6 +24,13 @@ test('revised arrangement preserves instrument detail by default and keeps sourc
   assert.ok(separated);assert.deepEqual(cleaned['11'].inputs.audio,[separated[0],1]);
   assert.throws(()=>buildArrangementWorkflow({...s,cleanup:'unknown'},id));
 });
+test('mastered arrangements balance stems before mixing and export the same master as MP3 and lossless FLAC',()=>{
+  const graph=buildArrangementWorkflow({workflow_version:3,cleanup:'preserve',seconds:20,change:'balanced',brief:'Acoustic accompaniment',seed:51,vocal_db:0,backing_db:0,vocalsAudio:`studio-arrange-${id}-vocals.mp3`,backingAudio:`studio-arrange-${id}-backing.mp3`},id);
+  const mix=Object.values(graph).find(n=>n.class_type==='PhotoStudioArrangementMix');assert.equal(mix.inputs.backing_db,0);assert.equal(mix.inputs.preserve_rate,true);
+  for(const kind of ['vocals','backing']){const master=graph[mix.inputs[kind][0]];assert.equal(master.class_type,'PhotoStudioArrangementMaster');assert.equal(master.inputs.target_lufs,-16);}
+  assert.equal(graph[graph['10'].inputs.audio[0]].class_type,'PhotoStudioArrangementMaster');
+  assert.deepEqual(graph['10'].inputs.audio,graph['12'].inputs.audio);assert.deepEqual(graph['11'].inputs.audio,graph['13'].inputs.audio);assert.equal(graph['12'].class_type,'SaveAudio');assert.equal(graph['13'].class_type,'SaveAudio');
+});
 test('arrangement jobs are private, durable, idempotent, snapshot the brief and retain original source bytes',async t=>{
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'arrangement-test-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
   const source='22222222-2222-4222-a222-222222222222.audio',stemId='33333333-3333-4333-a333-333333333333';
@@ -41,27 +48,27 @@ test('arrangement jobs are private, durable, idempotent, snapshot the brief and 
     if(sql.startsWith('UPDATE')){const key=sql.includes("state = 'queued',")?args[0]:args[1],row=rows.get(key);if(sql.includes("state = 'queued',")){if(row.state!=='pending')return [{affectedRows:0}];row.state='queued';row.submitted_at=new Date();}else if(sql.includes("state = 'done'")){row.state='done';row.result_json=args[0];}else{row.state='failed';row.error=args[0];}return [{affectedRows:1}];}throw new Error(sql);
   }
   const db={query,getConnection:async()=>({query,beginTransaction:async()=>{},commit:async()=>{},rollback:async()=>{},release(){}})};
-  const nodes=Object.fromEntries(['KSampler','VAEDecodeAudio','SaveAudioMP3','TextEncodeAceStepAudio1.5','EmptyAceStep1.5LatentAudio','ConditioningZeroOut','ModelSamplingAuraFlow','PhotoStudioArrangementMetadata','PhotoStudioArrangementText','PhotoStudioFitAudio','PhotoStudioCrossfadeAudio','PhotoStudioArrangementMix','PhotoStudioSeparateVocals','ReferenceTimbreAudio','VAEEncodeAudio'].map(n=>[n,{}]));
+  const nodes=Object.fromEntries(['PhotoStudioArrangementMaster','SaveAudio','KSampler','VAEDecodeAudio','SaveAudioMP3','TextEncodeAceStepAudio1.5','EmptyAceStep1.5LatentAudio','ConditioningZeroOut','ModelSamplingAuraFlow','PhotoStudioArrangementMetadata','PhotoStudioArrangementText','PhotoStudioFitAudio','PhotoStudioCrossfadeAudio','PhotoStudioArrangementMix','PhotoStudioSeparateVocals','ReferenceTimbreAudio','VAEEncodeAudio'].map(n=>[n,{}]));
   nodes.UNETLoader={input:{required:{unet_name:[['acestep_v1.5_turbo.safetensors']]}}};nodes.DualCLIPLoader={input:{required:{clip_name1:[['qwen_0.6b_ace15.safetensors','qwen_1.7b_ace15.safetensors']]}}};nodes.VAELoader={input:{required:{vae_name:[['ace_1.5_vae.safetensors']]}}};
-  const client={get:async url=>{
-    if(url==='/object_info')return {data:nodes};if(url==='/view')return {data:Buffer.concat([Buffer.from('ID3'),Buffer.alloc(200)])};
+  const client={get:async (url,options)=>{
+    if(url==='/object_info')return {data:nodes};if(url==='/view')return {data:Buffer.concat([Buffer.from(options?.params?.filename?.endsWith('.flac')?'fLaC':'ID3'),Buffer.alloc(200)])};
     if(url==='/queue')return {data:{queue_running:submitted.map(r=>[0,r.prompt_id]),queue_pending:[]}};
-    const job=url.split('/').pop();return {data:mode==='running'?{}:{[job]:{status:{completed:true},outputs:{'10':{audio:[{filename:'song_00001.mp3',subfolder:mode==='invalid'?'../other':`studio-arrange-${job}`,type:'output'}]},'11':{audio:[{filename:'backing_00001.mp3',subfolder:`studio-arrange-${job}`,type:'output'}]}}}}};
+    const job=url.split('/').pop();return {data:mode==='running'?{}:{[job]:{status:{completed:true},outputs:{'10':{audio:[{filename:'song_00001.mp3',subfolder:mode==='invalid'?'../other':`studio-arrange-${job}`,type:'output'}]},'11':{audio:[{filename:'backing_00001.mp3',subfolder:`studio-arrange-${job}`,type:'output'}]},'12':{audio:[{filename:'song_lossless_00001.flac',subfolder:`studio-arrange-${job}`,type:'output'}]},'13':{audio:[{filename:'backing_lossless_00001.flac',subfolder:`studio-arrange-${job}`,type:'output'}]}}}}};
   },post:async(url,body)=>{if(url==='/upload/image')return {data:{name:body.getBuffer().toString().match(/filename="([^"]+)"/)[1],type:'input',subfolder:''}};if(url==='/history')return {data:{}};submitted.push(body);return {data:{prompt_id:body.prompt_id}};}};
   const deps={db,client,directory,execute:async()=>({stdout:JSON.stringify({format:{duration}})})};let controller=createRemixArrangementController(deps);
   const invoke=async(action,body={},user=1,kind='song')=>{const res={code:200,status(n){this.code=n;return this;},json(v){this.body=v;return this;},set(){return this;},type(){return this;},attachment(){return this;},sendFile(file){this.file=file;return this;}};await controller[action]({params:{id,job:[...rows.keys()].at(-1),kind},user:{id:user},query:{},body},res);return res;};
-  const request={request_key:'44444444-4444-4444-a444-444444444444',change:'balanced',vocal_db:0,backing_db:-6};
+  const request={request_key:'44444444-4444-4444-a444-444444444444',change:'balanced',vocal_db:0};
   assert.equal((await invoke('start',{...request,cleanup:'unknown'})).code,422);
   assert.equal((await invoke('start',request,2)).code,404);haveStems=false;assert.equal((await invoke('start',request)).code,422);haveStems=true;
   project.config_json.tracks.vocals={file:'88888888-8888-4888-a888-888888888888.audio',seconds:390};
   project.config_json.tracks.backing={file:'99999999-9999-4999-a999-999999999999.audio'};
   haveStems=false;const mismatch=await invoke('start',request);assert.equal(mismatch.code,422);assert.match(mismatch.body.message,/Separate vocals/);assert.equal(submitted.length,0);haveStems=true;
   assert.equal((await invoke('start',request)).code,202);const chosen=JSON.parse([...rows.values()][0].config_json).inputs;assert.equal(chosen.vocals.file,stemId+'-vocals.mp3');assert.equal(chosen.backing.file,stemId+'-instrumental.mp3');assert.equal(project.config_json.tracks.vocals.seconds,390);delete project.config_json.tracks.vocals;delete project.config_json.tracks.backing;assert.equal(submitted.length,1);assert.equal((await invoke('start',request)).code,200);assert.equal(submitted.length,1);
-  assert.equal(JSON.parse([...rows.values()][0].config_json).cleanup,'preserve');assert.equal(JSON.parse([...rows.values()][0].config_json).workflow_version,2);
-  assert.equal((await invoke('start',{...request,cleanup:'remove-vocals'})).code,409);
+  assert.equal(JSON.parse([...rows.values()][0].config_json).cleanup,'preserve');assert.equal(JSON.parse([...rows.values()][0].config_json).workflow_version,3);assert.equal(JSON.parse([...rows.values()][0].config_json).backing_db,0);
+  assert.equal((await invoke('start',{...request,cleanup:'remove-vocals'})).code,409);assert.equal((await invoke('start',{...request,backing_db:-6})).code,409);
   assert.equal((await invoke('start',{...request,request_key:'55555555-5555-4555-a555-555555555555'})).code,429);
   project.config_json.brief='A newer unsaved direction';assert.equal((await invoke('start',request)).code,409);
-  controller=createRemixArrangementController(deps);mode='done';const result=(await invoke('status')).body.arrangement;assert.equal(result.state,'done');assert.equal(result.settings.brief,'Quiet piano and acoustic guitar');assert.equal(result.settings.inputs,undefined);assert.ok(result.result.song.url.endsWith('/song'));assert.ok(result.result.backing.url.endsWith('/backing'));assert.equal(submitted.length,1);
+  controller=createRemixArrangementController(deps);mode='done';const result=(await invoke('status')).body.arrangement;assert.equal(result.state,'done');assert.equal(result.settings.brief,'Quiet piano and acoustic guitar');assert.equal(result.settings.inputs,undefined);assert.ok(result.result.song.url.endsWith('/song'));assert.ok(result.result.backing.url.endsWith('/backing'));assert.equal(submitted.length,1);assert.ok(result.result.backing_flac.url.endsWith('/backing_flac'));assert.ok((await invoke('file',{},1,'backing_flac')).file.endsWith('-backing_flac.flac'));assert.equal((await invoke('file',{},2,'backing_flac')).code,404);
   assert.equal((await invoke('file',{},2)).code,404);assert.ok((await invoke('file')).file.endsWith('-song.mp3'));assert.ok((await invoke('file',{},1,'backing')).file.endsWith('-backing.mp3'));assert.equal((await fs.readFile(path.join(directory,id,source))).toString(),'original uploaded material');assert.equal(project.config_json.lyrics,'Reviewed original lyrics');assert.deepEqual(Object.keys(project.config_json.tracks),['source']);
   mode='running';const retry={...request,request_key:'66666666-6666-4666-a666-666666666666'};assert.equal((await invoke('start',retry)).code,202);mode='invalid';assert.equal((await invoke('status')).body.arrangement.state,'failed');assert.equal((await invoke('file')).code,404);
   mode='running';assert.equal((await invoke('start',{...request,request_key:'77777777-7777-4777-a777-777777777777'})).code,202);mode='done';duration=4;assert.equal((await invoke('status')).body.arrangement.state,'failed');

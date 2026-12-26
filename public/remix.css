@@ -15,3 +15,5 @@
 @media(max-width:540px){.page-remix .remix-template-controls select{flex-basis:100%;width:100%;min-width:0}.remix-template-picker{padding:13px}}
 
 .page-remix .remix-cleanup{display:flex;align-items:flex-start;gap:8px;color:var(--ui-ink);line-height:1.7}.remix-cleanup + .remix-help{margin:4px 0 16px 24px}
+
+.remix-downloads{display:flex;flex-wrap:wrap;gap:10px 18px}.remix-downloads a[hidden]{display:none}

@@ -1,8 +1,13 @@
 """Numerical editing checks. No playable audio files are generated."""
 import importlib.util
 import os
+import json
+import shutil
+import subprocess
+import tempfile
 import unittest
 import torch
+import soundfile as sf
 
 spec = importlib.util.spec_from_file_location('editing', os.path.join(os.path.dirname(__file__), 'comfy_node.py'))
 editing = importlib.util.module_from_spec(spec)
@@ -33,6 +38,38 @@ class EditingTests(unittest.TestCase):
         audio = {'waveform': torch.ones(1, 2, 1000) * .8, 'sample_rate': 1000}
         result = editing.PhotoStudioArrangementMix().execute(audio, audio, 1, 0, 0)[0]
         self.assertLessEqual(float(result['waveform'].abs().max()), .981)
+
+    def test_mix_retains_higher_sample_rate(self):
+        voice = {'waveform': torch.zeros(1, 2, 44100), 'sample_rate': 44100}
+        backing = {'waveform': torch.zeros(1, 2, 48000), 'sample_rate': 48000}
+        result = editing.PhotoStudioArrangementMix().execute(voice, backing, 1, 0, 0, True)[0]
+        self.assertEqual(result['sample_rate'], 48000)
+        self.assertEqual(result['waveform'].shape, (1, 2, 48000))
+
+    def test_mastering_keeps_silence_silent(self):
+        audio = {'waveform': torch.zeros(1, 2, 48000), 'sample_rate': 48000}
+        result = editing.PhotoStudioArrangementMaster().execute(audio, -16)[0]
+        self.assertTrue(torch.equal(result['waveform'], audio['waveform']))
+
+    @unittest.skipUnless(shutil.which('ffmpeg'), 'FFmpeg is required for the measured loudness test')
+    def test_mastering_meets_loudness_and_peak_target_without_changing_duration(self):
+        # Nonmusical noise, used only for numerical signal-processing verification.
+        samples = torch.randn((1, 2, 240000), generator=torch.Generator().manual_seed(17)) * .02
+        original = samples.clone()
+        result = editing.PhotoStudioArrangementMaster().execute({'waveform': samples, 'sample_rate': 48000}, -16)[0]
+        self.assertTrue(torch.equal(samples, original))
+        self.assertEqual(result['waveform'].shape, samples.shape)
+        self.assertEqual(result['sample_rate'], 48000)
+        self.assertTrue(torch.isfinite(result['waveform']).all())
+        with tempfile.TemporaryDirectory() as temporary:
+            filename = os.path.join(temporary, 'measured.wav')
+            sf.write(filename, result['waveform'][0].numpy().T, 48000, subtype='FLOAT')
+            process = subprocess.run([shutil.which('ffmpeg'), '-hide_banner', '-nostdin', '-i', filename,
+                                      '-af', 'loudnorm=I=-16:TP=-2:LRA=11:print_format=json', '-f', 'null', '-'],
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=60)
+            measured = json.loads(process.stderr[process.stderr.rfind('{'):process.stderr.rfind('}')+1])
+        self.assertAlmostEqual(float(measured['input_i']), -16, delta=.6)
+        self.assertLessEqual(float(measured['input_tp']), -1.9)
 
 if __name__ == '__main__':
     unittest.main()

@@ -17,7 +17,7 @@ function createRemixArrangementController(deps={}){
     const socket=new(require('ws'))(url,{handshakeTimeout:1500});let progress=0,phase=null;
     const samplers=Object.entries(graph||{}).filter(([,node])=>node.class_type==='KSampler').map(([id])=>id),phases=new Map();
     samplers.forEach((node,index)=>phases.set(node,{base:5+80*index/samplers.length,weight:80/samplers.length}));
-    for(const [node,value]of Object.entries(graph||{}))if(value.class_type==='PhotoStudioSeparateVocals')phases.set(node,{base:85,weight:12});else if(value.class_type==='SaveAudioMP3')phases.set(node,{base:98,weight:1});
+    for(const [node,value]of Object.entries(graph||{}))if(value.class_type==='PhotoStudioSeparateVocals')phases.set(node,{base:85,weight:7});else if(value.class_type==='PhotoStudioArrangementMaster')phases.set(node,{base:94,weight:3});else if(['SaveAudioMP3','SaveAudio'].includes(value.class_type))phases.set(node,{base:98,weight:1});
     const tracker={state:()=>progress,close:()=>{clearTimeout(expiry);socket.terminate();}};
     const expiry=setTimeout(()=>tracker.close(),2*60*60*1000);expiry.unref?.();socket.on('error',()=>{});
     socket.on('message',(bytes,binary)=>{if(binary)return;try{const message=JSON.parse(bytes);if(message.data?.prompt_id!==id)return;if(message.type==='executing'){phase=phases.get(message.data.node)||null;if(phase)progress=Math.max(progress,Math.round(phase.base));}if(message.type==='progress'&&phase&&message.data.max>0)progress=Math.min(99,Math.max(progress,Math.round(phase.base+phase.weight*message.data.value/message.data.max)));}catch(_){}});
@@ -51,20 +51,23 @@ function createRemixArrangementController(deps={}){
     track(row.id,graphFor(row));
     const history=(await api.get('/history/'+row.id)).data[row.id];
     if(history?.status?.status_str==='error')return failed(row,'ACE-Step could not complete this arrangement. Check GPU memory and the arrangement nodes.');
-    const song=history?.outputs?.['10']?.audio?.[0],backing=history?.outputs?.['11']?.audio?.[0];
-    if(song&&backing){
+    const lossless=parse(row.config_json).workflow_version===3;
+    const expected=[['song','10','mp3','song'],['backing','11','mp3','backing'],...(lossless?[['song_flac','12','flac','song_lossless'],['backing_flac','13','flac','backing_lossless']]:[])];
+    if(expected.every(([,node])=>history?.outputs?.[node]?.audio?.[0])){
       const result={};
-      for(const [kind,item] of [['song',song],['backing',backing]]){
-        if(item.type!=='output'||typeof item.filename!=='string'||!item.filename.startsWith(kind+'_')||!/^[a-zA-Z0-9_.-]+\.mp3$/.test(item.filename)||item.subfolder!==`studio-arrange-${row.id}`)return failed(row,'The AI server returned invalid stem files.');
-        const bytes=Buffer.from((await api.get('/view',{params:item,responseType:'arraybuffer',timeout:120000,maxContentLength:35*1024*1024})).data);
-        if(bytes.length<128||!(bytes.toString('ascii',0,3)==='ID3'||bytes[0]===255&&(bytes[1]&224)===224))return failed(row,'The AI server returned invalid audio.');
-        const file=`${row.id}-${kind}.mp3`;
+      for(const [kind,node,extension,prefix] of expected){
+        const item=history.outputs[node].audio[0];
+        if(item.type!=='output'||typeof item.filename!=='string'||!item.filename.startsWith(prefix+'_')||!/^[a-zA-Z0-9_.-]+\.(mp3|flac)$/.test(item.filename)||!item.filename.endsWith('.'+extension)||item.subfolder!==`studio-arrange-${row.id}`)return failed(row,'The AI server returned invalid stem files.');
+        const bytes=Buffer.from((await api.get('/view',{params:item,responseType:'arraybuffer',timeout:120000,maxContentLength:(extension==='flac'?160:35)*1024*1024})).data);
+        const valid=extension==='flac'?bytes.toString('ascii',0,4)==='fLaC':bytes.toString('ascii',0,3)==='ID3'||bytes[0]===255&&(bytes[1]&224)===224;
+        if(bytes.length<128||!valid)return failed(row,'The AI server returned invalid audio.');
+        const file=`${row.id}-${kind}.${extension}`;
         await fs.mkdir(path.join(directory,row.project_id),{recursive:true});
         const target=path.join(directory,row.project_id,file),temporary=target+'.partial';
         await fs.writeFile(temporary,bytes);await fs.rename(temporary,target);
         let meta;try{meta=JSON.parse((await execute(process.env.FFPROBE_BIN||'ffprobe',['-v','error','-protocol_whitelist','file,pipe','-show_entries','format=duration','-of','json',target],{windowsHide:true,timeout:15000,maxBuffer:1024*1024})).stdout);}catch(_){return failed(row,'Could not validate the saved audio. Check FFprobe on the app server.');}
         if(Math.abs(Number(meta.format?.duration)-parse(row.config_json).seconds)>.4||!Number.isFinite(Number(meta.format?.duration)))return failed(row,'The arrangement duration did not match your song. Missing audio was not filled in.');
-        result[kind]={file,name:kind==='song'?'New arrangement.mp3':'New backing.mp3',extension:'mp3'};
+        result[kind]={file,name:`${kind.startsWith('song')?'New arrangement':'New backing'}.${extension}`,extension};
       }
       await db.query("UPDATE audio_remix_arrangements SET state = 'done', result_json = ?, error = NULL WHERE id = ? AND state = 'queued'",[JSON.stringify(result),row.id]);
       await api.post('/history',{delete:[row.id]}).catch(()=>{});
@@ -81,18 +84,18 @@ function createRemixArrangementController(deps={}){
   if(!deps.db){const timer=setInterval(async()=>{try{const[rows]=await db.query("SELECT * FROM audio_remix_arrangements WHERE state IN ('pending','queued') ORDER BY created_at LIMIT 20");await Promise.allSettled(rows.map(once));}catch(_){}},5000);timer.unref();}
   async function completed(req){
     const p=await project(req.params.id,req.user.id),row=await get(req.params.job,req.user.id),kind=req.params.kind;
-    if(row.project_id!==p.id||row.state!=='done'||!['song','backing'].includes(kind))throw fail(404,'Stem not found');
-    const stem=parse(row.result_json)?.[kind];if(!stem||stem.file!==`${row.id}-${kind}.mp3`)throw fail(404,'Stem not found');
+    if(row.project_id!==p.id||row.state!=='done'||!['song','backing','song_flac','backing_flac'].includes(kind))throw fail(404,'Stem not found');
+    const stem=parse(row.result_json)?.[kind],extension=kind.endsWith('_flac')?'flac':'mp3';if(!stem||stem.file!==`${row.id}-${kind}.${extension}`)throw fail(404,'Stem not found');
     return {p,row,kind,stem};
   }
   return {
-    file:wrap(async(req,res)=>{const {p,stem}=await completed(req);res.set('Cache-Control','private, no-store');res.set('X-Content-Type-Options','nosniff');res.type('audio/mpeg');if(req.query.download==='1')res.attachment(stem.name);return res.sendFile(path.join(directory,p.id,stem.file));}),
+    file:wrap(async(req,res)=>{const {p,stem,kind}=await completed(req);res.set('Cache-Control','private, no-store');res.set('X-Content-Type-Options','nosniff');res.type(kind.endsWith('_flac')?'audio/flac':'audio/mpeg');if(req.query.download==='1')res.attachment(stem.name);return res.sendFile(path.join(directory,p.id,stem.file));}),
     status:wrap(async(req,res)=>{const p=await project(req.params.id,req.user.id);const[[row]]=await db.query('SELECT * FROM audio_remix_arrangements WHERE project_id = ? AND user_id = ? ORDER BY created_at DESC LIMIT 1',[p.id,req.user.id]);if(!row)return res.json({arrangement:null});let updated=row;try{updated=await once(row);}catch(_){}return res.json({arrangement:output(updated,p)});}),
     start:wrap(async(req,res)=>{
       const user=req.user.id,p=await project(req.params.id,user),key=req.body?.request_key;
       if(!uuid(key))throw fail(422,'Use a valid request ID.');
       const sourceSlot='source',source=p.config.tracks?.source;if(!source)throw fail(422,'Upload the original song first.');
-      const brief=p.config.brief?.trim(),change=req.body.change||'balanced',cleanup=req.body.cleanup??'preserve',vocal_db=req.body.vocal_db??0,backing_db=req.body.backing_db??-6,seconds=Number(source.seconds);
+      const brief=p.config.brief?.trim(),change=req.body.change||'balanced',cleanup=req.body.cleanup??'preserve',vocal_db=req.body.vocal_db??0,backing_db=req.body.backing_db??0,seconds=Number(source.seconds);
       if(!brief||brief.length>3000)throw fail(422,'Save an arrangement direction first.');
       if(!['preserve','remove-vocals'].includes(cleanup))throw fail(422,'Choose a supported backing cleanup option.');
       if(!['subtle','balanced','bold'].includes(change)||typeof vocal_db!=='number'||!Number.isFinite(vocal_db)||vocal_db< -18||vocal_db>6||typeof backing_db!=='number'||!Number.isFinite(backing_db)||backing_db< -24||backing_db>6||!Number.isFinite(seconds)||seconds<1||seconds>600)throw fail(422,'Choose supported arrangement settings and a song up to 10 minutes.');
@@ -108,12 +111,12 @@ function createRemixArrangementController(deps={}){
         if(stem.source_file&&stem.source_file!==source.file)throw fail(409,'A saved stem belongs to an older source song. Separate the current song again.');
         inputs[kind]={file:stem.file,extension:stem.extension||'mp3'};
       }
-      const settings={brief,change,cleanup,workflow_version:2,vocal_db,backing_db,seconds,inputs};
+      const settings={brief,change,cleanup,workflow_version:3,vocal_db,backing_db,seconds,inputs};
       const same=row=>{const old=parse(row.config_json);return row.project_id===p.id&&row.source_file===source.file&&['brief','change','vocal_db','backing_db','seconds'].every(k=>old[k]===settings[k])&&(old.cleanup??'preserve')===cleanup&&['vocals','backing'].every(k=>old.inputs?.[k]?.file===inputs[k].file&&old.inputs?.[k]?.extension===inputs[k].extension);};
       const [[prior]]=await db.query('SELECT * FROM audio_remix_arrangements WHERE user_id = ? AND request_key = ?',[user,key]);
       if(prior){if(!same(prior))throw fail(409,'This request ID belongs to another arrangement.');return res.json({arrangement:output(prior,p)});}
       const nodes=(await api.get('/object_info')).data;
-      const required=['PhotoStudioArrangementMetadata','PhotoStudioArrangementText','PhotoStudioFitAudio','PhotoStudioCrossfadeAudio','PhotoStudioArrangementMix','ReferenceTimbreAudio','VAEEncodeAudio'];if(cleanup==='remove-vocals')required.push('PhotoStudioSeparateVocals');
+      const required=['PhotoStudioArrangementMetadata','PhotoStudioArrangementText','PhotoStudioFitAudio','PhotoStudioCrossfadeAudio','PhotoStudioArrangementMix','PhotoStudioArrangementMaster','SaveAudio','ReferenceTimbreAudio','VAEEncodeAudio'];if(cleanup==='remove-vocals')required.push('PhotoStudioSeparateVocals');
       if(!require('../utils/audioWorkflow').installedAudioModels(nodes).some(m=>m.id==='ace-step-1.5')||!required.every(n=>nodes[n]))throw fail(503,'Install the arrangement editing nodes and ACE-Step 1.5 on the AI server.');
       const connection=await db.getConnection();const id=crypto.randomUUID();
       try{await connection.beginTransaction();await connection.query('SELECT id FROM users WHERE id = ? FOR UPDATE',[user]);const[[duplicate]]=await connection.query('SELECT * FROM audio_remix_arrangements WHERE user_id = ? AND request_key = ?',[user,key]);if(duplicate){await connection.commit();if(!same(duplicate))throw fail(409,'This request ID belongs to another arrangement.');return res.json({arrangement:output(duplicate,p)});}const[[count]]=await connection.query("SELECT COUNT(*) AS count FROM audio_remix_arrangements WHERE user_id = ? AND state IN ('pending','queued')",[user]);if(Number(count.count))throw fail(429,'Wait for your current arrangement to finish.');await connection.query("INSERT INTO audio_remix_arrangements (id,user_id,project_id,request_key,state,source_slot,source_file,source_name,config_json) VALUES (?,?,?,?,'pending',?,?,?,?)",[id,user,p.id,key,sourceSlot,source.file,source.name,JSON.stringify({...settings,seed:crypto.randomInt(1,1000000000)})]);await connection.commit();}catch(error){await connection.rollback();throw error;}finally{connection.release();}

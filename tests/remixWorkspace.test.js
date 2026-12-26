@@ -15,7 +15,7 @@ test('remix projects save without audio and enforce upload consent, ownership, s
   const invoke=async(action,body={},params={},user=1,file)=>{const r=response();await controller[action]({body,params,user:{id:user},file},r);return r;};
   const project=(await invoke('create',{name:'Acoustic arrangement',brief:'Keep the singing unchanged.'})).body;
   assert.deepEqual(project.tracks,{});assert.equal(project.preserve_melody,true);
-  assert.equal(project.arrangement.cleanup,'preserve');
+  assert.equal(project.arrangement.cleanup,'preserve');assert.equal(project.arrangement.backing_db,0);assert.equal(project.arrangement.mix_version,2);
   assert.equal((await invoke('update',{name:project.name,arrangement:{change:'balanced',cleanup:'unknown',vocal_db:0,backing_db:-6}},{id:project.id})).code,422);
   const cleanupSaved=await invoke('update',{name:project.name,arrangement:{change:'subtle',cleanup:'remove-vocals',vocal_db:0,backing_db:-6}},{id:project.id});assert.equal(cleanupSaved.body.arrangement.cleanup,'remove-vocals');
   assert.equal((await invoke('update',{name:'Not mine'},{id:project.id},2)).code,404);
