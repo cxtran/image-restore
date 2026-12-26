@@ -98,10 +98,13 @@ function createRemixArrangementController(deps={}){
       const [[separated]]=await db.query("SELECT * FROM audio_remix_separations WHERE project_id = ? AND user_id = ? AND source_file = ? AND state = 'done' ORDER BY created_at DESC LIMIT 1",[p.id,user,source.file]);
       const stems=separated?.result_json?parse(separated.result_json):{},inputs={};
       for(const kind of ['vocals','backing']){
-        const uploaded=p.config.tracks?.[kind],useUploaded=uploaded&&(!uploaded.source_file||uploaded.source_file===source.file),stem=(useUploaded?uploaded:null)||stems[kind==='backing'?'instrumental':'vocals'];
+        const uploaded=p.config.tracks?.[kind];
+        const matchingTimeline=uploaded&&Number.isFinite(Number(uploaded.seconds))&&Math.abs(Number(uploaded.seconds)-seconds)<=.4;
+        const useUploaded=matchingTimeline&&(!uploaded.source_file||uploaded.source_file===source.file);
+        const stem=(useUploaded?uploaded:null)||stems[kind==='backing'?'instrumental':'vocals'];
+        if(!stem&&uploaded)throw fail(422,`The saved ${kind==='vocals'?'vocal':'backing'} track does not match the current song. Open Separate vocals and separate this song again, then return to Create arrangement. Your saved tracks will stay unchanged.`);
         if(!stem||!/^[a-f0-9-]{36}(?:\.audio|-(?:vocals|instrumental)\.mp3)$/.test(stem.file))throw fail(422,'Separate vocals first, or upload full-length vocal and backing stems under Additional stems.');
         if(stem.source_file&&stem.source_file!==source.file)throw fail(409,'A saved stem belongs to an older source song. Separate the current song again.');
-        if(useUploaded&&(!Number.isFinite(Number(stem.seconds))||Math.abs(Number(stem.seconds)-seconds)>.4))throw fail(422,'Vocal and backing stems must use the full song timeline. Do not trim away the intro or silence.');
         inputs[kind]={file:stem.file,extension:stem.extension||'mp3'};
       }
       const settings={brief,change,vocal_db,backing_db,seconds,inputs};
