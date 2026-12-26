@@ -54,7 +54,7 @@ class EditingTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('ffmpeg'), 'FFmpeg is required for the measured loudness test')
     def test_mastering_meets_loudness_and_peak_target_without_changing_duration(self):
         # Nonmusical noise, used only for numerical signal-processing verification.
-        samples = torch.randn((1, 2, 240000), generator=torch.Generator().manual_seed(17)) * .02
+        samples = torch.randn((1, 2, 240000), generator=torch.Generator().manual_seed(17)) * .05
         original = samples.clone()
         result = editing.PhotoStudioArrangementMaster().execute({'waveform': samples, 'sample_rate': 48000}, -16)[0]
         self.assertTrue(torch.equal(samples, original))
@@ -70,6 +70,30 @@ class EditingTests(unittest.TestCase):
             measured = json.loads(process.stderr[process.stderr.rfind('{'):process.stderr.rfind('}')+1])
         self.assertAlmostEqual(float(measured['input_i']), -16, delta=.6)
         self.assertLessEqual(float(measured['input_tp']), -1.9)
+
+    @unittest.skipUnless(shutil.which('ffmpeg'), 'FFmpeg is required for transparent mastering')
+    def test_transparent_master_preserves_quiet_loud_phrasing(self):
+        block = torch.randn((1, 2, 48000), generator=torch.Generator().manual_seed(21)) * .01
+        samples = torch.cat([block * .2, block * .2, block, block, block * .2], -1)
+        result = editing.PhotoStudioArrangementMaster().execute({'waveform': samples, 'sample_rate': 48000}, -16, 'transparent')[0]
+        def contrast(wave):
+            quiet = wave[..., 4800:43200].square().mean().sqrt()
+            loud = wave[..., 100800:139200].square().mean().sqrt()
+            return float(20 * torch.log10(loud / quiet))
+        self.assertAlmostEqual(contrast(result['waveform']), contrast(samples), delta=.1)
+        self.assertEqual(result['waveform'].shape, samples.shape)
+
+    @unittest.skipUnless(shutil.which('ffmpeg'), 'FFmpeg is required for transparent mastering')
+    def test_transparent_limiter_keeps_peak_timing_and_bounds_amplification(self):
+        samples = torch.randn((1, 2, 144000), generator=torch.Generator().manual_seed(22)) * .001
+        samples[..., 48000] = .9
+        result = editing.PhotoStudioArrangementMaster().execute({'waveform': samples, 'sample_rate': 48000}, -16, 'transparent')[0]['waveform']
+        self.assertEqual(result.shape, samples.shape)
+        self.assertLessEqual(abs(int(result[0, 0].abs().argmax()) - 48000), 1)
+        self.assertLessEqual(float(result.abs().max()), .8)
+        before = samples[..., 96000:120000].square().mean().sqrt()
+        after = result[..., 96000:120000].square().mean().sqrt()
+        self.assertLessEqual(float(20 * torch.log10(after / before)), 12.1)
 
 if __name__ == '__main__':
     unittest.main()

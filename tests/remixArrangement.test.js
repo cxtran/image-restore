@@ -31,6 +31,21 @@ test('mastered arrangements balance stems before mixing and export the same mast
   assert.equal(graph[graph['10'].inputs.audio[0]].class_type,'PhotoStudioArrangementMaster');
   assert.deepEqual(graph['10'].inputs.audio,graph['12'].inputs.audio);assert.deepEqual(graph['11'].inputs.audio,graph['13'].inputs.audio);assert.equal(graph['12'].class_type,'SaveAudio');assert.equal(graph['13'].class_type,'SaveAudio');
 });
+test('clarity renders use the full Turbo cover schedule and transparent mastering',()=>{
+  const descriptions=new Set();
+  for(const change of ['subtle','balanced','bold']){
+    const graph=buildArrangementWorkflow({workflow_version:4,cleanup:'preserve',seconds:130,change,brief:'Acoustic accompaniment',seed:51,vocal_db:0,backing_db:0,vocalsAudio:`studio-arrange-${id}-vocals.mp3`,backingAudio:`studio-arrange-${id}-backing.mp3`},id);
+    for(const sampler of Object.values(graph).filter(n=>n.class_type==='KSampler')){
+      assert.equal(sampler.inputs.steps,8);assert.equal(sampler.inputs.denoise,1);assert.equal(sampler.inputs.cfg,1);
+      const reference=graph[sampler.inputs.positive[0]];assert.equal(reference.class_type,'ReferenceTimbreAudio');assert.deepEqual(reference.inputs.latent,sampler.inputs.latent_image);assert.equal(graph[reference.inputs.latent[0]].class_type,'VAEEncodeAudio');
+    }
+    for(const master of Object.values(graph).filter(n=>n.class_type==='PhotoStudioArrangementMaster'))assert.equal(master.inputs.mode,'transparent');
+    assert.ok(!Object.values(graph).some(n=>n.class_type==='PhotoStudioSeparateVocals'));
+    descriptions.add(Object.values(graph).find(n=>n.class_type==='PhotoStudioArrangementText').inputs.description);
+    assert.equal(graph['12'].class_type,'SaveAudio');assert.equal(graph['13'].class_type,'SaveAudio');
+  }
+  assert.equal(descriptions.size,3);
+});
 test('arrangement jobs are private, durable, idempotent, snapshot the brief and retain original source bytes',async t=>{
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'arrangement-test-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
   const source='22222222-2222-4222-a222-222222222222.audio',stemId='33333333-3333-4333-a333-333333333333';
@@ -64,7 +79,7 @@ test('arrangement jobs are private, durable, idempotent, snapshot the brief and 
   project.config_json.tracks.backing={file:'99999999-9999-4999-a999-999999999999.audio'};
   haveStems=false;const mismatch=await invoke('start',request);assert.equal(mismatch.code,422);assert.match(mismatch.body.message,/Separate vocals/);assert.equal(submitted.length,0);haveStems=true;
   assert.equal((await invoke('start',request)).code,202);const chosen=JSON.parse([...rows.values()][0].config_json).inputs;assert.equal(chosen.vocals.file,stemId+'-vocals.mp3');assert.equal(chosen.backing.file,stemId+'-instrumental.mp3');assert.equal(project.config_json.tracks.vocals.seconds,390);delete project.config_json.tracks.vocals;delete project.config_json.tracks.backing;assert.equal(submitted.length,1);assert.equal((await invoke('start',request)).code,200);assert.equal(submitted.length,1);
-  assert.equal(JSON.parse([...rows.values()][0].config_json).cleanup,'preserve');assert.equal(JSON.parse([...rows.values()][0].config_json).workflow_version,3);assert.equal(JSON.parse([...rows.values()][0].config_json).backing_db,0);
+  assert.equal(JSON.parse([...rows.values()][0].config_json).cleanup,'preserve');assert.equal(JSON.parse([...rows.values()][0].config_json).workflow_version,4);assert.equal(JSON.parse([...rows.values()][0].config_json).backing_db,0);
   assert.equal((await invoke('start',{...request,cleanup:'remove-vocals'})).code,409);assert.equal((await invoke('start',{...request,backing_db:-6})).code,409);
   assert.equal((await invoke('start',{...request,request_key:'55555555-5555-4555-a555-555555555555'})).code,429);
   project.config_json.brief='A newer unsaved direction';assert.equal((await invoke('start',request)).code,409);

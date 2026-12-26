@@ -15,7 +15,7 @@ function createRemixController(deps={}){
     const cleanup=arrangement.cleanup??'preserve';
     if(!['preserve','remove-vocals'].includes(cleanup))throw fail(422,'Choose a supported backing cleanup option.');
     if(!['subtle','balanced','bold'].includes(arrangement.change)||!Number.isFinite(arrangement.vocal_db)||arrangement.vocal_db< -18||arrangement.vocal_db>6||!Number.isFinite(arrangement.backing_db)||arrangement.backing_db< -24||arrangement.backing_db>6)throw fail(422,'Choose supported arrangement settings.');
-    return {name,brief,lyrics,preserve_melody:true,preserve_lyrics:true,arrangement:{change:arrangement.change,cleanup,mix_version:2,vocal_db:arrangement.vocal_db,backing_db:arrangement.backing_db}};
+    return {name,brief,lyrics,preserve_melody:true,preserve_lyrics:true,arrangement:{change:arrangement.change,cleanup,cleanup_version:2,mix_version:2,vocal_db:arrangement.vocal_db,backing_db:arrangement.backing_db}};
   }
   return {
     uploadMiddleware:multer({storage:multer.memoryStorage(),limits:{fileSize:100*1024*1024,files:1}}).single('audio'),

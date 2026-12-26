@@ -137,14 +137,17 @@ class PhotoStudioArrangementMaster:
     """Level existing recordings with measured loudness, without composing audio."""
     @classmethod
     def INPUT_TYPES(cls):
-        return {'required': {'audio': ('AUDIO',), 'target_lufs': ('FLOAT', {'default': -16, 'min': -24, 'max': -14})}}
+        return {'required': {'audio': ('AUDIO',), 'target_lufs': ('FLOAT', {'default': -16, 'min': -24, 'max': -14})},
+                'optional': {'mode': (['legacy', 'transparent'], {'default': 'legacy'})}}
     RETURN_TYPES = ('AUDIO',)
     FUNCTION = 'execute'
     CATEGORY = 'Photokia Creative/Audio editing'
 
-    def execute(self, audio, target_lufs):
+    def execute(self, audio, target_lufs, mode='legacy'):
         if not math.isfinite(target_lufs) or not -24 <= target_lufs <= -14:
             raise ValueError('Invalid loudness target.')
+        if mode not in ('legacy', 'transparent'):
+            raise ValueError('Invalid mastering mode.')
         seconds = audio['waveform'].shape[-1] / audio['sample_rate']
         wave, rate = fit(audio, seconds)
         # Do not turn silence or near-silent noise into a loud track.
@@ -173,12 +176,22 @@ class PhotoStudioArrangementMaster:
                 # EBU gating cannot measure silence or very short, sparse material.
                 peak = float(wave.abs().max())
                 return ({'waveform': wave * min(1, (10 ** (-2 / 20)) / peak), 'sample_rate': rate},)
-            # Bound amplification so a failed/near-silent generation is not boosted excessively.
-            target = min(target_lufs, values['input_i'] + 12)
-            offset = values['target_offset'] if target == target_lufs else 0
-            filtering = (f'loudnorm=I={target}:TP=-2:LRA=11:measured_I={values["input_i"]}'
-                         f':measured_TP={values["input_tp"]}:measured_LRA={values["input_lra"]}'
-                         f':measured_thresh={values["input_thresh"]}:offset={offset}:linear=true')
+            if mode == 'transparent':
+                # One constant gain for the entire recording preserves quiet/loud
+                # phrasing. Only short peaks trigger the linked stereo limiter.
+                # Oversampling protects inter-sample peaks; compensated lookahead
+                # keeps the original song timeline. No LRA compression or EQ.
+                gain = min(target_lufs - values['input_i'], 12)
+                filtering = (f'volume={gain}dB,aresample={max(rate, 192000)},'
+                             'alimiter=limit=0.7943282347:attack=5:release=100:level=false:latency=true,'
+                             f'aresample={rate}')
+            else:
+                # Retain the exact processing of queued version-3 requests.
+                target = min(target_lufs, values['input_i'] + 12)
+                offset = values['target_offset'] if target == target_lufs else 0
+                filtering = (f'loudnorm=I={target}:TP=-2:LRA=11:measured_I={values["input_i"]}'
+                             f':measured_TP={values["input_tp"]}:measured_LRA={values["input_lra"]}'
+                             f':measured_thresh={values["input_thresh"]}:offset={offset}:linear=true')
             run(['-i', source, '-af', filtering, '-ar', str(rate), '-ac', '2', '-c:a', 'pcm_f32le', output])
             data, output_rate = sf.read(output, dtype='float32', always_2d=True)
         mastered, _ = fit({'waveform': torch.from_numpy(np.ascontiguousarray(data.T))[None], 'sample_rate': output_rate}, seconds, rate)

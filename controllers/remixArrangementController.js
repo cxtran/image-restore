@@ -51,7 +51,7 @@ function createRemixArrangementController(deps={}){
     track(row.id,graphFor(row));
     const history=(await api.get('/history/'+row.id)).data[row.id];
     if(history?.status?.status_str==='error')return failed(row,'ACE-Step could not complete this arrangement. Check GPU memory and the arrangement nodes.');
-    const lossless=parse(row.config_json).workflow_version===3;
+    const lossless=[3,4].includes(parse(row.config_json).workflow_version);
     const expected=[['song','10','mp3','song'],['backing','11','mp3','backing'],...(lossless?[['song_flac','12','flac','song_lossless'],['backing_flac','13','flac','backing_lossless']]:[])];
     if(expected.every(([,node])=>history?.outputs?.[node]?.audio?.[0])){
       const result={};
@@ -111,7 +111,7 @@ function createRemixArrangementController(deps={}){
         if(stem.source_file&&stem.source_file!==source.file)throw fail(409,'A saved stem belongs to an older source song. Separate the current song again.');
         inputs[kind]={file:stem.file,extension:stem.extension||'mp3'};
       }
-      const settings={brief,change,cleanup,workflow_version:3,vocal_db,backing_db,seconds,inputs};
+      const settings={brief,change,cleanup,workflow_version:4,vocal_db,backing_db,seconds,inputs};
       const same=row=>{const old=parse(row.config_json);return row.project_id===p.id&&row.source_file===source.file&&['brief','change','vocal_db','backing_db','seconds'].every(k=>old[k]===settings[k])&&(old.cleanup??'preserve')===cleanup&&['vocals','backing'].every(k=>old.inputs?.[k]?.file===inputs[k].file&&old.inputs?.[k]?.extension===inputs[k].extension);};
       const [[prior]]=await db.query('SELECT * FROM audio_remix_arrangements WHERE user_id = ? AND request_key = ?',[user,key]);
       if(prior){if(!same(prior))throw fail(409,'This request ID belongs to another arrangement.');return res.json({arrangement:output(prior,p)});}
