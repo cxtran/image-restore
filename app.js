@@ -113,7 +113,7 @@ function getAssetVersion() {
     'audio.js',
     'audio.css',
     'remix.html', 'remix.js', 'remix.css',
-    'music-workspace.css', 'music-workspace.js',
+    'music-workspace.css', 'music-workspace.js', 'music-templates.js',
     'generate.css',
     'library.css',
     'library-ui.js',

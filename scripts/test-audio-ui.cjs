@@ -10,6 +10,7 @@ const fs = require('fs'), path = require('path'), assert = require('node:assert/
     saved.path=`/api/audio/${saved.id}/file`;saved.download=`/api/audio/${saved.id}/download`;
     let tracks=[saved],calls=0,voiceSamples=[];
     page.on('pageerror',error=>errors.push(error.message));
+    page.on('dialog',async dialog=>{errors.push('Unexpected native browser dialog: '+dialog.type());await dialog.dismiss();});
     await page.addInitScript(()=>localStorage.setItem('imageRestore.studioTheme.v1','charcoal'));
     await page.route('**/*',async route=>{
       const req=route.request(),url=new URL(req.url()),method=req.method();
@@ -39,6 +40,8 @@ const fs = require('fs'), path = require('path'), assert = require('node:assert/
     await page.goto('http://studio.test/audio.html');await page.locator('#audioConnection[data-ready=true]').waitFor();await page.locator('.audio-card audio').waitFor();
     assert.equal(await page.locator('.section-nav a[href="/audio.html"]').getAttribute('aria-current'),'page');
     assert.equal(await page.locator('.audio-card audio').getAttribute('preload'),'none');
+    assert.equal(await page.locator('#audioStyleTemplate option').count(),11);await page.locator('#audioLyrics').fill('Keep my existing lyrics');await page.locator('#audioStyleTemplate').selectOption('classical');assert.equal(await page.locator('#audioPrompt').inputValue(),'');await page.locator('#audioUseTemplate').click();assert.match(await page.locator('#audioPrompt').inputValue(),/classical-style song/);assert.ok(!(await page.locator('#audioPrompt').inputValue()).includes('original song'));assert.equal(await page.locator('#audioLyrics').inputValue(),'Keep my existing lyrics');assert.equal(starts.length,0);await page.locator('#audioUndoTemplate').click();assert.equal(await page.locator('#audioPrompt').inputValue(),'');
+    await page.locator('#audioPrompt').fill('My custom song idea');await page.locator('#audioStyleTemplate').selectOption('pop');await page.locator('#audioUseTemplate').click();await page.locator('#audioTemplateCancel').click();assert.equal(await page.locator('#audioPrompt').inputValue(),'My custom song idea');await page.locator('#audioUseTemplate').click();await page.locator('#audioTemplateAccept').click();await page.waitForFunction(()=>document.querySelector('#audioPrompt').value.includes('polished pop song'));await page.locator('#audioUndoTemplate').click();assert.equal(await page.locator('#audioPrompt').inputValue(),'My custom song idea');assert.equal(await page.locator('#audioLyrics').inputValue(),'Keep my existing lyrics');
     await page.locator('.music-collection-link').click();await page.waitForURL('**/audio.html#collection');await page.waitForFunction(()=>document.querySelector('.music-collection-link').getAttribute('aria-current')==='location');
     await page.locator('.music-navigation a[href="/audio.html"]').click();await page.locator('#audioConnection[data-ready=true]').waitFor();
     await page.locator('#audioVocalRange').selectOption('low_male');await page.locator('#audioVocalTone').selectOption('husky');await page.locator('#audioVocalDelivery').selectOption('gentle');
@@ -54,7 +57,7 @@ const fs = require('fs'), path = require('path'), assert = require('node:assert/
     await page.locator('#audioWriteLyrics').click();await page.waitForFunction(()=>document.querySelector('#audioLyrics').value.startsWith('[Verse]'));
     await page.locator('#audioLyricsRevert').click();assert.equal(await page.locator('#audioLyrics').inputValue(),'My existing lyrics');
     lyricsFail=true;await page.locator('#audioWriteLyrics').click();await page.locator('#audioStatus').filter({hasText:'unavailable'}).waitFor();assert.equal(await page.locator('#audioLyrics').inputValue(),'My existing lyrics');assert.equal(calls,2);
-    await page.locator('label:has(input[value=ambience])').click();assert.equal(await page.locator('#audioLyricsSection').isVisible(),false);assert.equal(await page.locator('#audioSeconds').getAttribute('max'),'47');assert.equal(await page.locator('#audioSeconds').inputValue(),'47');
+    await page.locator('label:has(input[value=ambience])').click();assert.equal(await page.locator('#audioLyricsSection').isVisible(),false);assert.equal(await page.locator('#audioStyleTemplates').isVisible(),false);assert.equal(await page.locator('#audioSeconds').getAttribute('max'),'47');assert.equal(await page.locator('#audioSeconds').inputValue(),'47');
     await page.locator('#audioExamples button').first().click();assert.match(await page.locator('#audioPrompt').inputValue(),/rain/i);
     await page.locator('#audioSeconds').fill('4');createFail=true;await page.locator('#audioSubmit').click();await page.locator('#audioStatus').filter({hasText:'interrupted'}).waitFor();
     const firstKey=starts[0].request_key;assert.equal(starts[0].kind,'ambience');assert.equal(starts[0].lyrics,'');assert.equal(starts[0].seconds,4);
