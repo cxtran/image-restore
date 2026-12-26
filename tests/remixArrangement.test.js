@@ -12,6 +12,18 @@ test('arrangement uses ACE-Step on bounded source windows and mixes the original
   const clean=nodes.find(n=>n.class_type==='PhotoStudioSeparateVocals');assert.ok(clean);assert.equal(mix.inputs.backing[1],1);assert.ok(!nodes.some(n=>n.class_type==='EmptyAceStep1.5LatentAudio'));
   assert.throws(()=>buildArrangementWorkflow({...s,seconds:601},id));assert.throws(()=>buildArrangementWorkflow({...s,vocalsAudio:'../elsewhere.mp3'},id));
 });
+test('revised arrangement preserves instrument detail by default and keeps source guidance at every strength',()=>{
+  const s={workflow_version:2,cleanup:'preserve',seconds:130,change:'balanced',brief:'Gentle acoustic instruments',seed:51,vocal_db:0,backing_db:-6,vocalsAudio:`studio-arrange-${id}-vocals.mp3`,backingAudio:`studio-arrange-${id}-backing.mp3`};
+  for(const [change,denoise]of Object.entries({subtle:.25,balanced:.45,bold:.7})){
+    const graph=buildArrangementWorkflow({...s,change},id),nodes=Object.values(graph);
+    assert.ok(!nodes.some(n=>n.class_type==='PhotoStudioSeparateVocals'));
+    for(const sampler of nodes.filter(n=>n.class_type==='KSampler')){assert.equal(sampler.inputs.denoise,denoise);assert.equal(graph[sampler.inputs.latent_image[0]].class_type,'VAEEncodeAudio');}
+    const mix=nodes.find(n=>n.class_type==='PhotoStudioArrangementMix');assert.deepEqual(mix.inputs.vocals,['6',0]);assert.deepEqual(mix.inputs.backing,graph['11'].inputs.audio);assert.equal(graph[mix.inputs.backing[0]].class_type,'PhotoStudioCrossfadeAudio');
+  }
+  const cleaned=buildArrangementWorkflow({...s,cleanup:'remove-vocals'},id),separated=Object.entries(cleaned).find(([,n])=>n.class_type==='PhotoStudioSeparateVocals');
+  assert.ok(separated);assert.deepEqual(cleaned['11'].inputs.audio,[separated[0],1]);
+  assert.throws(()=>buildArrangementWorkflow({...s,cleanup:'unknown'},id));
+});
 test('arrangement jobs are private, durable, idempotent, snapshot the brief and retain original source bytes',async t=>{
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'arrangement-test-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
   const source='22222222-2222-4222-a222-222222222222.audio',stemId='33333333-3333-4333-a333-333333333333';
@@ -39,11 +51,14 @@ test('arrangement jobs are private, durable, idempotent, snapshot the brief and 
   const deps={db,client,directory,execute:async()=>({stdout:JSON.stringify({format:{duration}})})};let controller=createRemixArrangementController(deps);
   const invoke=async(action,body={},user=1,kind='song')=>{const res={code:200,status(n){this.code=n;return this;},json(v){this.body=v;return this;},set(){return this;},type(){return this;},attachment(){return this;},sendFile(file){this.file=file;return this;}};await controller[action]({params:{id,job:[...rows.keys()].at(-1),kind},user:{id:user},query:{},body},res);return res;};
   const request={request_key:'44444444-4444-4444-a444-444444444444',change:'balanced',vocal_db:0,backing_db:-6};
+  assert.equal((await invoke('start',{...request,cleanup:'unknown'})).code,422);
   assert.equal((await invoke('start',request,2)).code,404);haveStems=false;assert.equal((await invoke('start',request)).code,422);haveStems=true;
   project.config_json.tracks.vocals={file:'88888888-8888-4888-a888-888888888888.audio',seconds:390};
   project.config_json.tracks.backing={file:'99999999-9999-4999-a999-999999999999.audio'};
   haveStems=false;const mismatch=await invoke('start',request);assert.equal(mismatch.code,422);assert.match(mismatch.body.message,/Separate vocals/);assert.equal(submitted.length,0);haveStems=true;
   assert.equal((await invoke('start',request)).code,202);const chosen=JSON.parse([...rows.values()][0].config_json).inputs;assert.equal(chosen.vocals.file,stemId+'-vocals.mp3');assert.equal(chosen.backing.file,stemId+'-instrumental.mp3');assert.equal(project.config_json.tracks.vocals.seconds,390);delete project.config_json.tracks.vocals;delete project.config_json.tracks.backing;assert.equal(submitted.length,1);assert.equal((await invoke('start',request)).code,200);assert.equal(submitted.length,1);
+  assert.equal(JSON.parse([...rows.values()][0].config_json).cleanup,'preserve');assert.equal(JSON.parse([...rows.values()][0].config_json).workflow_version,2);
+  assert.equal((await invoke('start',{...request,cleanup:'remove-vocals'})).code,409);
   assert.equal((await invoke('start',{...request,request_key:'55555555-5555-4555-a555-555555555555'})).code,429);
   project.config_json.brief='A newer unsaved direction';assert.equal((await invoke('start',request)).code,409);
   controller=createRemixArrangementController(deps);mode='done';const result=(await invoke('status')).body.arrangement;assert.equal(result.state,'done');assert.equal(result.settings.brief,'Quiet piano and acoustic guitar');assert.equal(result.settings.inputs,undefined);assert.ok(result.result.song.url.endsWith('/song'));assert.ok(result.result.backing.url.endsWith('/backing'));assert.equal(submitted.length,1);

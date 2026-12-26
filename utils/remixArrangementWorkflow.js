@@ -4,6 +4,8 @@ const node=(class_type,inputs)=>({class_type,inputs});
 function buildArrangementWorkflow(s,id){
   if(!/^[a-f0-9-]{36}$/i.test(id)||!Number.isFinite(s.seconds)||s.seconds<1||s.seconds>600||!['subtle','balanced','bold'].includes(s.change))throw new Error('Invalid arrangement settings');
   for(const name of [s.vocalsAudio,s.backingAudio])if(!/^studio-arrange-[a-f0-9-]{36}-(vocals|backing)\.(wav|mp3|m4a|ogg|flac)$/.test(name))throw new Error('Invalid arrangement input');
+  const revised=s.workflow_version===2;
+  if(revised&&!['preserve','remove-vocals'].includes(s.cleanup))throw new Error('Invalid backing cleanup');
   const graph={
     '1':node('UNETLoader',{unet_name:'acestep_v1.5_turbo.safetensors',weight_dtype:'default'}),
     '2':node('DualCLIPLoader',{clip_name1:'qwen_0.6b_ace15.safetensors',clip_name2:'qwen_1.7b_ace15.safetensors',type:'ace',device:'default'}),
@@ -24,14 +26,17 @@ function buildArrangementWorkflow(s,id){
     const positive=add('PhotoStudioArrangementText',{clip:['2',0],metadata:['7',0],description:`${s.brief}\n${position}, section ${i+1} of ${count}. Instrumental accompaniment only, no singing, no voices. Follow the source harmony, pulse and musical structure.`,seed:s.seed+i,seconds:duration});
     const conditioned=add('ReferenceTimbreAudio',{conditioning:positive,latent});
     const negative=add('ConditioningZeroOut',{conditioning:positive});
-    const sample=add('KSampler',{model:['4',0],seed:s.seed+i,steps:16,cfg:1,sampler_name:'euler',scheduler:'simple',positive:conditioned,negative,latent_image:latent,denoise:{subtle:.35,balanced:.65,bold:1}[s.change]});
+    // Keep source guidance even for a strong style change. Full denoise discards
+    // the encoded source and can lose the harmony underneath the original vocal.
+    const denoise=(revised?{subtle:.25,balanced:.45,bold:.7}:{subtle:.35,balanced:.65,bold:1})[s.change];
+    const sample=add('KSampler',{model:['4',0],seed:s.seed+i,steps:16,cfg:1,sampler_name:'euler',scheduler:'simple',positive:conditioned,negative,latent_image:latent,denoise});
     const decoded=add('VAEDecodeAudio',{samples:sample,vae:['3',0]});
     const fitted=add('PhotoStudioFitAudio',{audio:decoded,seconds:duration});
     last=last?add('PhotoStudioCrossfadeAudio',{audio1:last,audio2:fitted,seconds:overlap}):fitted;
   }
-  // Suppress any generated vocal bleed before reusing the original performance.
-  const separated=add('PhotoStudioSeparateVocals',{audio:last});
-  const clean=[separated[0],1];
+  // A second source-separation pass can erase instruments and introduce watery
+  // artifacts. Keep the model output intact unless the user hears vocal bleed.
+  const clean=!revised||s.cleanup==='remove-vocals'?[add('PhotoStudioSeparateVocals',{audio:last})[0],1]:last;
   const mixed=add('PhotoStudioArrangementMix',{vocals:['6',0],backing:clean,seconds:s.seconds,vocal_db:s.vocal_db,backing_db:s.backing_db});
   graph['10']=node('SaveAudioMP3',{audio:mixed,filename_prefix:`studio-arrange-${id}/song`,quality:'320k'});
   graph['11']=node('SaveAudioMP3',{audio:clean,filename_prefix:`studio-arrange-${id}/backing`,quality:'320k'});
