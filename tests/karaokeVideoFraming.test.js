@@ -1,0 +1,2 @@
+const test=require('node:test'),assert=require('node:assert/strict'),{blackBorderCrop}=require('../utils/karaokeVideoFraming');
+test('uniform letterbox rows are cropped conservatively without trimming an entirely dark scene',()=>{const w=100,h=100,data=Buffer.alloc(w*h*3,90);data.fill(0,0,w*10*3);data.fill(0,w*95*3);assert.deepEqual(blackBorderCrop(data,w,h),{x:0,y:10,width:w,height:84});assert.equal(blackBorderCrop(Buffer.alloc(w*h*3),w,h),null);assert.equal(blackBorderCrop(Buffer.alloc(w*h*3,90),w,h),null);});

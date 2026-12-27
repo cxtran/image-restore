@@ -3,10 +3,14 @@ const {splitTimedCues}=require('../public/karaoke-lines');
 const {estimateWordTiming}=require('./karaokeWordTiming');
 const {backgrounds}=require('./karaokeCasting');
 const {styles:sceneStyles}=require('./karaokeSceneStyle');
+const {karaokeVideoModels}=require('./karaokeVideoOptions');
 const fail=message=>Object.assign(new Error(message),{status:422});
 function karaokeSettings(body,seconds){
   if(body.cover_enabled!==undefined&&typeof body.cover_enabled!=='boolean')throw fail('Choose whether to include an opening cover.');
   const coverFields={};for(const key of ['cover_composer','cover_performer','cover_subtitle']){const value=body[key]??'';if(typeof value!=='string'||value.length>160)throw fail('Keep cover credits and subtitle within 160 characters.');coverFields[key]=normalizeLyrics(value).replace(/\s+/gu,' ');}
+  if(body.protect_faces!==undefined&&typeof body.protect_faces!=='boolean')throw fail('Choose whether to protect human faces.');
+  const sceneVideoModel=body.scene_video_model||'wan22-5b';if(!karaokeVideoModels.some(m=>m.id===sceneVideoModel))throw fail('Choose a compatible AI video model.');
+  const sceneMotion=body.scene_motion===undefined?'still':body.scene_motion;if(!['still','animated'].includes(sceneMotion))throw fail('Choose still-image scenes or AI animated scenes.');
   const sceneStyle=body.scene_style===undefined?'cinematic':body.scene_style,sceneDirection=body.scene_direction===undefined?'':body.scene_direction;
   if(typeof sceneStyle!=='string'||!sceneStyles.some(style=>style.id===sceneStyle)||typeof sceneDirection!=='string'||sceneDirection.length>800)throw fail('Choose a scene style and keep custom scene direction within 800 characters.');
   const characterBackground=body.character_background===undefined?'auto':body.character_background;
@@ -16,7 +20,7 @@ function karaokeSettings(body,seconds){
   if(!['dynamic','lounge','plain'].includes(videoStyle)||body.waveform!==undefined&&typeof body.waveform!=='boolean')throw fail('Choose an AI scenes, lounge or plain karaoke style and a valid waveform setting.');
   if(body.show_next!==undefined&&typeof body.show_next!=='boolean')throw fail('Choose whether to show the next lyric.');
   const title=typeof body.title==='string'?normalizeLyrics(body.title).replace(/\s+/gu,' '):'',height=Number(body.height||1080),fps=Number(body.fps||12),offset=Number(body.offset||0);
-  if(!Number.isFinite(seconds)||seconds<1||seconds>600||title.length>120||![720,1080].includes(height)||![6,12].includes(fps)||!Number.isFinite(offset)||Math.abs(offset)>30)throw fail('Choose 720p or 1080p, 6 or 12 fps, and a lyric offset between −30 and 30 seconds.');
+  if(!Number.isFinite(seconds)||seconds<1||seconds>600||title.length>120||![720,1080].includes(height)||![6,12,24,30].includes(fps)||!Number.isFinite(offset)||Math.abs(offset)>30)throw fail('Choose 720p or 1080p, 6, 12, 24 or 30 fps, and a lyric offset between −30 and 30 seconds.');
   if(!Array.isArray(body.cues)||!body.cues.length||body.cues.length>1200)throw fail('Add between 1 and 1,200 timed lyric lines.');
   let previous=0,total=0;
   const cues=body.cues.map((cue,index)=>{
@@ -27,7 +31,7 @@ function karaokeSettings(body,seconds){
   if(total>30000)throw fail('Keep the lyrics within 30,000 characters.');
   const displayCues=splitTimedCues(cues);
   if(displayCues.length>1200||displayCues.some(cue=>cue.end<=cue.start))throw fail('Check the timings for the short lyric lines before exporting.');
-  return {title,height,width:height*16/9,fps,seconds,cues:displayCues,offset,video_style:videoStyle,waveform:body.waveform===true,presentation_version:10,cover_enabled:body.cover_enabled!==false,...coverFields,scene_style:sceneStyle,scene_direction:normalizeLyrics(sceneDirection),character_background:characterBackground,show_next:body.show_next===true,line_mode:body.show_next===true?'rolling':'single',word_timing:wordTiming,language,scene_count:sceneCount,scene_model:sceneModel,line_timing_estimated:body.line_timing_estimated===true||displayCues.length!==cues.length};
+  return {title,height,width:height*16/9,fps,seconds,cues:displayCues,offset,video_style:videoStyle,waveform:body.waveform===true,presentation_version:14,scene_playback:'cycle',protect_faces:body.protect_faces!==false,scene_video_model:sceneVideoModel,scene_planning_version:2,scene_motion:sceneMotion,cover_enabled:body.cover_enabled!==false,...coverFields,scene_style:sceneStyle,scene_direction:normalizeLyrics(sceneDirection),character_background:characterBackground,show_next:body.show_next===true,line_mode:body.show_next===true?'rolling':'single',word_timing:wordTiming,language,scene_count:sceneCount,scene_model:sceneModel,line_timing_estimated:body.line_timing_estimated===true||displayCues.length!==cues.length};
 }
 const stamp=(seconds,ass=false)=>{
   const units=Math.round(seconds*(ass?100:1000)),base=ass?100:1000,fraction=String(units%base).padStart(ass?2:3,'0'),whole=Math.floor(units/base);
