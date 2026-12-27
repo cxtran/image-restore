@@ -1,6 +1,7 @@
 // Reflow verified words without estimating or moving any timestamp.
 function splitAlignedCues(cues){
   return cues.flatMap(cue=>{
+    if(cue.word_timing==='supplied-line-timing'||cue.word_timing==='unavailable')return [cue];
     if(!Array.isArray(cue.words)||cue.words.length<2)return [cue];
     const groups=[];let words=[];
     const flush=()=>{if(words.length){groups.push({...cue,text:words.map(w=>w.text).join(' '),start:words[0].start,end:words.at(-1).end,words});words=[];}};

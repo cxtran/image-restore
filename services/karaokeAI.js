@@ -5,6 +5,7 @@ const {resolveSceneStyle}=require('../utils/karaokeSceneStyle');
 const languages=['vi','en','es','fr','de','it','pt','ja','ko','zh','hi','ar'];
 const sceneFraming=settings=>settings.waveform===true?'Compose a full-frame widescreen scene with unobtrusive detail behind overlaid captions. Do not add letterboxing or a blank footer.':'Compose a full-bleed 16:9 scene. Extend the picture edge to edge in all directions, including the bottom. Do not add black bars, letterboxing, blank footer panels, dark spectrum strips or reserved space for a waveform. Captions will overlay the actual picture.';
 function validateAlignment(result,cues,seconds){
+  if(['alignment-review','alignment-runtime'].includes(result?.error?.code)&&typeof result.error.message==='string')throw new Error(result.error.message.slice(0,300));
   if(result?.method!=='whisper-medium-forced-alignment'||!Array.isArray(result.cues)||result.cues.length!==cues.length)throw new Error('The AI server did not return forced word alignment.');
   let previous=0,review=0,count=0;
   const aligned=result.cues.map((cue,index)=>{
@@ -16,11 +17,15 @@ function validateAlignment(result,cues,seconds){
       const valid=word.aligned&&end>start&&probability>=.08;previous=end;count++;if(!valid)review++;
       return {text:tokens[i],start,end,probability,aligned:valid};
     });
+    if(['supplied-line-timing','unavailable'].includes(cue.word_timing)){
+      const start=Number(cue.start),end=Number(cue.end);
+      if(cue.words.some(w=>w.aligned)||!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<start||end>seconds+.05||words.some(w=>w.start!==start||w.end!==start))throw new Error('Invalid lyric timing review data.');
+      return {text:cues[index].text,start,end,words,word_timing:cue.word_timing};
+    }
     if(words.at(-1).end<=words[0].start)throw new Error('A lyric line could not be aligned. Correct the lyric text and try again.');
     return {text:cues[index].text,start:words[0].start,end:words.at(-1).end,words,word_timing:'forced-alignment'};
   });
-  if(review>Math.max(3,count*.25))throw new Error('Too many words could not be aligned. Review the extracted lyrics before exporting.');
-  return {cues:aligned,method:result.method,review_words:review,opening_alignment:result.opening_alignment||null};
+  return {cues:aligned,method:result.method,review_words:review,alignment_strategy:result.alignment_strategy||'full-recording',opening_alignment:result.opening_alignment||null,review_lines:aligned.flatMap((c,i)=>c.words.every(w=>w.aligned)?[]:[{line:i+1,text:c.text,timing:c.word_timing==='forced-alignment'?'partial-word-alignment':c.word_timing}])};
 }
 function sceneGroups(cues,seconds,count){
   const groups=[];let start=0;
@@ -73,14 +78,14 @@ function createKaraokeAI(deps={}){
       if(!languages.includes(settings.language))throw new Error('Choose the original lyric language before aligning words.');
       const node=(await api.get('/object_info/PhotoStudioAlignLyrics')).data.PhotoStudioAlignLyrics;if(!node)throw new Error('Install the karaoke forced-alignment node on the AI server first.');
       progress(3);
-      const raw=await task(cache,'alignment-v3',async()=>{
+      const raw=await task(cache,'alignment-v9',async()=>{
         const form=new(require('form-data'))();form.append('image',await fs.readFile(inputs.vocals||inputs.source),{filename:'karaoke-vocals-'+crypto.randomUUID()+path.extname(inputs.vocals||inputs.source),contentType:'application/octet-stream'});form.append('overwrite','false');
         const upload=(await api.post('/upload/image',form,{headers:form.getHeaders()})).data;
         if(typeof upload.name!=='string'||!upload.name||/[\\/\0]/.test(upload.name)||upload.subfolder)throw new Error('The AI server could not accept the vocal recording.');
-        return {'1':{class_type:'LoadAudio',inputs:{audio:upload.name}},'2':{class_type:'PhotoStudioAlignLyrics',inputs:{audio:['1',0],cues_json:JSON.stringify(settings.cues),language:settings.language}},'3':{class_type:'PreviewAny',inputs:{source:['2',0]}}};
+        return {'1':{class_type:'LoadAudio',inputs:{audio:upload.name}},'2':{class_type:'PhotoStudioAlignLyrics',inputs:{audio:['1',0],cues_json:JSON.stringify(settings.cues.map(cue=>({...cue,start:cue.start-(Number(settings.offset)||0),end:cue.end-(Number(settings.offset)||0)}))),language:settings.language}},'3':{class_type:'PreviewAny',inputs:{source:['2',0]}}};
       },text);
       let result;try{result=JSON.parse(raw);}catch(_){throw new Error('The AI server returned invalid alignment data.');}
-      const aligned=validateAlignment(result,settings.cues,settings.seconds),offset=Number(settings.offset)||0;
+      const aligned=validateAlignment(result,settings.cues.map(cue=>({...cue,start:cue.start-(Number(settings.offset)||0),end:cue.end-(Number(settings.offset)||0)})),settings.seconds),offset=Number(settings.offset)||0;
       if(offset){for(const cue of aligned.cues){cue.start+=offset;cue.end+=offset;for(const word of cue.words){word.start+=offset;word.end+=offset;}}if(aligned.cues[0].start<0||aligned.cues.at(-1).end>settings.seconds)throw new Error('The lyric shift moves aligned words outside the song. Reduce the shift and export again.');}
       prepared={...prepared,...aligned};await write(path.join(cache,'alignment.json'),aligned);progress(18);
     }

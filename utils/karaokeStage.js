@@ -22,7 +22,7 @@ async function layoutStageCues(settings,font=process.platform==='win32'?'Arial':
 }
 
 function karaokeStageAss(settings,layouts,font=process.platform==='win32'?'Arial':'DejaVu Sans'){
-  const {width:w,height:h,seconds}=settings,scale=h/1080,y=Math.round(h*.735),below=Math.round(h*.865),above=Math.round(h*.60),margin=Math.round(w*.08);
+  const {width:w,height:h,seconds}=settings,scale=h/1080,y=Math.round(h*(settings.show_next===true?.75:settings.waveform===true?.83:.88)),below=Math.round(h*.88),above=Math.round(h*.62),margin=Math.round(w*.08);
   const style=(name,size,color,border=1,outline='&H00100C12',bold=-1,alignment=4,family=font)=>`Style: ${name},${family},${size},${color},${color},${outline},${outline},${bold},0,0,0,100,100,0,0,${border},${Math.max(1,Math.round(3*scale))},1,${alignment},${margin},${margin},0,1\n`;
   let ass=`[Script Info]\nScriptType: v4.00+\nPlayResX: ${w}\nPlayResY: ${h}\nWrapStyle: 2\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n`+
     style('StageTitle',Math.round(66*scale),'&H00B8DDF6',1,'&H00100C12',0,7,'Source Serif 4')+style('StageLabel',Math.round(20*scale),'&H00C7B5D8',1,'&H00100C12',0,7)+

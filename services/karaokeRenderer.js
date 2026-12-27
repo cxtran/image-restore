@@ -22,7 +22,7 @@ function createKaraokeRenderer(deps={}){
     const needsAI=settings.word_timing==='aligned'||settings.video_style==='dynamic';
     const prepared=needsAI?await (deps.ai||require('./karaokeAI').createKaraokeAI()).prepare(settings,inputs,path.join(path.dirname(directory),'ai'),progress):settings;
     const timedSettings={...prepared,cues:prepared.word_timing==='aligned'?splitAlignedCues(prepared.cues):estimateWordTiming(splitTimedCues(prepared.cues))};
-    await fs.writeFile(path.join(directory,'word-timing.json'),JSON.stringify({method:prepared.method||'line-only',review_words:prepared.review_words||0,opening_alignment:prepared.opening_alignment||null,cues:timedSettings.cues}),'utf8');
+    await fs.writeFile(path.join(directory,'word-timing.json'),JSON.stringify({method:prepared.method||'line-only',review_words:prepared.review_words||0,alignment_strategy:prepared.alignment_strategy||null,opening_alignment:prepared.opening_alignment||null,review_lines:prepared.review_lines||[],cues:timedSettings.cues}),'utf8');
     if(prepared.scenes)await fs.writeFile(path.join(directory,'storyboard.json'),JSON.stringify(prepared.scenes.map(({path:local,...scene})=>scene)),'utf8');
     let cover=null;if(prepared.cover){cover=path.join(directory,'cover.jpg');await createCover(settings,prepared.cover.path,cover);timedSettings.cover_duration=coverDuration(timedSettings);}
     const report=value=>progress(needsAI?45+Math.round(value*.55):value);

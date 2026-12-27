@@ -27,7 +27,7 @@ function karaokeSettings(body,seconds){
   if(total>30000)throw fail('Keep the lyrics within 30,000 characters.');
   const displayCues=splitTimedCues(cues);
   if(displayCues.length>1200||displayCues.some(cue=>cue.end<=cue.start))throw fail('Check the timings for the short lyric lines before exporting.');
-  return {title,height,width:height*16/9,fps,seconds,cues:displayCues,offset,video_style:videoStyle,waveform:body.waveform===true,presentation_version:9,cover_enabled:body.cover_enabled!==false,...coverFields,scene_style:sceneStyle,scene_direction:normalizeLyrics(sceneDirection),character_background:characterBackground,show_next:body.show_next===true,line_mode:body.show_next===true?'rolling':'single',word_timing:wordTiming,language,scene_count:sceneCount,scene_model:sceneModel,line_timing_estimated:body.line_timing_estimated===true||displayCues.length!==cues.length};
+  return {title,height,width:height*16/9,fps,seconds,cues:displayCues,offset,video_style:videoStyle,waveform:body.waveform===true,presentation_version:10,cover_enabled:body.cover_enabled!==false,...coverFields,scene_style:sceneStyle,scene_direction:normalizeLyrics(sceneDirection),character_background:characterBackground,show_next:body.show_next===true,line_mode:body.show_next===true?'rolling':'single',word_timing:wordTiming,language,scene_count:sceneCount,scene_model:sceneModel,line_timing_estimated:body.line_timing_estimated===true||displayCues.length!==cues.length};
 }
 const stamp=(seconds,ass=false)=>{
   const units=Math.round(seconds*(ass?100:1000)),base=ass?100:1000,fraction=String(units%base).padStart(ass?2:3,'0'),whole=Math.floor(units/base);
@@ -46,7 +46,7 @@ function wrap(text,limit=42){
 }
 const assText=text=>normalizeLyrics(text).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'').replace(/\\/g,'＼').replace(/\{/g,'﹛').replace(/\}/g,'﹜');
 function karaokeAss(settings,font=process.platform==='win32'?'Arial':'DejaVu Sans'){
-  const {width:w,height:h}=settings,scale=h/1080,fontSize=Math.round(66*scale),margin=Math.round(w*.08),x=Math.round(w/2),y=Math.round(h*.49),below=Math.round(h*.69),above=Math.round(h*.29);
+  const {width:w,height:h}=settings,scale=h/1080,fontSize=Math.round(66*scale),margin=Math.round(w*.08),x=Math.round(w/2),y=Math.round(h*(settings.show_next===true?.75:settings.waveform===true?.83:.88)),below=Math.round(h*.88),above=Math.round(h*.62);
   const style=(name,primary,secondary)=>`Style: ${name},${font},${fontSize},${primary},${secondary},&H000B101B,&H000B101B,-1,0,0,0,100,100,0,0,1,3,1,5,${margin},${margin},0,1\n`;
   const header=`[Script Info]\nScriptType: v4.00+\nPlayResX: ${w}\nPlayResY: ${h}\nWrapStyle: 2\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Title,${font},${Math.round(36*scale)},&H00E8E8E8,&H00E8E8E8,&H00101827,&H00101827,0,0,0,0,100,100,0,0,1,2,0,8,${margin},${margin},${Math.round(h*.11)},1\n`+
     style('Current','&H004FDFFF','&H00F0F0F0')+style('Next','&H007D8B9E','&H007D8B9E')+style('Previous','&H00808B9B','&H00808B9B')+'\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n';
@@ -71,5 +71,5 @@ function karaokeAss(settings,font=process.platform==='win32'?'Arial':'DejaVu San
   });
   return header+events;
 }
-const karaokeSrt=settings=>splitTimedCues(settings.cues).map((cue,i)=>`${i+1}\n${stamp(cue.start)} --> ${stamp(cue.end)}\n${cue.text}\n`).join('\n');
+const karaokeSrt=settings=>splitTimedCues(settings.cues).filter(cue=>cue.end>cue.start).map((cue,i)=>`${i+1}\n${stamp(cue.start)} --> ${stamp(cue.end)}\n${cue.text}\n`).join('\n');
 module.exports={karaokeSettings,karaokeAss,karaokeSrt,wrap,splitTimedCues,assText,stamp};

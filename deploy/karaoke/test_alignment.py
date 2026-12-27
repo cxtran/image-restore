@@ -55,5 +55,57 @@ class AlignmentTests(unittest.TestCase):
         audio[1200:1300] = [0.1] * 100
         self.assertIsNone(worker.opening_phrase_window(audio, 100, cues))
 
+    def test_unaligned_tail_keeps_supplied_line_without_fabricated_word_times(self):
+        cues = [{'text': 'one two three four', 'start': 0, 'end': 4}, {'text': 'unknown', 'start': 5, 'end': 8}]
+        words = [{'word': text, 'start': i, 'end': i+1, 'probability': .95} for i, text in enumerate(cues[0]['text'].split())]
+        words.append({'word': 'unknown', 'start': 10, 'end': 10, 'probability': .001})
+        result, bad = worker.restore_words(cues, [{'words': words}], 10)
+        self.assertEqual(bad, 1)
+        self.assertEqual(result[1]['word_timing'], 'supplied-line-timing')
+        self.assertEqual((result[1]['start'], result[1]['end']), (5, 8))
+        self.assertEqual(result[1]['words'][0]['start'], result[1]['words'][0]['end'])
+        self.assertFalse(result[1]['words'][0]['aligned'])
+        cues[1].update(start=1, end=3)
+        result, _ = worker.restore_words(cues, [{'words': words}], 10)
+        self.assertEqual(result[1]['word_timing'], 'unavailable')
+        self.assertEqual(result[1]['start'], result[1]['end'])
+
+    def test_dropped_model_segment_is_retained_for_review_without_word_reconstruction(self):
+        cues = [{'text': 'one two three four', 'start': 0, 'end': 4}, {'text': 'missing', 'start': 5, 'end': 6}, {'text': 'later words', 'start': 7, 'end': 9}]
+        segments = [{'words': [{'word': word, 'start': i, 'end': i+1, 'probability': .95} for i, word in enumerate(cues[0]['text'].split())]},
+                    {'words': [{'word': 'later', 'start': 7, 'end': 8, 'probability': .95}, {'word': 'words', 'start': 8, 'end': 9, 'probability': .95}]}]
+        result, bad = worker.restore_words(cues, segments, 10)
+        self.assertEqual(bad, 1)
+        self.assertEqual(result[1]['text'], 'missing')
+        self.assertEqual(result[1]['word_timing'], 'supplied-line-timing')
+        self.assertFalse(result[1]['words'][0]['aligned'])
+        self.assertEqual(result[2]['start'], 7)
+
+    def test_small_model_rewrite_does_not_replace_supplied_text_or_invent_word_timing(self):
+        cues = [{'text': 'one two three four five six', 'start': 0, 'end': 8}]
+        words = [{'word': word, 'start': i, 'end': i+1, 'probability': .95} for i, word in enumerate('one two OTHER four five six'.split())]
+        result, bad = worker.restore_words(cues, [{'words': words}], 10)
+        self.assertEqual(result[0]['text'], cues[0]['text'])
+        self.assertEqual(result[0]['words'][2]['text'], 'three')
+        self.assertFalse(result[0]['words'][2]['aligned'])
+        self.assertEqual(result[0]['words'][2]['start'], result[0]['words'][2]['end'])
+        self.assertEqual(result[0]['words'][3]['start'], 3)
+
+    def test_partial_alignment_can_export_without_inventing_uncertain_timestamps(self):
+        cues = [{'text': 'one two three four five six', 'start': 0, 'end': 9}]
+        words = [{'word': text, 'start': i, 'end': i+1, 'probability': .95 if i < 3 else .001} for i, text in enumerate(cues[0]['text'].split())]
+        result, bad = worker.restore_words(cues, [{'words': words}], 10)
+        self.assertEqual(bad, 3)
+        self.assertEqual(sum(w['aligned'] for w in result[0]['words']), 3)
+        self.assertEqual(result[0]['text'], cues[0]['text'])
+
+    def test_section_windows_bound_drift_and_keep_supplied_text(self):
+        cues = [{'start': 30, 'end': 40, 'text': 'one two'}, {'start': 40, 'end': 48, 'text': 'three four'}, {'start': 48, 'end': 60, 'text': 'five six'}]
+        windows = worker.alignment_windows(cues, 65)
+        self.assertEqual(len(windows), 2)
+        self.assertEqual(windows[0][1:], (25, 53))
+        self.assertEqual(windows[1][1:], (43, 65))
+        self.assertEqual([c['text'] for group, _, _ in windows for c in group], [c['text'] for c in cues])
+
 if __name__ == '__main__':
     unittest.main()
