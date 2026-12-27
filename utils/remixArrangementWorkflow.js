@@ -1,10 +1,23 @@
 // Music is generated only by the user's selected ACE-Step 1.5 model.
 // All custom nodes below only fit, crossfade and mix existing audio samples.
+const coverLyrics=require('./coverLyrics');
 const node=(class_type,inputs)=>({class_type,inputs});
 function buildArrangementWorkflow(s,id){
   if(!/^[a-f0-9-]{36}$/i.test(id)||!Number.isFinite(s.seconds)||s.seconds<1||s.seconds>600||!['subtle','balanced','bold'].includes(s.change))throw new Error('Invalid arrangement settings');
   for(const name of [s.vocalsAudio,s.backingAudio])if(!/^studio-arrange-[a-f0-9-]{36}-(vocals|backing)\.(wav|mp3|m4a|ogg|flac)$/.test(name))throw new Error('Invalid arrangement input');
-  const clarity=s.workflow_version===4,mastered=clarity||s.workflow_version===3,revised=mastered||s.workflow_version===2;
+  const cover=s.mode==='cover';
+  const voiceChoice=cover?require('../public/cover-voices').validate(s.voice_choice):'auto';
+  const voiceInstruction=require('../public/cover-voices').instructions(voiceChoice);
+  if(s.referenceAudio&&(!cover||!/^studio-voice-[a-f0-9-]{36}\.wav$/.test(s.referenceAudio)))throw new Error('Invalid cover voice reference');
+  if(cover&&voiceChoice.startsWith('reference:')&&!s.referenceAudio)throw new Error('Missing cover voice reference');
+  const lyricTimed=cover&&s.workflow_version===8;
+  const styleGuided=s.workflow_version===8||s.workflow_version===7;
+  const languageGuided=styleGuided||s.workflow_version===6;
+  const language=cover?require('../public/cover-voices').validateLanguage(s.language):'unknown';
+  const languageDirection=languageGuided&&cover?(language==='unknown'?'Keep the original sung language. Do not translate.':`Sing only in ${require('../public/cover-voices').languages[language]}. Use the supplied lyrics verbatim; do not translate or invent words. Voice references supply tone only, not words or language.`):'';
+  const harmony=languageGuided||s.workflow_version===5;
+  const diction=lyricTimed&&language==='vi'?'Native Vietnamese diction: retain all written accents and tone marks, articulate each supplied syllable clearly, and favor intelligible words over added ad-libs. Do not romanize, translate or replace words with humming.':'';
+  const clarity=harmony||cover||s.workflow_version===4,mastered=clarity||s.workflow_version===3,revised=mastered||s.workflow_version===2;
   if(revised&&!['preserve','remove-vocals'].includes(s.cleanup))throw new Error('Invalid backing cleanup');
   const graph={
     '1':node('UNETLoader',{unet_name:'acestep_v1.5_turbo.safetensors',weight_dtype:'default'}),
@@ -15,26 +28,42 @@ function buildArrangementWorkflow(s,id){
     '7':node('PhotoStudioArrangementMetadata',{audio:['5',0]})
   };
   // Overlapping bounded windows avoid asking a 16 GB GPU to sample a full long song.
-  const overlap=2,count=Math.max(1,Math.ceil((s.seconds-overlap)/58)),stride=(s.seconds-overlap)/count;
+  const overlap=2,legacyCount=Math.max(1,Math.ceil((s.seconds-overlap)/58)),stride=(s.seconds-overlap)/legacyCount;
+  const windows=lyricTimed?(coverLyrics.coverWindows(s.seconds,s.lyrics,s.lyrics_segments)||coverLyrics.estimatedLineWindows(s.seconds,s.lyrics)):Array.from({length:legacyCount},(_,i)=>({start:legacyCount===1?0:i*stride,seconds:legacyCount===1?s.seconds:stride+overlap,overlap}));
+  const count=windows.length;
+  // Approximate lyric allocation; the reference, rather than text timestamps, guides timing.
+  const lyricWords=(s.lyrics||'').match(/\S+\s*/g)||[];
   let last,next=20;
   const add=(type,inputs)=>{const id=String(next++);graph[id]=node(type,inputs);return [id,0];};
+  // The source latent still anchors chords/timing when timbre comes from another voice.
+  const voiceLatent=s.referenceAudio?add('VAEEncodeAudio',{audio:add('LoadAudio',{audio:s.referenceAudio}),vae:['3',0]}):null;
   for(let i=0;i<count;i++){
-    const duration=count===1?s.seconds:stride+overlap,start=count===1?0:i*stride;
+    const window=windows[i],duration=window.seconds,start=window.start;
     const audio=add('TrimAudioDuration',{audio:['5',0],start_index:start,duration});
     const latent=add('VAEEncodeAudio',{audio,vae:['3',0]});
+    // A single whole-song key can contradict later modulations.
+    const metadata=harmony?add('PhotoStudioArrangementMetadata',{audio}):['7',0];
     const position=count===1?'Complete song':i===0?'Opening section':i===count-1?'Closing section':'Middle section, not a new intro or ending';
-    const direction=clarity?{subtle:'Make restrained instrumentation changes; stay close to the recorded arrangement.',balanced:'Change instrumentation to the requested style while retaining the recorded groove and harmonic progression.',bold:'Reinterpret instrumentation strongly in the requested style while following the recorded harmonic and rhythmic structure.'}[s.change]:'';
-    const positive=add('PhotoStudioArrangementText',{clip:['2',0],metadata:['7',0],description:`${s.brief}\n${position}, section ${i+1} of ${count}. Instrumental accompaniment only, no singing, no voices. Follow the source harmony, pulse and musical structure.${direction?' '+direction:''}`,seed:s.seed+i,seconds:duration});
-    const conditioned=add('ReferenceTimbreAudio',{conditioning:positive,latent});
+    const direction=harmony?'Preserve the source chord progression, bass root movement and chord-change timing. Do not reharmonize or transpose. Change instrumentation and texture within that harmony.':clarity?{subtle:'Make restrained instrumentation changes; stay close to the recorded arrangement.',balanced:'Change instrumentation to the requested style while retaining the recorded groove and harmonic progression.',bold:'Reinterpret instrumentation strongly in the requested style while following the recorded harmonic and rhythmic structure.'}[s.change]:'';
+    const styleDirection=styleGuided?{subtle:'Use restrained instrumentation changes and retain the source groove.',balanced:'Make the requested style audible through clear instrumentation changes and rhythmic accents.',bold:'Rebuild the accompaniment groove and instrumentation in the requested style. Avoid copying the source drum and guitar patterns when they conflict with that style. Keep the source tempo and chord-change timeline.'}[s.change]:'';
+    const positive=add(cover?'PhotoStudioCoverText':'PhotoStudioArrangementText',{clip:['2',0],metadata,description:cover?`${s.brief}${diction?'\n'+diction:''}${lyricTimed&&!window.lyrics?'\nThis source interval is instrumental. No singing in this interval.':''}${languageDirection?'\n'+languageDirection:''}${voiceInstruction?'\nVocal style: '+voiceInstruction+'.':voiceLatent?'\nUse the supplied voice reference for vocal tone; retain the source song melody and words.':''}\n${position}, section ${i+1} of ${count}. ${lyricTimed&&!window.lyrics?'Reinterpret this instrumental interval without singing.':'Reinterpret this song with a newly performed vocal and instrumental arrangement.'} ${styleGuided?'Follow the source melody, sung language, chords and section timing; adapt the accompaniment rhythm to the requested style.':'Follow the source song melody, sung language, harmony, pulse and structure.'} ${direction}${styleDirection?' '+styleDirection:''}`:`${s.brief}\n${position}, section ${i+1} of ${count}. Instrumental accompaniment only, no singing, no voices. ${styleGuided?'Follow the source chords and section timing; adapt the accompaniment rhythm to the requested style.':'Follow the source harmony, pulse and musical structure.'}${styleDirection?' '+styleDirection:''}${direction?' '+direction:''}`,...(cover&&languageGuided?{language}:{}),...(cover?{lyrics:lyricTimed?(window.lyrics||'[Instrumental]'):lyricWords.slice(Math.floor(i*lyricWords.length/count),Math.floor((i+1)*lyricWords.length/count)).join('').trim()}:{}),seed:s.seed+i,seconds:duration});
+    const conditioned=add('ReferenceTimbreAudio',{conditioning:positive,latent:voiceLatent||latent});
     const negative=add('ConditioningZeroOut',{conditioning:positive});
-    // Turbo cover conditioning retains the source through ReferenceTimbreAudio.
-    // Use its full eight-step schedule rather than partially denoising the
-    // separated recording, which can retain the source's separation artifacts.
-    const denoise=clarity?1:(revised?{subtle:.25,balanced:.45,bold:.7}:{subtle:.35,balanced:.65,bold:1})[s.change];
-    const sample=add('KSampler',{model:['4',0],seed:s.seed+i,steps:clarity?8:16,cfg:1,sampler_name:'euler',scheduler:'simple',positive:conditioned,negative,latent_image:latent,denoise});
+    // Partial source-latent denoising constrains the harmonic timeline beyond
+    // timbre conditioning alone. Lower strengths trade style change for fidelity.
+    // Keep old job schedules unchanged so persisted requests remain reproducible.
+    const denoise=styleGuided?{subtle:.2,balanced:.35,bold:.7}[s.change]:harmony?{subtle:.2,balanced:.35,bold:.5}[s.change]:clarity?1:(revised?{subtle:.25,balanced:.45,bold:.7}:{subtle:.35,balanced:.65,bold:1})[s.change];
+    const sample=add('KSampler',{model:['4',0],seed:s.seed+i,steps:harmony?16:clarity?8:16,cfg:1,sampler_name:'euler',scheduler:'simple',positive:conditioned,negative,latent_image:latent,denoise});
     const decoded=add('VAEDecodeAudio',{samples:sample,vae:['3',0]});
     const fitted=add('PhotoStudioFitAudio',{audio:decoded,seconds:duration});
-    last=last?add('PhotoStudioCrossfadeAudio',{audio1:last,audio2:fitted,seconds:overlap}):fitted;
+    last=last?add('PhotoStudioCrossfadeAudio',{audio1:last,audio2:fitted,seconds:window.overlap}):fitted;
+  }
+  if(cover){
+    const song=add('PhotoStudioArrangementMaster',{audio:last,target_lufs:-16,mode:'transparent'});
+    const separated=add('PhotoStudioSeparateVocals',{audio:song});
+    const backing=add('PhotoStudioArrangementMaster',{audio:[separated[0],1],target_lufs:-16,mode:'transparent'});
+    for(const [key,type,audio,prefix] of [['10','SaveAudioMP3',song,'song'],['11','SaveAudioMP3',backing,'backing'],['12','SaveAudio',song,'song_lossless'],['13','SaveAudio',backing,'backing_lossless']])graph[key]=node(type,{audio,filename_prefix:`studio-arrange-${id}/${prefix}`,...(type==='SaveAudioMP3'?{quality:'320k'}:{})});
+    return graph;
   }
   // A second source-separation pass can erase instruments and introduce watery
   // artifacts. Keep the model output intact unless the user hears vocal bleed.

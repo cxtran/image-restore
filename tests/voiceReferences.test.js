@@ -5,9 +5,9 @@ const {buildAudioWorkflow}=require('../utils/audioWorkflow');
 const {validate}=require('../controllers/audioController');
 test('voice references enforce ownership, decoding bounds, active-job protection and scoped deletion',async t=>{
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'voice-test-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
-  const rows=new Map();let seconds=10,busy=0;
+  const rows=new Map();let seconds=10,busy=0,coverBusy=0;
   const db={query:async(sql,args)=>{
-    if(sql.startsWith('SELECT COUNT'))return [[{count:sql.includes('audio_generations')?busy:[...rows.values()].filter(row=>row.user_id===args[0]).length}]];
+    if(sql.startsWith('SELECT COUNT'))return [[{count:sql.includes('audio_generations')?busy+(sql.includes('audio_remix_arrangements')?coverBusy:0):[...rows.values()].filter(row=>row.user_id===args[0]).length}]];
     if(sql.startsWith('SELECT *'))return [[...rows.values()].filter(row=>row.id===args[0]&&row.user_id===args[1])];
     if(sql.startsWith('SELECT id'))return [[...rows.values()].filter(row=>row.user_id===args[0])];
     if(sql.startsWith('INSERT')){rows.set(args[0],{id:args[0],user_id:args[1],name:args[2],seconds:args[3]});return [{}];}
@@ -24,7 +24,7 @@ test('voice references enforce ownership, decoding bounds, active-job protection
   seconds=90;await assert.rejects(()=>store.upload(1,header,'Too long'),{status:422});assert.equal((await fs.readdir(directory)).length,0);seconds=10;
   const sample=await store.upload(1,header,'My voice');assert.equal((await store.list(1)).length,1);assert.equal((await store.list(2)).length,0);
   await assert.rejects(()=>store.owned(sample.id,2),{status:404});await assert.rejects(()=>store.owned('../../etc',1),{status:404});
-  busy=1;await assert.rejects(()=>store.remove(sample.id,1),{status:409});assert.equal(rows.size,1);busy=0;
+  busy=1;await assert.rejects(()=>store.remove(sample.id,1),{status:409});assert.equal(rows.size,1);busy=0;coverBusy=1;await assert.rejects(()=>store.remove(sample.id,1),{status:409});assert.equal(rows.size,1);coverBusy=0;
   await store.remove(sample.id,1);assert.equal(rows.size,0);assert.equal((await fs.readdir(directory)).length,0);
 });
 test('sample uploads require permission; song references connect through ACE timbre conditioning',async()=>{

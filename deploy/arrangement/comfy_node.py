@@ -4,6 +4,7 @@ ACE-Step nodes generate the accompaniment; these nodes edit their existing sampl
 Install as custom_nodes/photo_studio_arrangement/__init__.py.
 """
 import json
+import unicodedata
 import math
 import os
 import re
@@ -85,6 +86,22 @@ class PhotoStudioArrangementText:
                                cfg_scale=2, temperature=.85, top_p=.9, top_k=0, min_p=0)
         return (clip.encode_from_tokens_scheduled(tokens),)
 
+class PhotoStudioCoverText(PhotoStudioArrangementText):
+    @classmethod
+    def INPUT_TYPES(cls):
+        inputs = super().INPUT_TYPES()
+        inputs['required']['lyrics'] = ('STRING', {'multiline': True, 'default': ''})
+        inputs['optional'] = {'language': (['unknown', 'vi', 'en', 'es', 'fr', 'de', 'it', 'pt', 'ja', 'ko', 'zh', 'hi', 'ar'], {'default': 'unknown'})}
+        return inputs
+
+    def execute(self, clip, metadata, description, seconds, seed, lyrics='', language='unknown'):
+        info = json.loads(metadata)
+        lyrics = unicodedata.normalize('NFC', lyrics)
+        tokens = clip.tokenize(description, lyrics=lyrics, bpm=info['bpm'], duration=seconds, timesignature=4,
+                               language=language, keyscale=info['key'], seed=seed, generate_audio_codes=False,
+                               cfg_scale=2, temperature=.85, top_p=.9, top_k=0, min_p=0)
+        return (clip.encode_from_tokens_scheduled(tokens),)
+
 class PhotoStudioFitAudio:
     @classmethod
     def INPUT_TYPES(cls):
@@ -99,7 +116,7 @@ class PhotoStudioFitAudio:
 class PhotoStudioCrossfadeAudio:
     @classmethod
     def INPUT_TYPES(cls):
-        return {'required': {'audio1': ('AUDIO',), 'audio2': ('AUDIO',), 'seconds': ('FLOAT', {'default': 2, 'min': .01, 'max': 5})}}
+        return {'required': {'audio1': ('AUDIO',), 'audio2': ('AUDIO',), 'seconds': ('FLOAT', {'default': 2, 'min': 0, 'max': 5})}}
     RETURN_TYPES = ('AUDIO',)
     FUNCTION = 'execute'
     CATEGORY = 'Photokia Creative/Audio editing'
@@ -109,6 +126,14 @@ class PhotoStudioCrossfadeAudio:
         overlap = round(seconds * rate)
         if min(left.shape[-1], right.shape[-1]) < overlap:
             raise ValueError('Crossfade exceeds a segment.')
+        if overlap == 0:
+            # Keep the timeline and words intact; soften only the splice edges.
+            left, right = left.clone(), right.clone()
+            edge = min(round(rate * .005), left.shape[-1] // 2, right.shape[-1] // 2)
+            if edge:
+                left[..., -edge:] *= torch.linspace(1, 0, edge)
+                right[..., :edge] *= torch.linspace(0, 1, edge)
+            return ({'waveform': torch.cat((left, right), -1), 'sample_rate': rate},)
         weight = torch.linspace(0, 1, overlap).reshape(1, 1, -1)
         wave = torch.cat((left[..., :-overlap], left[..., -overlap:] * (1 - weight) + right[..., :overlap] * weight, right[..., overlap:]), -1)
         return ({'waveform': wave, 'sample_rate': rate},)
@@ -197,4 +222,4 @@ class PhotoStudioArrangementMaster:
         mastered, _ = fit({'waveform': torch.from_numpy(np.ascontiguousarray(data.T))[None], 'sample_rate': output_rate}, seconds, rate)
         return ({'waveform': mastered, 'sample_rate': rate},)
 
-NODE_CLASS_MAPPINGS = {cls.__name__: cls for cls in (PhotoStudioArrangementMetadata, PhotoStudioArrangementText, PhotoStudioFitAudio, PhotoStudioCrossfadeAudio, PhotoStudioArrangementMix, PhotoStudioArrangementMaster)}
+NODE_CLASS_MAPPINGS = {cls.__name__: cls for cls in (PhotoStudioArrangementMetadata, PhotoStudioArrangementText, PhotoStudioCoverText, PhotoStudioFitAudio, PhotoStudioCrossfadeAudio, PhotoStudioArrangementMix, PhotoStudioArrangementMaster)}

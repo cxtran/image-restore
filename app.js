@@ -112,8 +112,8 @@ function getAssetVersion() {
     'audio.html',
     'audio.js',
     'audio.css',
-    'remix.html', 'remix.js', 'remix.css',
-    'music-workspace.css', 'music-workspace.js', 'music-templates.js',
+    'remix.html', 'remix.js', 'remix.css', 'remix-karaoke.js', 'karaoke-lines.js', 'karaoke-scene-styles.js',
+    'music-workspace.css', 'music-workspace.js', 'music-templates.js', 'cover-voices.js',
     'generate.css',
     'library.css',
     'library-ui.js',
@@ -337,6 +337,17 @@ async function bootstrap() {
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, submitted_at TIMESTAMP NULL,
       UNIQUE KEY uq_arrangement_request (user_id,request_key), INDEX idx_arrangement_state (state),
       INDEX idx_arrangement_project (project_id,created_at),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (project_id) REFERENCES audio_remix_projects(id) ON DELETE CASCADE
+    )`);
+    await db.query(`CREATE TABLE IF NOT EXISTS audio_remix_karaokes (
+      id CHAR(36) PRIMARY KEY, user_id INT NOT NULL, project_id CHAR(36) NOT NULL,
+      request_key CHAR(36) NOT NULL, state VARCHAR(20) NOT NULL DEFAULT 'pending',
+      source_file VARCHAR(80) NOT NULL, config_json JSON NOT NULL, result_json JSON NULL,
+      progress INT NOT NULL DEFAULT 0, error TEXT NULL, run_token CHAR(36) NULL, lease_until TIMESTAMP NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_karaoke_request (user_id,request_key), INDEX idx_karaoke_state (state,lease_until),
+      INDEX idx_karaoke_project (project_id,created_at),
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
       FOREIGN KEY (project_id) REFERENCES audio_remix_projects(id) ON DELETE CASCADE
     )`);

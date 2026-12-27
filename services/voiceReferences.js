@@ -33,7 +33,7 @@ function createVoiceReferences(deps={}) {
     },
     async remove(id,user){
       const row=await owned(id,user);
-      const [[busy]]=await db.query("SELECT COUNT(*) AS count FROM audio_generations WHERE user_id = ? AND state IN ('pending','queued') AND JSON_UNQUOTE(JSON_EXTRACT(config_json,'$.voice_reference_id')) = ?",[user,id]);
+      const [[busy]]=await db.query("SELECT COUNT(*) AS count FROM (SELECT id FROM audio_generations WHERE user_id = ? AND state IN ('pending','queued') AND JSON_UNQUOTE(JSON_EXTRACT(config_json,'$.voice_reference_id')) = ? UNION ALL SELECT id FROM audio_remix_arrangements WHERE user_id = ? AND state IN ('pending','queued') AND JSON_UNQUOTE(JSON_EXTRACT(config_json,'$.voice_reference_id')) = ?) AS active_voice_jobs",[user,id,user,id]);
       if(Number(busy.count))throw Object.assign(new Error('Wait until the song using this reference finishes.'),{status:409});
       await db.query('DELETE FROM audio_voice_references WHERE id = ? AND user_id = ?',[id,user]);
       await fs.unlink(row.file).catch(error=>{if(error.code!=='ENOENT')throw error;});

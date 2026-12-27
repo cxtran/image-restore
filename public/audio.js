@@ -65,7 +65,7 @@
     el('audioVoiceUpload').disabled = voiceBusy || starting; el('audioVoiceRemove').disabled = voiceBusy || starting || tracks.some(active);
     const template=styleTemplates.find(item=>item.id===el('audioStyleTemplate').value);
     el('audioStyleTemplates').hidden=selected!=='song';el('audioStyleTemplate').disabled=!ready||starting||writing;
-    el('audioUseTemplate').disabled=!ready||starting||writing||!template;el('audioUndoTemplate').disabled=!ready||starting||writing;
+    el('audioUndoTemplate').disabled=!ready||starting||writing;
     el('audioUndoTemplate').hidden=previousTemplatePrompt===null;el('audioTemplatePreview').hidden=!template;el('audioTemplatePreview').textContent=template?.hint||'';
   }
   function modeChanged(clamp = true) {
@@ -96,17 +96,17 @@
     });
   }
   for(const template of styleTemplates)el('audioStyleTemplate').add(new Option(template.name,template.id));
-  el('audioStyleTemplate').onchange=()=>sync();
-  el('audioUseTemplate').onclick=async()=>{
+  el('audioStyleTemplate').onchange=async()=>{
+    sync();
     if(!ready||starting||writing||kind()!=='song')return;const template=styleTemplates.find(item=>item.id===el('audioStyleTemplate').value);if(!template)return;
     const old=el('audioPrompt').value,prompt=songTemplatePrompt(template);if(old===prompt)return;
-    if(old.trim()&&!styleTemplates.some(item=>songTemplatePrompt(item)===old)&&!await confirmTemplate('Replace song description?','Use the '+template.name+' starting prompt instead of your current description. Your lyrics stay unchanged.','Use template'))return;
+    if(old.trim()&&!styleTemplates.some(item=>songTemplatePrompt(item)===old)&&!await confirmTemplate('Replace song description?','Use the '+template.name+' starting prompt instead of your current description. Your lyrics stay unchanged.','Replace description')){el('audioStyleTemplate').value='';sync();saveDraft();return;}
     previousTemplatePrompt=old;lastTemplatePrompt=prompt;el('audioPrompt').value=prompt;sync();saveDraft();status(template.name+' template applied. Edit the description and lyrics before creating your song.');
   };
   el('audioUndoTemplate').onclick=async()=>{
     if(previousTemplatePrompt===null||starting||writing)return;
     if(el('audioPrompt').value!==lastTemplatePrompt&&!await confirmTemplate('Restore previous description?','Restore the description from before the template. Edits made afterward will be discarded; your lyrics stay unchanged.','Restore description'))return;
-    el('audioPrompt').value=previousTemplatePrompt;previousTemplatePrompt=null;lastTemplatePrompt=null;el('audioStyleTemplate').value='';sync();saveDraft();status('Previous song description restored.');
+    el('audioPrompt').value=previousTemplatePrompt;previousTemplatePrompt=null;lastTemplatePrompt=null;el('audioStyleTemplate').value=styleTemplates.find(item=>songTemplatePrompt(item)===el('audioPrompt').value)?.id||'';sync();saveDraft();status('Previous song description restored.');
   };
   function action(label, icon, run) {
     const button=document.createElement('button');button.type='button';button.textContent=icon;button.title=label;button.setAttribute('aria-label',label);button.onclick=run;return button;

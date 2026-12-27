@@ -233,3 +233,5 @@ Use `docker-compose.yml` on your Hetzner VM. Set strong secrets and DB passwords
 2. Edit `.env.hetzner` with your Hetzner values (especially `JWT_SECRET`, `DB_*`, `ESRGAN_URL`)
 3. Run:
    - `docker compose --env-file .env.hetzner up -d --build`
+
+Song workspace also exports **Karaoke video** with burned-in timestamped lyrics, original vocals on/off, low-frame-rate 16:9 HD/Full HD MP4s and SRT lyrics. See [karaoke setup](deploy/karaoke.md).

@@ -22,6 +22,15 @@ class EditingTests(unittest.TestCase):
         result = editing.PhotoStudioArrangementMix().execute(source, silence, 1, 0, -6)[0]
         self.assertTrue(torch.equal(result['waveform'], samples))
 
+    def test_zero_overlap_join_preserves_duration_and_inputs(self):
+        left = {'waveform': torch.ones(1, 2, 1000) * .2, 'sample_rate': 1000}
+        right = {'waveform': torch.ones(1, 2, 1000) * .3, 'sample_rate': 1000}
+        joined = editing.PhotoStudioCrossfadeAudio().execute(left, right, 0)[0]['waveform']
+        self.assertEqual(joined.shape[-1], 2000)
+        self.assertAlmostEqual(float(joined[..., 400].mean()), .2, places=6)
+        self.assertAlmostEqual(float(joined[..., 1400].mean()), .3, places=6)
+        self.assertTrue(torch.equal(left['waveform'], torch.ones(1, 2, 1000) * .2))
+
     def test_crossfade_duration_and_samples(self):
         left = {'waveform': torch.zeros(1, 2, 2000), 'sample_rate': 1000}
         right = {'waveform': torch.ones(1, 2, 2000) * .2, 'sample_rate': 1000}

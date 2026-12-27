@@ -27,6 +27,7 @@ test('lyrics extraction is owner-scoped, persistent, idempotent and never overwr
   const controller=createRemixTranscriptionController({db,client:api,directory});
   const invoke=async(action,body={},user=1)=>{const r=response();await controller[action]({params:{id:projectId},user:{id:user},body},r);return r;};
   const request={request_key:'33333333-3333-4333-a333-333333333333',language:'vi',source_slot:'auto'};
+  project.config_json.tracks.source.seconds=315;project.config_json.tracks.vocals={file:'77777777-7777-4777-a777-777777777777.audio',seconds:389};assert.equal((await invoke('start',{...request,source_slot:'vocals'})).code,422);
   assert.equal((await invoke('start',request,2)).code,404);assert.equal(submitted.length,0);
   assert.equal((await invoke('start',request)).code,202);assert.equal(submitted[0].prompt['2'].inputs.language,'vi');
   assert.equal((await invoke('start',request)).code,200);assert.equal(submitted.length,1);
