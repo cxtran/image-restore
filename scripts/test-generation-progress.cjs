@@ -1,0 +1,23 @@
+const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),assert=require('node:assert/strict');
+(async()=>{const browser=await chromium.launch({channel:'chrome',headless:true});try{
+ const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
+ await page.route('http://activity.test/**',route=>{const name=new URL(route.request().url()).pathname;
+  if(name==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><link rel="stylesheet" href="/studio-theme.css"><link rel="stylesheet" href="/site-shell.css"><script src="/site-shell.js" defer></script></head><body><main class="app-shell"><header class="hero"><h1>Activity test</h1></header><nav class="section-nav"><a href="/library.html">Library</a></nav><section id="hiddenTool" hidden><progress id="nativeTask" max="100" value="33" hidden aria-label="Generating image 1"></progress></section></main></body></html>'});
+  const file=path.join(__dirname,'../public',name.slice(1));return fs.existsSync(file)?route.fulfill({path:file}):route.fulfill({status:404,body:''});});
+ await page.goto('http://activity.test/');await page.waitForFunction(()=>!!window.PhotokiaActivity);
+ assert.equal(await page.locator('.studio-activity').isVisible(),false);
+ await page.evaluate(()=>PhotokiaActivity.set('fixture',{active:true,label:'Generating storyboard',detail:'Scene 2 of 6',percent:20,stagePercent:50,estimated:true,cancel:()=>{window.fixtureCancelled=(window.fixtureCancelled||0)+1;}}));
+ await page.locator('.studio-activity').waitFor({state:'visible'});assert.equal(await page.locator('.studio-activity progress').first().getAttribute('value'),'20');assert.equal(await page.locator('.studio-activity progress').nth(1).getAttribute('value'),'50');
+ await page.evaluate(()=>document.querySelector('#nativeTask').hidden=false);
+ await page.waitForFunction(()=>document.querySelectorAll('.studio-activity-row').length===2);
+ await page.locator('[data-task="fixture"] .studio-activity-cancel').click();assert.equal(await page.evaluate(()=>window.fixtureCancelled),1);
+ assert.equal(await page.locator('#hiddenTool').isVisible(),false,'Tasks remain visible in the activity panel even if their tool is closed');
+ await page.evaluate(()=>PhotokiaActivity.set('fixture',{active:true,label:'Uploading reference',percent:null}));
+ await page.waitForFunction(()=>!document.querySelector('[data-task="fixture"] progress').hasAttribute('value'));
+ assert.match(await page.locator('[data-task="fixture"]').textContent(),/Working/);
+ await page.evaluate(()=>{document.querySelector('#nativeTask').value=100;PhotokiaActivity.set('fixture',{active:false});});
+ await page.locator('.studio-activity').waitFor({state:'hidden'});
+ await page.setViewportSize({width:320,height:844});await page.evaluate(()=>PhotokiaActivity.set('mobile',{active:true,label:'Generating a combined karaoke preview',detail:'Waiting for the AI server',percent:null}));
+ await page.locator('.studio-activity').waitFor({state:'visible'});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(errors,[]);
+ console.log('Activity indicators: concurrent tasks, stage progress, indeterminate work, hidden tools, completion and mobile layout passed.');
+}finally{await browser.close();}})().catch(error=>{console.error(error);process.exitCode=1;});

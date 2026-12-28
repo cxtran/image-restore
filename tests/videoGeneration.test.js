@@ -6,7 +6,7 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const sharp = require('sharp');
 const express = require('express');
-const { videoModels, buildVideoWorkflow, installedVideoModels, videoDimensions } = require('../utils/videoWorkflow');
+const { videoModels, buildVideoWorkflow, installedVideoModels, videoDimensions,workflowVersion,planVideoSegments } = require('../utils/videoWorkflow');
 const { createVideoController } = require('../controllers/videoController');
 const response = () => ({ code: 200, status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; } });
 const schemas = () => {
@@ -15,7 +15,7 @@ const schemas = () => {
     const graph = buildVideoWorkflow({ model: model.id, prompt: 'Test', width: 512, height: 288, frames: 33, seed: 1, referenceImage }, 'test');
     for (const node of Object.values(graph)) {
       info[node.class_type] ||= { input: { required: {} } };
-      for (const key of ['unet_name', 'clip_name', 'vae_name']) if (key in node.inputs) {
+      for (const key of ['unet_name','clip_name','clip_name1','clip_name2','vae_name','ckpt_name','text_encoder','lora_name']) if (key in node.inputs) {
         info[node.class_type].input.required[key] ||= [[]];
         info[node.class_type].input.required[key][0].push(node.inputs[key]);
       }
@@ -27,13 +27,13 @@ const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), 
 async function fixture(t) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'video-generation-'));
   t.after(() => fs.rm(directory, { recursive: true, force: true }));
-  const jobs = new Map(), prompts = [], referenceUploads = [], extractedFrames = [], failedChildren = new Set(), schemasByType = schemas();
+  const jobs = new Map(), prompts = [], referenceUploads = [], extractedFrames = [], failedChildren = new Set(),cancelledPrompts=[], schemasByType = schemas();
   let completed = false, broken = false, downloadFailure = false, uploadFailure = false, ambiguous = false, rejection = false;
   let waiting = Promise.resolve();
   function select(sql, args) {
     const rows = [...jobs.values()];
     if (sql.includes('request_key =')) return [rows.filter(row => row.user_id === args[0] && row.request_key === args[1])];
-    if (sql.includes('COUNT(*)')) return [[{ count: rows.filter(row => row.user_id === args[0] && row.state === 'queued').length }]];
+    if (sql.includes('COUNT(*)')) return [[{ count: rows.filter(row => row.user_id === args[0] && (row.state === 'queued'||sql.includes("'cancelling'")&&row.state==='cancelling')).length }]];
     if (sql.includes('WHERE id =')) return [rows.filter(row => row.id === args[0] && row.user_id === args[1] && (!sql.includes("state <> 'deleted'") || row.state !== 'deleted'))];
     return [rows.filter(row => row.user_id === args[0] && row.state !== 'deleted')];
   }
@@ -41,6 +41,8 @@ async function fixture(t) {
     if (sql.startsWith('SELECT')) return select(sql, args);
     if (sql.startsWith('INSERT')) { jobs.set(args[0], { id: args[0], user_id: args[1], request_key: args[2], state: 'queued', config_json: args[3], created_at: new Date() }); return [{}]; }
     if (sql.startsWith('UPDATE')) {
+      if(sql.includes("SET state = 'cancelling'")){const row=jobs.get(args[0]);if(row.state==='queued')row.state='cancelling';return [{affectedRows:1}];}
+      if(sql.includes("SET state = 'cancelled'")){const row=jobs.get(args[0]);if(row.state==='cancelling')row.state='cancelled';return [{affectedRows:1}];}
       if (sql.includes("SET state = 'queued', config_json")) { const row = jobs.get(args[1]); row.state = 'queued'; row.config_json = args[0]; row.error = null; return [{ affectedRows: 1 }]; }
       if (sql.includes('SET config_json =')) { const row = jobs.get(args[1]); row.config_json = args[0]; return [{ affectedRows: 1 }]; }
       const error = sql.includes("state = 'failed'"); const row = jobs.get(args[error ? 1 : 0]);
@@ -73,6 +75,7 @@ async function fixture(t) {
       throw new Error(url);
     },
     post: async (url, body) => {
+      if(url.startsWith('/api/jobs/')&&url.endsWith('/cancel')){cancelledPrompts.push(url.split('/')[3]);return {data:{cancelled:true}};}
       if (url === '/upload/image') { if (uploadFailure) throw new Error('Upload failed'); referenceUploads.push(body._streams.find(Buffer.isBuffer)); return { data: { name: 'reference.png', subfolder: '' } }; }
       assert.equal(url, '/prompt'); prompts.push(body);
       if (ambiguous) throw new Error('Response lost after submission');
@@ -97,7 +100,7 @@ async function fixture(t) {
   const controller = createVideoController(dependencies);
   const request = body => ({ user: { id: 9 }, body: { prompt: 'A calm lake with slow camera movement', negative_prompt: 'flicker, blur', model: 'wan21-small', aspect_ratio: '16:9', seconds: 2, request_key: crypto.randomUUID(), ...body } });
   async function start(req = request()) { const res = response(); await controller.start(req, res); return res; }
-  return { controller, jobs, prompts, referenceUploads, extractedFrames, failedChildren, directory, request, start, restart: () => createVideoController(dependencies), setCompleted: value => { completed = value; }, setBroken: value => { broken = value; }, setDownloadFailure: value => { downloadFailure = value; }, setUploadFailure: value => { uploadFailure = value; }, setAmbiguous: value => { ambiguous = value; }, setRejection: value => { rejection = value; } };
+  return { controller, jobs, prompts,cancelledPrompts, referenceUploads, extractedFrames, failedChildren, directory, request, start, restart: () => createVideoController(dependencies), setCompleted: value => { completed = value; }, setBroken: value => { broken = value; }, setDownloadFailure: value => { downloadFailure = value; }, setUploadFailure: value => { uploadFailure = value; }, setAmbiguous: value => { ambiguous = value; }, setRejection: value => { rejection = value; } };
 }
 
 test('video workflows wire installed Wan models, reference modes, prompts and H.264 export', () => {
@@ -105,7 +108,7 @@ test('video workflows wire installed Wan models, reference modes, prompts and H.
     const graph = buildVideoWorkflow({ model: model.id, prompt: 'A calm lake', negative_prompt: 'flicker', width: 512, height: 288, frames: 49, seed: 123, referenceImage }, 'job');
     assert.equal(graph['6'].inputs.text, 'A calm lake'); assert.equal(graph['7'].inputs.text, 'flicker');
     assert.equal(graph['19'].inputs.format, 'mp4'); assert.equal(graph['19'].inputs['format.codec'], 'h264');
-    assert.equal(graph['20'].inputs.fps, model.fps); assert.equal(graph['12'].inputs.length, 49); assert.equal(graph['17'].inputs.seed, 123);
+    assert.equal(graph['20'].inputs.fps, model.fps); assert.equal(graph['12'].inputs.length, 49); assert.equal(graph['17'].inputs.seed??graph['17'].inputs.noise_seed, 123);
     assert.equal(!!graph['1'], !!referenceImage);
     for (const node of Object.values(graph)) for (const value of Object.values(node.inputs)) if (Array.isArray(value)) assert.ok(graph[value[0]], `${model.id}: linked node exists`);
   }
@@ -114,7 +117,7 @@ test('video workflows wire installed Wan models, reference modes, prompts and H.
 });
 
 test('video inventory excludes incomplete files and missing video-export or reference nodes', () => {
-  const info = schemas(); assert.equal(installedVideoModels(info).length, 4);
+  const info = schemas(); assert.equal(installedVideoModels(info).length, videoModels.length);
   info.VAELoader.input.required.vae_name[0] = ['wan_2.1_vae.safetensors']; assert.equal(installedVideoModels(info).some(model => model.id === 'wan22-5b'), false);
   delete info.CLIPVisionEncode; assert.equal(installedVideoModels(info).some(model => model.id === 'wan21-photo'), false);
   delete info.SaveVideo; assert.deepEqual(installedVideoModels(info), []);
@@ -173,7 +176,7 @@ test('reference-video generation checks photo ownership and reuses original with
   assert.equal(started.body.reference_path, '/uploads/owned-original.png'); assert.equal(started.body.frames, 48);
   assert.deepEqual(f.prompts[0].prompt['12'].inputs.start_image, ['1', 0]);
   assert.equal(f.prompts[0].prompt['1'].inputs.image, 'reference.png');
-  assert.equal(started.body.workflow_version, 3);
+  assert.equal(started.body.workflow_version, workflowVersion);
   assert.equal(started.body.reference_fit, 'blur-contain');
   const { data, info } = await sharp(f.referenceUploads[0]).raw().toBuffer({ resolveWithObject: true });
   const pixel = (x, y) => [...data.subarray((y * info.width + x) * info.channels, (y * info.width + x) * info.channels + 3)];
@@ -303,4 +306,56 @@ test('retrying an unfinished section retains the first section and is owner-scop
   const twice = response(); await f.controller.retry(req, twice); assert.equal(f.prompts.length, 3);
   f.setCompleted(true); const done = response(); await f.controller.status(req, done);
   assert.equal(done.body.state, 'saved'); assert.equal(f.prompts.filter(prompt => prompt.prompt_id === started.body.id).length, 1);
+});
+
+
+test('expanded models use dual Wan experts, native Hunyuan conditioning, and video-only LTX graphs',()=>{
+ const settings={prompt:'A person walks through a quiet garden.',width:1280,height:720,frames:65,seed:7,referenceImage:'frame.jpg'};
+ const dual=buildVideoWorkflow({...settings,model:'wan22-photo'},'quality');
+ assert.equal(dual['16'].class_type,'KSamplerAdvanced');assert.equal(dual['17'].inputs.add_noise,'disable');assert.equal(dual['16'].inputs.end_at_step,dual['17'].inputs.start_at_step);assert.deepEqual(dual['17'].inputs.latent_image,['16',0]);
+ assert.match(dual['3'].inputs.unet_name,/high_noise/);assert.match(dual['13'].inputs.unet_name,/low_noise/);
+ const hunyuan=buildVideoWorkflow({...settings,model:'hunyuan15-photo'},'quality');assert.equal(hunyuan['4'].inputs.type,'hunyuan_video_15');assert.equal(hunyuan['12'].class_type,'HunyuanVideo15ImageToVideo');
+ const ltx=buildVideoWorkflow({...settings,model:'ltx23',height:704},'quality');assert.equal(ltx['3'].class_type,'CheckpointLoaderSimple');assert.equal(ltx['12'].class_type,'LTXVImgToVideo');assert.equal(ltx['4'].class_type,'LTXAVTextEncoderLoader');
+ for(const model of videoModels){const graph=buildVideoWorkflow({...settings,model:model.id,referenceImage:model.mode==='text'?undefined:'frame.jpg'},'silent');assert.equal(graph['20'].inputs.audio,undefined);assert.ok(Object.values(graph).every(node=>!/Audio|Music/.test(node.class_type)));}
+ assert.deepEqual(videoDimensions('16:9',null,'wan22-photo'),[1280,720]);assert.deepEqual(videoDimensions('16:9',null,'ltx23'),[1280,704]);
+ assert.ok(planVideoSegments('wan22-large',10).segments.slice(1).every(segment=>segment.model==='wan22-photo'));
+ assert.ok(planVideoSegments('hunyuan15-text',10).segments.slice(1).every(segment=>segment.model==='hunyuan15-photo'));
+ for(const seconds of [2,3,5,8,10,15,20,30,60])assert.ok(planVideoSegments('ltx23',seconds).segments.every(segment=>(segment.frames-1)%8===0));
+ const info=schemas();info.UNETLoader.input.required.unet_name[0]=info.UNETLoader.input.required.unet_name[0].filter(name=>name!=='wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors');assert.ok(!installedVideoModels(info).some(model=>model.id==='wan22-photo'));assert.ok(installedVideoModels(info).some(model=>model.id==='wan22-large'));
+ info.LTXAVTextEncoderLoader.input.required.text_encoder[0]=[];assert.ok(!installedVideoModels(info).some(model=>model.id==='ltx23'));
+});
+
+test('fast Wan uses mode-matched LightX2V pairs and the template four-step schedule',()=>{
+ for(const model of ['wan22-fast','wan22-fast-hd'])for(const image of [false,true]){
+  const graph=buildVideoWorkflow({model,prompt:'A gentle original scene',width:832,height:480,frames:97,seed:48217,...(image?{referenceImage:'scene.png'}:{})},'fast-check');
+  const mode=image?'i2v':'t2v';
+  assert.ok(graph['3'].inputs.unet_name.includes('_'+mode+'_high_noise_'));
+  assert.ok(graph['13'].inputs.unet_name.includes('_'+mode+'_low_noise_'));
+  assert.ok(graph['22'].inputs.lora_name.includes('_'+mode+'_lightx2v_4steps_'));
+  assert.ok(graph['23'].inputs.lora_name.includes('_'+mode+'_lightx2v_4steps_'));
+  assert.equal(graph['22'].inputs.strength_model,1);assert.equal(graph['23'].inputs.strength_model,1);
+  assert.deepEqual(graph['10'].inputs.model,['22',0]);assert.deepEqual(graph['14'].inputs.model,['23',0]);
+  assert.deepEqual([graph['16'].inputs.steps,graph['16'].inputs.cfg,graph['16'].inputs.start_at_step,graph['16'].inputs.end_at_step],[4,1,0,2]);
+  assert.deepEqual([graph['17'].inputs.steps,graph['17'].inputs.cfg,graph['17'].inputs.start_at_step,graph['17'].inputs.end_at_step],[4,1,2,4]);
+  assert.equal(graph['20'].inputs.fps,16);assert.ok(!Object.values(graph).some(n=>/Audio|Music/.test(n.class_type)));
+ }
+ const info=schemas();info.LoraLoaderModelOnly.input.required.lora_name[0]=info.LoraLoaderModelOnly.input.required.lora_name[0].filter(name=>!name.includes('i2v_lightx2v_4steps_lora_v1_low'));
+ assert.ok(!installedVideoModels(info).some(m=>m.id==='wan22-fast'));
+ assert.ok(installedVideoModels(info).some(m=>m.id==='wan22-photo'),'Ordinary Wan remains available without the acceleration LoRA');
+ assert.ok(planVideoSegments('wan22-fast',10).segments.every(s=>s.model==='wan22-fast'));
+ const sixSeconds=planVideoSegments('wan22-fast',6);assert.equal(sixSeconds.segments.length,1,'A six-second fast clip must not be split into two costly AI renders');assert.equal(sixSeconds.segments[0].frames,97);assert.equal(sixSeconds.targetFrames,96);
+ assert.equal(planVideoSegments('wan22-photo',6).segments.length,2,'Existing model limits remain unchanged');
+ assert.deepEqual(videoDimensions('16:9',null,'wan22-fast'),[832,480]);assert.deepEqual(videoDimensions('16:9',null,'wan22-fast-hd'),[1280,720]);
+});
+
+
+test('video cancellation is owner-scoped, stops only its unfinished prompt and can resume completed sections',async t=>{
+ const f=await fixture(t),started=await f.start(f.request({model:'wan22-5b',seconds:8})),id=started.body.id;
+ f.setCompleted(true);let res=response();await f.controller.status({params:{id},user:{id:9}},res);f.setCompleted(false);
+ const before=JSON.parse(f.jobs.get(id).config_json),done=before.segments.find(segment=>segment.state==='done'),unfinished=before.segments.find(segment=>segment.state==='submitted');assert.ok(done&&unfinished);
+ res=response();await f.controller.cancel({params:{id},user:{id:10}},res);assert.equal(res.code,404);assert.deepEqual(f.cancelledPrompts,[]);
+ res=response();await f.controller.cancel({params:{id},user:{id:9}},res);assert.equal(res.code,202);await f.controller.settleCancellation(f.jobs.get(id));assert.equal(f.jobs.get(id).state,'cancelled');assert.deepEqual(f.cancelledPrompts,[unfinished.id]);assert.ok(!f.cancelledPrompts.includes(done.id));
+ res=response();await f.controller.cancel({params:{id},user:{id:9}},res);assert.equal(res.body.state,'cancelled');assert.equal(f.cancelledPrompts.length,1);
+ const count=f.prompts.length;res=response();await f.controller.retry({params:{id},user:{id:9}},res);assert.equal(res.body.state,'queued');assert.equal(res.body.completed_segments,1);assert.equal(f.prompts.length,count+1);assert.notEqual(f.prompts.at(-1).prompt_id,unfinished.id);
+ f.setCompleted(true);res=response();await f.controller.status({params:{id},user:{id:9}},res);assert.equal(res.body.state,'saved');const cancellations=f.cancelledPrompts.length;res=response();await f.controller.cancel({params:{id},user:{id:9}},res);assert.equal(res.body.state,'saved');assert.equal(f.cancelledPrompts.length,cancellations);
 });

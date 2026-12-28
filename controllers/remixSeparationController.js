@@ -74,7 +74,7 @@ function createRemixSeparationController(deps={}){
     use:wrap(async(req,res)=>{
       const {p,row,kind,stem}=await completed(req);
       if(p.config.tracks?.source?.file!==row.source_file)throw fail(409,'The original song changed. Separate the current song first.');
-      const [[active]]=await db.query("SELECT (SELECT COUNT(*) FROM audio_remix_arrangements WHERE project_id = ? AND state IN ('pending','queued')) + (SELECT COUNT(*) FROM audio_remix_karaokes WHERE project_id = ? AND state IN ('pending','running')) + COUNT(*) AS count FROM audio_remix_transcriptions WHERE project_id = ? AND state IN ('pending','queued')",[p.id,p.id,p.id]);
+      const [[active]]=await db.query("SELECT (SELECT COUNT(*) FROM audio_remix_arrangements WHERE project_id = ? AND state IN ('pending','queued')) + (SELECT COUNT(*) FROM audio_remix_karaokes WHERE project_id = ? AND state IN ('pending','running','cancelling')) + COUNT(*) AS count FROM audio_remix_transcriptions WHERE project_id = ? AND state IN ('pending','queued')",[p.id,p.id,p.id]);
       if(Number(active.count))throw fail(409,'Wait for lyrics extraction to finish before changing tracks.');
       const slot=kind==='vocals'?'vocals':'backing';
       if(p.config.tracks?.[slot]&&req.body?.replace!==true)throw fail(409,'Confirm replacing the existing project track.');

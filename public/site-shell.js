@@ -79,13 +79,14 @@
     corner.tabIndex = 0;
     let selectingAppearance = false;
     function showCorner(open){corner.classList.toggle('is-open',open);tools.inert=!open;corner.setAttribute('aria-expanded',String(open));}
-    corner.addEventListener('pointerenter', () => showCorner(true));
+    corner.addEventListener('pointerenter', () => { if (!corner.classList.contains('studio-appearance')) showCorner(true); });
     corner.addEventListener('pointerleave', () => { if (!selectingAppearance) showCorner(false); });
-    corner.addEventListener('focusin', () => showCorner(true));
+    corner.addEventListener('focusin', event => { if (!event.target.closest('.studio-appearance-toggle')) showCorner(true); });
     corner.addEventListener('focusout', event => {
       if (!corner.contains(event.relatedTarget)) { selectingAppearance = false; if (!corner.matches(':hover')) showCorner(false); }
     });
     corner.addEventListener('pointerdown', event => {
+      if (event.target.closest('.studio-appearance-toggle')) return;
       if (event.target.closest('select')) selectingAppearance = true;
       showCorner(true);
     });
@@ -182,4 +183,132 @@
     translate();
     new MutationObserver(translate).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   });
+})();
+
+/* One navigation map for every creative workspace. */
+(() => {
+  document.addEventListener('DOMContentLoaded', () => {
+    const nav = document.querySelector('.photo-studio .section-nav');
+    if (!nav) return;
+    const groups = [
+      ['Photos', 'Ảnh', [['/generate.html', 'Create images', 'Tạo ảnh'], ['/photo-tools.html', 'Restore & enhance', 'Khôi phục & nâng cấp']]],
+      ['Music & audio', 'Nhạc & âm thanh', [['/audio.html', 'Create audio', 'Tạo âm thanh'], ['/remix.html#brief', 'Covers & arrangements', 'Cover & phối nhạc'], ['/remix.html#karaoke', 'Karaoke studio', 'Studio karaoke']]],
+      ['Video', 'Video', [['/video.html', 'Create video', 'Tạo video'], ['/slideshow.html', 'Slideshows', 'Trình chiếu']]],
+      ['Library & sharing', 'Thư viện & chia sẻ', [['/library.html', 'Image library', 'Thư viện ảnh'], ['/audio.html#collection', 'Audio library', 'Thư viện âm thanh'], ['/shared-images.html', 'Community', 'Cộng đồng']]]
+    ];
+    nav.classList.add('studio-navigation');
+    nav.querySelector('.site-nav-caption')?.remove();
+    const auth = nav.querySelector('.site-nav-auth');
+    const admin = nav.querySelector('a[href="/admin.html"]');
+    const entries = [], headings = [];
+    for (const [en, vi, items] of groups) {
+      const caption = document.createElement('span');
+      caption.className = 'studio-nav-heading'; headings.push({node:caption,en,vi});
+      nav.insertBefore(caption, auth);
+      for (const [href, english, vietnamese] of items) {
+        let link = [...nav.querySelectorAll('a')].find(a => !a.classList.contains('site-brand') && a.getAttribute('href') === href);
+        if (!link) {
+          link = document.createElement('a'); link.href = href;
+          const label = document.createElement('span'); label.className = 'site-nav-label'; link.append(label);
+        }
+        link.classList.add('studio-tool-link');
+        nav.insertBefore(link, auth); entries.push({node:link,en:english,vi:vietnamese,href});
+      }
+    }
+    // Replace the broad song link with specific tasks in the same persistent project.
+    nav.querySelector('a[href="/remix.html"]')?.remove();
+    if (admin) { admin.classList.add('studio-admin-link'); nav.insertBefore(admin, auth); }
+    const appearance = document.querySelector('.site-corner-tools');
+    if (appearance) {
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'studio-appearance-toggle';
+      button.setAttribute('aria-controls', 'siteAppearanceControls'); button.setAttribute('aria-expanded','false');
+      appearance.prepend(button); appearance.classList.add('studio-appearance');document.querySelector('.hero')?.append(appearance);
+      button.addEventListener('click', () => {
+        const open = button.getAttribute('aria-expanded') !== 'true';
+        appearance.classList.toggle('is-open',open); appearance.querySelector('.site-corner-popover').inert = !open;
+        button.setAttribute('aria-expanded',String(open));
+      });
+      new MutationObserver(() => button.setAttribute('aria-expanded',String(appearance.classList.contains('is-open')))).observe(appearance,{attributes:true,attributeFilter:['class']});
+    }
+    const currentPath=location.pathname;
+    const context=currentPath==='/remix.html'||currentPath==='/audio.html'?[
+      ['/audio.html','Create audio','Tạo âm thanh'],['/remix.html#brief','Covers & arrangements','Cover & phối nhạc'],['/remix.html#karaoke','Karaoke studio','Studio karaoke'],['/audio.html#collection','My audio','Âm thanh của tôi']
+    ]:currentPath==='/video.html'||currentPath==='/slideshow.html'?[
+      ['/video.html','Create video','Tạo video'],['/slideshow.html','Slideshows','Trình chiếu']
+    ]:['/generate.html','/photo-tools.html','/library.html','/your-images.html','/index.html','/shared-images.html'].includes(currentPath)?[
+      ['/generate.html','Create images','Tạo ảnh'],['/photo-tools.html','Restore & enhance','Khôi phục & nâng cấp'],['/library.html','My images','Ảnh của tôi'],['/shared-images.html','Community','Cộng đồng']
+    ]:[];
+    let topMenu=null;
+    if(context.length){
+      topMenu=document.createElement('nav');topMenu.className='studio-top-navigation';topMenu.setAttribute('aria-label','Workspace menu');
+      for(const [href]of context){const link=document.createElement('a');link.href=href;topMenu.append(link);}
+      document.querySelector('.hero').after(topMenu);
+      document.querySelector('.music-navigation')?.setAttribute('hidden','');
+    }
+    function sync() {
+      const vi = document.documentElement.lang === 'vi';
+      for (const entry of headings) entry.node.textContent = vi ? entry.vi : entry.en;
+      const current = location.pathname === '/your-images.html' || location.pathname === '/index.html' ? '/library.html' : location.pathname;
+      const key = current + (current === '/remix.html' ? (location.hash === '#brief' ? '#brief' : '#karaoke') : current === '/audio.html' && location.hash === '#collection' ? '#collection' : '');
+      for (const entry of entries) {
+        (entry.node.querySelector('.site-nav-label') || entry.node).textContent = vi ? entry.vi : entry.en;
+        entry.node.removeAttribute('aria-current');
+        if (entry.href === key) entry.node.setAttribute('aria-current','page');
+      }
+      if(topMenu){
+        topMenu.setAttribute('aria-label',vi?'Menu không gian làm việc':'Workspace menu');
+        [...topMenu.children].forEach((link,index)=>{link.textContent=context[index][vi?2:1];if(context[index][0]===key)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
+      }
+      const button = document.querySelector('.studio-appearance-toggle');
+      if (button) button.textContent = vi ? 'Giao diện & ngôn ngữ' : 'Appearance & language';
+    }
+    // Tab changes use replaceState, so observe the selected tab as well as URL navigation.
+    const tabs = document.querySelector('.music-task-tabs');
+    if (tabs) new MutationObserver(sync).observe(tabs,{subtree:true,attributes:true,attributeFilter:['aria-selected']});
+    window.addEventListener('hashchange', sync);
+    new MutationObserver(sync).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+    sync();
+  });
+})();
+
+/* Shared activity monitor: visible even when the active tool's panel is closed. */
+(() => {
+  const tasks=new Map(),ids=new WeakMap();let sequence=0,panel,list,scheduled=false;
+  const schedule=()=>{if(!panel||scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;render();});};
+  window.PhotokiaActivity={set(id,state){if(state?.active){const previous=tasks.get(id);tasks.set(id,{...state,started:previous&&previous.key===state.key?previous.started:Date.now()});}else tasks.delete(id);schedule();}};
+  function render(){
+    const focused=panel.contains(document.activeElement)?document.activeElement.closest('[data-task]')?.dataset.task:null;
+    const entries=[...tasks.entries()],suppressed=new Set(entries.map(([,task])=>task.progressId).filter(Boolean));
+    for(const progress of document.querySelectorAll('progress:not([data-activity-ignore])')){
+      if(panel.contains(progress)||progress.hidden||suppressed.has(progress.id)||progress.closest('[data-activity-ignore]'))continue;
+      if(progress.hasAttribute('value')&&progress.value>=progress.max)continue;
+      if(!ids.has(progress))ids.set(progress,'native-'+(++sequence));
+      const status=progress.previousElementSibling?.matches('[role="status"]')?progress.previousElementSibling.textContent:'';
+      entries.push([ids.get(progress),{label:progress.getAttribute('aria-label')||'Generating',detail:status,percent:progress.hasAttribute('value')?progress.value/progress.max*100:null}]);
+    }
+    panel.hidden=!entries.length;panel.setAttribute('aria-busy',String(!!entries.length));
+    panel.querySelector('h2').textContent=entries.length===1?'System busy · 1 task':'System busy · '+entries.length+' tasks';
+    list.replaceChildren();
+    for(const [id,task]of entries){
+      const row=document.createElement('div');row.className='studio-activity-row';row.dataset.task=id;
+      const title=document.createElement('div');title.className='studio-activity-title';
+      const label=document.createElement('strong'),value=document.createElement('span');label.textContent=task.label;
+      const numeric=Number.isFinite(task.percent);value.textContent=numeric?(task.estimated?'Approximately ':'')+Math.round(Math.min(99,Math.max(0,task.percent)))+'%':'Working…';title.append(label,value);
+      const progress=document.createElement('progress');progress.max=100;progress.dataset.activityIgnore='';progress.setAttribute('aria-label',task.label);if(numeric)progress.value=Math.min(99,Math.max(0,task.percent));
+      row.append(title,progress);if(typeof task.cancel==='function'){const cancel=document.createElement('button');cancel.type='button';cancel.className='studio-activity-cancel';cancel.textContent=task.cancelling?'Cancelling…':'Cancel';cancel.disabled=!!task.cancelling;cancel.onclick=task.cancel;row.append(cancel);}
+      if(task.detail){const detail=document.createElement('p');detail.textContent=task.detail;row.append(detail);}
+      if(Number.isFinite(task.stagePercent)){const sub=document.createElement('progress');sub.max=100;sub.value=task.stagePercent;sub.dataset.activityIgnore='';sub.setAttribute('aria-label','Current stage progress');row.append(sub);}
+      list.append(row);
+    }
+    if(focused){const button=[...list.children].find(row=>row.dataset.task===focused)?.querySelector('.studio-activity-cancel');if(button&&!button.disabled)button.focus({preventScroll:true});}
+  }
+  function mount(){
+    const shell=document.querySelector('.app-shell');if(!shell)return;
+    panel=document.createElement('section');panel.className='studio-activity';panel.hidden=true;panel.setAttribute('aria-labelledby','studioActivityTitle');
+    panel.innerHTML='<h2 id="studioActivityTitle" role="status" aria-live="polite">System activity</h2><div class="studio-activity-list"></div>';list=panel.querySelector('div');
+    (shell.querySelector('.studio-top-navigation')||shell.querySelector('.hero')||shell.firstElementChild).after(panel);
+    new MutationObserver(records=>{if(records.some(record=>!panel.contains(record.target)))schedule();}).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden','value','aria-valuenow']});
+    schedule();
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
 })();

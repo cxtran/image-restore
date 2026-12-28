@@ -78,6 +78,9 @@ test('arrangement jobs are private, durable, idempotent, snapshot the brief and 
   const deps={db,client,directory,voices,execute:async()=>({stdout:JSON.stringify({format:{duration}})})};let controller=createRemixArrangementController(deps);
   const invoke=async(action,body={},user=1,kind='song')=>{const res={code:200,status(n){this.code=n;return this;},json(v){this.body=v;return this;},set(){return this;},type(){return this;},attachment(){return this;},sendFile(file){this.file=file;return this;}};await controller[action]({params:{id,job:[...rows.keys()].at(-1),kind},user:{id:user},query:{},body},res);return res;};
   const request={request_key:'44444444-4444-4444-a444-444444444444',change:'balanced',vocal_db:0};
+  assert.deepEqual((await invoke('models')).body.models.map(model=>model.id),['ace-step-1.5']);
+  assert.equal((await invoke('start',{...request,model:'unknown-engine'})).code,422);
+  assert.equal((await invoke('start',{...request,model:'ace-step-1.5-xl-turbo'})).code,503);
   assert.equal((await invoke('start',{...request,cleanup:'unknown'})).code,422);
   assert.equal((await invoke('start',request,2)).code,404);haveStems=false;assert.equal((await invoke('start',request)).code,422);haveStems=true;
   project.config_json.tracks.vocals={file:'88888888-8888-4888-a888-888888888888.audio',seconds:390};
@@ -86,6 +89,7 @@ test('arrangement jobs are private, durable, idempotent, snapshot the brief and 
   assert.equal((await invoke('start',request)).code,202);const chosen=JSON.parse([...rows.values()][0].config_json).inputs;assert.equal(chosen.vocals.file,stemId+'-vocals.mp3');assert.equal(chosen.backing.file,stemId+'-instrumental.mp3');assert.equal(project.config_json.tracks.vocals.seconds,390);delete project.config_json.tracks.vocals;delete project.config_json.tracks.backing;assert.equal(submitted.length,1);assert.equal((await invoke('start',request)).code,200);assert.equal(submitted.length,1);
   assert.equal(JSON.parse([...rows.values()][0].config_json).cleanup,'preserve');assert.equal(JSON.parse([...rows.values()][0].config_json).workflow_version,8);assert.equal(JSON.parse([...rows.values()][0].config_json).backing_db,0);
   assert.equal((await invoke('start',{...request,cleanup:'remove-vocals'})).code,409);assert.equal((await invoke('start',{...request,backing_db:-6})).code,409);
+  assert.equal((await invoke('start',{...request,model:'ace-step-1.5-xl-sft'})).code,409);
   assert.equal((await invoke('start',{...request,request_key:'55555555-5555-4555-a555-555555555555'})).code,429);
   project.config_json.brief='A newer unsaved direction';assert.equal((await invoke('start',request)).code,409);
   controller=createRemixArrangementController(deps);mode='done';const result=(await invoke('status')).body.arrangement;assert.equal(result.state,'done');assert.equal(result.settings.brief,'Quiet piano and acoustic guitar');assert.equal(result.settings.inputs,undefined);assert.ok(result.result.song.url.endsWith('/song'));assert.ok(result.result.backing.url.endsWith('/backing'));assert.equal(submitted.length,1);assert.ok(result.result.backing_flac.url.endsWith('/backing_flac'));assert.ok((await invoke('file',{},1,'backing_flac')).file.endsWith('-backing_flac.flac'));assert.equal((await invoke('file',{},2,'backing_flac')).code,404);

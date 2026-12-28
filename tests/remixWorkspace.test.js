@@ -16,6 +16,10 @@ test('remix projects save without audio and enforce upload consent, ownership, s
   const project=(await invoke('create',{name:'Acoustic arrangement',brief:'Keep the singing unchanged.'})).body;
   assert.deepEqual(project.tracks,{});assert.equal(project.preserve_melody,true);
   assert.equal(project.arrangement.cleanup,'preserve');assert.equal(project.arrangement.backing_db,0);assert.equal(project.arrangement.mix_version,2);
+  assert.equal(project.arrangement.model,'ace-step-1.5');
+  const xlSaved=await invoke('update',{name:project.name,arrangement:{model:'ace-step-1.5-xl-sft',change:'balanced',vocal_db:0,backing_db:0}},{id:project.id});
+  assert.equal(xlSaved.body.arrangement.model,'ace-step-1.5-xl-sft');
+  assert.equal((await invoke('update',{name:project.name,arrangement:{model:'unknown',change:'balanced',vocal_db:0,backing_db:0}},{id:project.id})).code,422);
   assert.equal((await invoke('update',{name:project.name,arrangement:{change:'balanced',cleanup:'unknown',vocal_db:0,backing_db:-6}},{id:project.id})).code,422);
   const cleanupSaved=await invoke('update',{name:project.name,arrangement:{change:'subtle',cleanup:'remove-vocals',vocal_db:0,backing_db:-6}},{id:project.id});assert.equal(cleanupSaved.body.arrangement.cleanup,'remove-vocals');
   assert.equal((await invoke('update',{name:'Not mine'},{id:project.id},2)).code,404);

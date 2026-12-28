@@ -1,16 +1,18 @@
+const {GenerationCancelled,throwIfCancelled}=require('./generationCancellation');
 const { spawn } = require('child_process');
 const fs = require('fs/promises');
 const sharp = require('sharp');
 
-function run(binary, args, { timeout = 120000, maxOutput = 32 * 1024 * 1024 } = {}) {
-  return new Promise((resolve, reject) => {
+function run(binary, args, { timeout = 120000, maxOutput = 32 * 1024 * 1024,signal } = {}) {
+  throwIfCancelled(signal);return new Promise((resolve, reject) => {
     const child = spawn(binary, args, { shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const cancel=()=>{failure=new GenerationCancelled();child.kill('SIGKILL');};signal?.addEventListener('abort',cancel,{once:true});
     const chunks = []; let bytes = 0, errors = '', failure;
     const timer = setTimeout(() => { failure = new Error('Video processing timed out'); child.kill('SIGKILL'); }, timeout);
     child.stdout.on('data', chunk => { bytes += chunk.length; if (bytes > maxOutput) { failure = new Error('Video processor output exceeded its limit'); child.kill('SIGKILL'); } else chunks.push(chunk); });
     child.stderr.on('data', chunk => { errors = (errors + chunk.toString()).slice(-12000); });
-    child.on('error', error => { clearTimeout(timer); reject(error); });
-    child.on('close', code => { clearTimeout(timer); if (failure || code !== 0) reject(failure || new Error(`Video processor failed: ${errors || code}`)); else resolve(Buffer.concat(chunks)); });
+    child.on('error', error => { clearTimeout(timer);signal?.removeEventListener('abort',cancel); reject(error); });
+    child.on('close', code => { clearTimeout(timer);signal?.removeEventListener('abort',cancel); if (failure || code !== 0) reject(failure || new Error(`Video processor failed: ${errors || code}`)); else resolve(Buffer.concat(chunks)); });
   });
 }
 
@@ -44,7 +46,7 @@ function createVideoMedia(options = {}) {
     if (!Number.isSafeInteger(info.frames) || info.frames < 1) throw new Error('Unable to locate the final video frame');
     return run(ffmpeg, ['-v', 'error', '-nostdin', '-i', file, '-vf', `select=eq(n\\,${info.frames - 1})`, '-frames:v', '1', '-f', 'image2pipe', '-vcodec', 'png', 'pipe:1']);
   }
-  async function assemble(files, settings, output) {
+  async function assemble(files, settings, output,control={}) {
     if (!files.length) throw new Error('No video sections to assemble');
     const { width, height, fps, target_frames: targetFrames, transition_frames: overlap } = settings;
     const args = ['-v', 'error', '-nostdin', '-y']; files.forEach(file => args.push('-i', file));
@@ -66,7 +68,7 @@ function createVideoMedia(options = {}) {
     }
     args.push('-filter_complex_threads', '1', '-filter_complex', filters.join(';'), '-map', `[${current}]`, '-an', '-frames:v', String(targetFrames), '-r', String(fps),
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-map_metadata', '-1', '-metadata:s:v:0', 'rotate=0', output);
-    await run(ffmpeg, args, { timeout: 600000 });
+    await run(ffmpeg, args, { timeout: 600000,signal:control.signal });
     const actual = await inspect(output);
     if (actual.width !== width || actual.height !== height || actual.frames !== targetFrames || Math.abs(actual.fps - fps) > 0.01) throw new Error('Video export did not match the requested frame or length');
     if ((await fs.stat(output)).size > 512 * 1024 * 1024) throw new Error('Video exceeds storage limit');

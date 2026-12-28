@@ -94,6 +94,7 @@ function createRemixArrangementController(deps={}){
     return {p,row,kind,stem};
   }
   return {
+    models:wrap(async(req,res)=>{const nodes=(await api.get('/object_info')).data;return res.json({models:require('../utils/aceStepModels').installedModels(nodes).map(({id,name,description,steps})=>({id,name,description,steps}))});}),
     file:wrap(async(req,res)=>{const {p,stem,kind}=await completed(req);res.set('Cache-Control','private, no-store');res.set('X-Content-Type-Options','nosniff');res.type(kind.endsWith('_flac')?'audio/flac':'audio/mpeg');if(req.query.download==='1')res.attachment(stem.name);return res.sendFile(path.join(directory,p.id,stem.file));}),
     status:wrap(async(req,res)=>{const p=await project(req.params.id,req.user.id);const[[row]]=await db.query('SELECT * FROM audio_remix_arrangements WHERE project_id = ? AND user_id = ? ORDER BY created_at DESC LIMIT 1',[p.id,req.user.id]);if(!row)return res.json({arrangement:null});let updated=row;try{updated=await once(row);}catch(_){}return res.json({arrangement:output(updated,p)});}),
     start:wrap(async(req,res)=>{
@@ -101,6 +102,7 @@ function createRemixArrangementController(deps={}){
       if(!uuid(key))throw fail(422,'Use a valid request ID.');
       const sourceSlot='source',source=p.config.tracks?.source;if(!source)throw fail(422,'Upload the original song first.');
       const mode=req.body.mode||'accompaniment';
+      const model=require('../utils/aceStepModels').modelFor(req.body.model??p.config.arrangement?.model).id;
       if(!['cover','accompaniment'].includes(mode))throw fail(422,'Choose cover or accompaniment mode.');
       const voice_choice=mode==='cover'?coverVoices.validate(req.body.voice_choice??p.config.arrangement?.voice_choice):'auto',voice_reference_id=coverVoices.referenceId(voice_choice);
       const language=mode==='cover'?coverVoices.validateLanguage(req.body.language??p.config.arrangement?.language):'unknown';
@@ -135,15 +137,16 @@ function createRemixArrangementController(deps={}){
         if(stem.source_file&&stem.source_file!==source.file)throw fail(409,'A saved stem belongs to an older source song. Separate the current song again.');
         inputs[kind]={file:stem.file,extension:stem.extension||'mp3'};
       }
-      const settings={mode,voice_choice,language,...(voice_reference_id?{voice_reference_id}:{}),...(mode==='cover'?lyricData:{}),brief,change,cleanup,workflow_version:8,vocal_db,backing_db,seconds,inputs};
-      const same=row=>{const old=parse(row.config_json);return (old.language||'unknown')===language&&(old.voice_choice||'auto')===voice_choice&&(old.mode||'accompaniment')===mode&&(mode!=='cover'||old.lyrics===settings.lyrics)&&row.project_id===p.id&&row.source_file===source.file&&['brief','change','vocal_db','backing_db','seconds'].every(k=>old[k]===settings[k])&&(old.cleanup??'preserve')===cleanup&&['vocals','backing'].every(k=>old.inputs?.[k]?.file===inputs[k].file&&old.inputs?.[k]?.extension===inputs[k].extension);};
+      const settings={model,mode,voice_choice,language,...(voice_reference_id?{voice_reference_id}:{}),...(mode==='cover'?lyricData:{}),brief,change,cleanup,workflow_version:8,vocal_db,backing_db,seconds,inputs};
+      const same=row=>{const old=parse(row.config_json);return (old.model||'ace-step-1.5')===model&&(old.language||'unknown')===language&&(old.voice_choice||'auto')===voice_choice&&(old.mode||'accompaniment')===mode&&(mode!=='cover'||old.lyrics===settings.lyrics)&&row.project_id===p.id&&row.source_file===source.file&&['brief','change','vocal_db','backing_db','seconds'].every(k=>old[k]===settings[k])&&(old.cleanup??'preserve')===cleanup&&['vocals','backing'].every(k=>old.inputs?.[k]?.file===inputs[k].file&&old.inputs?.[k]?.extension===inputs[k].extension);};
       const [[prior]]=await db.query('SELECT * FROM audio_remix_arrangements WHERE user_id = ? AND request_key = ?',[user,key]);
       if(prior){if(!same(prior))throw fail(409,'This request ID belongs to another arrangement.');return res.json({arrangement:output(prior,p)});}
       const nodes=(await api.get('/object_info')).data;
       const required=['PhotoStudioArrangementMetadata','PhotoStudioArrangementText','PhotoStudioFitAudio','PhotoStudioCrossfadeAudio','PhotoStudioArrangementMix','PhotoStudioArrangementMaster','SaveAudio','ReferenceTimbreAudio','VAEEncodeAudio'];if(cleanup==='remove-vocals'||mode==='cover')required.push('PhotoStudioSeparateVocals');if(mode==='cover')required.push('PhotoStudioCoverText');
       if(mode==='cover'&&nodes.PhotoStudioCrossfadeAudio?.input?.required?.seconds?.[1]?.min!==0)throw fail(503,'Update the arrangement nodes on the AI server for lyric-timed covers.');
       if(mode==='cover'&&!nodes.PhotoStudioCoverText?.input?.optional?.language&&!nodes.PhotoStudioCoverText?.input?.required?.language)throw fail(503,'Update PhotoStudioCoverText on the AI server to enable original-language guidance.');
-      if(!require('../utils/audioWorkflow').installedAudioModels(nodes).some(m=>m.id==='ace-step-1.5')||!required.every(n=>nodes[n]))throw fail(503,mode==='cover'?'Install the updated arrangement nodes (including PhotoStudioCoverText), vocal separation and ACE-Step 1.5 on the AI server to create covers.':'Install the arrangement editing nodes and ACE-Step 1.5 on the AI server.');
+      if(!require('../utils/aceStepModels').installedModels(nodes).some(m=>m.id===model))throw fail(503,'The selected cover engine is not installed on the AI server. Choose an available engine or finish installing its model and encoders.');
+      if(!required.every(n=>nodes[n]))throw fail(503,mode==='cover'?'Install the updated arrangement nodes (including PhotoStudioCoverText), vocal separation and ACE-Step 1.5 on the AI server to create covers.':'Install the arrangement editing nodes and ACE-Step 1.5 on the AI server.');
       const connection=await db.getConnection();const id=crypto.randomUUID();
       try{await connection.beginTransaction();await connection.query('SELECT id FROM users WHERE id = ? FOR UPDATE',[user]);const[[duplicate]]=await connection.query('SELECT * FROM audio_remix_arrangements WHERE user_id = ? AND request_key = ?',[user,key]);if(duplicate){await connection.commit();if(!same(duplicate))throw fail(409,'This request ID belongs to another arrangement.');return res.json({arrangement:output(duplicate,p)});}const[[count]]=await connection.query("SELECT COUNT(*) AS count FROM audio_remix_arrangements WHERE user_id = ? AND state IN ('pending','queued')",[user]);if(Number(count.count))throw fail(429,'Wait for your current arrangement to finish.');await connection.query("INSERT INTO audio_remix_arrangements (id,user_id,project_id,request_key,state,source_slot,source_file,source_name,config_json) VALUES (?,?,?,?,'pending',?,?,?,?)",[id,user,p.id,key,sourceSlot,source.file,source.name,JSON.stringify({...settings,seed:crypto.randomInt(1,1000000000)})]);await connection.commit();}catch(error){await connection.rollback();throw error;}finally{connection.release();}
       return res.status(202).json({arrangement:output(await once(await get(id,user)),p)});

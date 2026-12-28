@@ -31,3 +31,132 @@
 .karaoke-player-frame{width:100%;aspect-ratio:16/9;margin:12px 0;border-radius:8px;overflow:hidden;background:transparent}#karaokePlayer{display:block;width:100%;height:100%;aspect-ratio:auto;margin:0;border-radius:0;object-fit:contain;background:transparent}#karaokePlayer.karaoke-fill-frame{object-fit:cover}.karaoke-player-frame:fullscreen{position:fixed;inset:0;width:100vw;height:100vh;min-width:100vw;min-height:100vh;max-width:none;max-height:none;aspect-ratio:auto;margin:0;border-radius:0}.karaoke-player-frame:-webkit-full-screen{position:fixed;inset:0;width:100vw;height:100vh;min-width:100vw;min-height:100vh;max-width:none;max-height:none;aspect-ratio:auto;margin:0;border-radius:0}html:has(.karaoke-player-frame:fullscreen){overflow:hidden;scrollbar-gutter:auto}html:has(.karaoke-player-frame:-webkit-full-screen){overflow:hidden;scrollbar-gutter:auto}
 
 .karaoke-downloads{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 18px}.karaoke-downloads a{display:inline-flex;align-items:center;padding:10px 14px;border:1px solid var(--ui-control-line);border-radius:7px;color:var(--ui-ink);background:var(--ui-field);font-size:12px;text-decoration:none}.karaoke-downloads a.karaoke-download-primary{font-weight:700;border-color:var(--ui-focus)}.karaoke-downloads a[hidden],#karaokeReferencePreview[hidden]{display:none}
+.karaoke-guide { margin:0 0 24px; padding:22px; border:1px solid var(--ui-line); border-radius:12px; background:var(--ui-panel); }
+.karaoke-guide[hidden] { display:none; }
+.karaoke-guide-heading { display:flex; justify-content:space-between; align-items:start; gap:16px; }
+.karaoke-guide h2 { margin:5px 0; font-size:21px; }
+.karaoke-guide p { margin:5px 0 0; color:var(--ui-muted); font-size:13px; line-height:1.6; }
+.karaoke-guide-format { flex:none; color:var(--ui-muted); font-size:11px; padding:6px 10px; border:1px solid var(--ui-line); border-radius:20px; }
+.karaoke-guide-steps { list-style:none; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); padding:0; margin:22px 0; gap:8px; }
+.karaoke-guide-steps button { display:flex; align-items:center; gap:8px; width:100%; min-height:58px; padding:10px; text-align:left; border:1px solid var(--ui-line); background:var(--ui-field); color:var(--ui-muted); font-size:12px; }
+.karaoke-step-number { display:grid; place-items:center; width:24px; height:24px; flex:none; border:1px solid var(--ui-line); border-radius:50%; font-size:11px; }
+.karaoke-guide-steps button[aria-current=step] { border-color:var(--workspace-accent); color:var(--ui-ink); background:var(--ui-active); }
+.karaoke-guide-steps li[data-complete=true] .karaoke-step-number { background:var(--workspace-accent); color:var(--workspace-accent-ink); border-color:transparent; }
+.karaoke-guide-next { display:flex; align-items:center; justify-content:space-between; gap:20px; padding-top:18px; border-top:1px solid var(--ui-line); }
+.karaoke-guide-next button { flex:none; min-height:42px; }
+.karaoke-guide-next strong { font-size:15px; }
+.karaoke-step-heading { margin:28px 0 18px; padding-top:22px; border-top:1px solid var(--ui-line); }
+.karaoke-step-heading h3 { margin:0 0 6px; font-size:19px; }
+.karaoke-step-heading p { margin:0; color:var(--ui-muted); font-size:13px; line-height:1.6; }
+.karaoke-reviewed { margin:18px 0; padding:14px; border:1px solid var(--ui-line); border-radius:8px; background:var(--ui-field); }
+.karaoke-return { margin-top:20px; }
+@media(max-width:900px) { .karaoke-guide-steps { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media(max-width:540px) { .karaoke-guide { padding:16px; } .karaoke-guide-format { display:none; } .karaoke-guide-steps { grid-template-columns:1fr; gap:5px; margin:16px 0; } .karaoke-guide-steps button { min-height:40px; } .karaoke-guide-next { flex-direction:column; align-items:stretch; gap:14px; } }
+/* Focused karaoke workspace: a single task canvas, never two competing columns. */
+body.karaoke-wizard .app-shell { max-width:none; padding-right:20px; padding-left:20px; }
+body.karaoke-wizard .music-navigation,
+body.karaoke-wizard .music-task-tabs,
+body.karaoke-wizard .remix-save-bar,
+body.karaoke-wizard .karaoke-legacy-intro,
+body.karaoke-wizard .karaoke-return { display:none!important; }
+body.karaoke-wizard .remix-layout { display:flex; flex-direction:column; gap:18px; max-width:none; margin:0 auto; }
+body.karaoke-wizard .remix-layout > .panel { width:100%; box-sizing:border-box; }
+body.karaoke-wizard .remix-source,
+body.karaoke-wizard .remix-project-name { display:none; }
+body.karaoke-wizard[data-karaoke-step="0"] .remix-source,
+body.karaoke-wizard[data-karaoke-step="0"] .remix-project-name { display:block; }
+body.karaoke-wizard[data-karaoke-step="0"] .remix-tools { order:-1; }
+body.karaoke-wizard .remix-tools { container-type:normal; padding:20px; }
+body.karaoke-wizard[data-karaoke-step="0"] .remix-tools { padding:18px 24px; }
+body.karaoke-wizard .karaoke-guide { max-width:none; margin:0 auto 20px; box-sizing:border-box; padding:20px 24px; }
+body.karaoke-wizard .karaoke-guide-heading h2 { font-size:20px; }
+body.karaoke-wizard .karaoke-guide-heading > div > p,
+body.karaoke-wizard .karaoke-guide-format { display:none; }
+body.karaoke-wizard .karaoke-guide-heading > button { min-width:0; flex:none; font-size:11px; }
+body.karaoke-wizard .karaoke-guide-steps { margin:20px 0 0; grid-template-columns:repeat(5,minmax(0,1fr)); }
+body.karaoke-wizard .karaoke-guide-steps button { min-width:0; min-height:52px; line-height:1.4; }
+body.karaoke-wizard .remix-toolbar { max-width:none; margin:0 auto 16px; box-sizing:border-box; padding:12px 18px; }
+body.karaoke-wizard .remix-toolbar > div { display:none; }
+body.karaoke-wizard .remix-toolbar > label { flex:1; }
+body.karaoke-wizard #remixStatus:empty { display:none; }
+body.karaoke-wizard .karaoke-stage-panel[hidden] { display:none!important; }
+body.karaoke-wizard .karaoke-step-heading { margin:0 0 24px; padding:0 0 18px; border-top:0; border-bottom:1px solid var(--ui-line); }
+body.karaoke-wizard .karaoke-stage-panel { max-width:none; margin:0; }
+body.karaoke-wizard .karaoke-cues { max-height:none; overflow:visible; }
+body.karaoke-wizard .karaoke-cue { grid-template-columns:90px 90px minmax(0,1fr) 36px; gap:12px; padding:14px 0; }
+body.karaoke-wizard .karaoke-cue textarea { min-height:76px; }
+.karaoke-review-audio { margin:18px 0; padding:16px; border:1px solid var(--ui-line); background:var(--ui-field); border-radius:10px; }
+.karaoke-review-audio audio { display:block; width:100%; max-width:100%; margin-top:10px; }
+.karaoke-wizard-footer { box-sizing:border-box; max-width:none; margin:20px auto 32px; padding:18px 22px; border:1px solid var(--ui-line); border-radius:12px; background:var(--ui-panel); }
+.karaoke-wizard-footer > div { flex:1; min-width:0; }
+.karaoke-wizard-footer p { color:var(--ui-muted); font-size:12px; line-height:1.6; margin:5px 0 0; }
+.karaoke-wizard-footer[hidden] { display:none!important; }
+body.karaoke-wizard #karaokeDownloads { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+body.karaoke-wizard #karaokeDownloads a { min-width:0; overflow-wrap:anywhere; }
+body.karaoke-wizard #karaokeDownloadVideo { grid-column:1/-1; text-align:center; }
+body.karaoke-wizard #karaokePlayer { display:block; width:100%; max-width:100%; }
+body.karaoke-wizard :is(.panel,.karaoke-guide,.remix-toolbar,.karaoke-wizard-footer) { min-width:0; }
+@media(max-width:850px){
+ body.karaoke-wizard .karaoke-guide-steps { display:flex; overflow-x:auto; gap:6px; padding-bottom:8px; }
+ body.karaoke-wizard .karaoke-guide-steps li { flex:0 0 145px; }
+ body.karaoke-wizard .karaoke-guide-steps button { width:100%; }
+ body.karaoke-wizard .remix-tools { padding:22px; }
+}
+@media(max-width:540px){
+ body.karaoke-wizard .karaoke-guide { padding:16px; }
+ body.karaoke-wizard .karaoke-guide-heading { flex-wrap:wrap; gap:8px; }
+ body.karaoke-wizard .karaoke-guide-heading > div { width:100%; }
+ body.karaoke-wizard .remix-tools { padding:16px; }
+ body.karaoke-wizard .karaoke-cue { grid-template-columns:1fr 1fr 32px; gap:8px; }
+ body.karaoke-wizard .karaoke-cue-words { grid-row:2; grid-column:1/-1; }
+ body.karaoke-wizard .karaoke-cue > button { grid-column:3; grid-row:1; align-self:end; }
+ .karaoke-wizard-footer { padding:16px; flex-direction:column; align-items:stretch; }
+ .karaoke-wizard-footer > button { width:100%; }
+ body.karaoke-wizard #karaokeDownloads { grid-template-columns:minmax(0,1fr); }
+}
+.karaoke-disclosure { margin:18px 0; padding:14px 16px; border:1px solid var(--ui-line); border-radius:9px; background:var(--ui-field); min-width:0; }
+.karaoke-disclosure > summary { cursor:pointer; color:var(--ui-ink); font-size:12px; font-weight:600; line-height:1.6; }
+.karaoke-disclosure[open] > summary { margin-bottom:16px; }
+#karaokeDownloads > .karaoke-disclosure { grid-column:1/-1; margin:8px 0; }
+#karaokeDownloads > .karaoke-disclosure a { margin:8px 12px 8px 0; }
+body.karaoke-wizard .karaoke-stage-panel > .remix-help { max-width:76ch; }
+@media(max-width:540px){
+ body.karaoke-wizard .karaoke-guide-steps { display:flex; overflow:visible; gap:5px; }
+ body.karaoke-wizard .karaoke-guide-steps li { flex:1; min-width:0; }
+ body.karaoke-wizard .karaoke-guide-steps li:has([aria-current=step]) { flex:3; }
+ body.karaoke-wizard .karaoke-guide-steps button { padding:7px 4px; gap:5px; min-height:46px; justify-content:center; font-size:10px; }
+ body.karaoke-wizard .karaoke-guide-steps button:not([aria-current=step]) > span:last-child { display:none; }
+ body.karaoke-wizard .karaoke-step-number { width:21px; height:21px; }
+}
+body.karaoke-wizard #songPanel-lyrics > .karaoke-return { display:inline-flex!important; }
+.karaoke-export-summary { display:flex; flex-wrap:wrap; gap:10px; padding:16px; margin:0 0 20px; border:1px solid var(--ui-line); border-radius:10px; background:var(--ui-field); }
+.karaoke-export-summary span { padding:6px 10px; color:var(--ui-muted); font-size:12px; }
+.karaoke-export-summary [data-ready=true] { color:var(--ui-ink); }
+.karaoke-export-summary + button { margin-bottom:18px; }
+body.karaoke-wizard .karaoke-guide { padding:16px 20px; margin-bottom:16px; }
+body.karaoke-wizard .karaoke-guide-heading .audio-eyebrow { display:none; }
+body.karaoke-wizard .karaoke-guide-heading h2 { font-size:15px; margin:6px 0; }
+body.karaoke-wizard .karaoke-guide-steps { margin-top:12px; }
+body.karaoke-wizard .studio-top-navigation { max-width:none; margin:0 auto 16px; }
+.karaoke-top-steps { min-width:0; }
+
+@media(max-width:540px) { body.karaoke-wizard .app-shell { padding-left:12px; padding-right:12px; } }
+.karaoke-visual-mode,.karaoke-production { margin:20px 0; padding:20px; border:1px solid var(--ui-line); border-radius:10px; background:var(--ui-field); min-width:0; }
+.karaoke-production h3 { margin:0 0 10px; }
+.karaoke-storyboard { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr)); gap:16px; margin:18px 0; }
+.karaoke-story-card { min-width:0; padding:14px; border:1px solid var(--ui-line); border-radius:9px; background:var(--ui-panel); }
+.karaoke-story-card h4 { margin:0 0 12px; font-size:13px; }
+.karaoke-story-card img { display:block; width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:6px; margin-bottom:12px; }
+.karaoke-story-card button { margin-top:10px; }
+#karaokeSamplePlayer { display:block; width:100%; max-height:65vh; margin:18px 0; aspect-ratio:16/9; background:#111; }
+#karaokeSamplePlayer[hidden],.karaoke-production[hidden],#karaokeBackgroundUpload[hidden] { display:none!important; }
+.karaoke-production button { min-height:42px; }
+@media(max-width:540px) { .karaoke-visual-mode,.karaoke-production { padding:14px; } }
+.karaoke-inline-progress,.karaoke-scene-progress { margin:12px 0; padding:12px; border:1px solid var(--ui-line); border-radius:8px; background:var(--ui-panel); min-width:0; }
+.karaoke-inline-progress[hidden],.karaoke-scene-progress[hidden] { display:none!important; }
+.karaoke-inline-progress p,.karaoke-scene-progress p { margin:0 0 8px; font-size:12px; line-height:1.5; color:var(--ui-muted); }
+.karaoke-inline-progress progress,.karaoke-scene-progress progress { display:block; width:100%; height:10px; accent-color:var(--workspace-accent,var(--ui-primary)); }
+.karaoke-story-card[aria-busy=true] { border-color:var(--workspace-accent,var(--ui-primary)); }
+.karaoke-inline-progress[data-error=true] { border-color:var(--ui-danger); }
+.karaoke-inline-progress[data-error=true] p { color:var(--ui-danger); }
+.karaoke-inline-progress progress[hidden] { display:none!important; }

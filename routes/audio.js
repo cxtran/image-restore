@@ -8,13 +8,16 @@ const transcription=require('../controllers/remixTranscriptionController').creat
 const separation=require('../controllers/remixSeparationController').createRemixSeparationController();
 const arrangement=require('../controllers/remixArrangementController').createRemixArrangementController();
 const karaoke=require('../controllers/remixKaraokeController').createRemixKaraokeController();
+router.post('/remixes/:id/karaoke/background',karaoke.videoUploadMiddleware,karaoke.videoUpload);
 router.post('/remixes/:id/karaoke/reference',karaoke.referenceUploadMiddleware,karaoke.referenceUpload);
 router.delete('/remixes/:id/karaoke/reference',karaoke.referenceRemove);
 router.get('/remixes/:id/karaoke/reference/:reference',karaoke.referenceFile);
 router.get('/remixes/:id/karaoke/prepare',karaoke.prepare);
 router.get('/remixes/:id/karaoke',karaoke.status);
 router.post('/remixes/:id/karaoke',karaoke.start);
+router.post('/remixes/:id/karaoke/:job/cancel',karaoke.cancel);
 router.get('/remixes/:id/karaoke/:job/:kind',karaoke.file);
+router.get('/remixes/arrangement-models',arrangement.models);
 router.get('/remixes/:id/arrangement',arrangement.status);
 router.post('/remixes/:id/arrangement',arrangement.start);
 router.get('/remixes/:id/arrangement/:job/:kind',arrangement.file);

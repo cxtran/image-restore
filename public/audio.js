@@ -42,6 +42,9 @@
   }
   function saveDraft() { if (draftKey) storage.set(draftKey,JSON.stringify({ ...settings(), lyrics:el('audioLyrics').value })); }
   function sync() {
+    window.PhotokiaActivity?.set('audio-submit',{active:starting,label:'Submitting audio generation',percent:null});
+    window.PhotokiaActivity?.set('audio-lyrics',{active:writing,label:'Writing lyrics',detail:'The AI server is working on your text.',percent:null});
+    window.PhotokiaActivity?.set('audio-voice',{active:voiceBusy,label:'Updating voice reference',percent:null});
     const selected = kind(), musical = ['song','instrumental'].includes(selected), model = models.find(item=>item.kinds.includes(selected));
     el('audioVocalStyle').hidden = selected !== 'song'; el('audioVoiceReference').hidden = selected !== 'song';
     el('audioLyricsSection').hidden = selected !== 'song'; el('audioLyrics').required = selected === 'song'; el('audioLyrics').disabled = selected !== 'song' || writing || starting;
@@ -133,7 +136,7 @@
     if(track.state==='saved'){
       const audio=document.createElement('audio');audio.controls=true;audio.preload='none';audio.src=track.path;audio.setAttribute('aria-label',`Listen to ${track.title}`);article.append(audio);
     }else if(active(track)){
-      const progress=document.createElement('div');progress.className='audio-card-progress';const spinner=document.createElement('span');spinner.className='audio-spinner';spinner.setAttribute('aria-hidden','true');const text=document.createElement('span');text.textContent=track.status;progress.append(spinner,text);article.append(progress);
+      const progress=document.createElement('div');progress.className='audio-card-progress';const spinner=document.createElement('span');spinner.className='audio-spinner';spinner.setAttribute('aria-hidden','true');const text=document.createElement('span');text.textContent=track.status;progress.append(spinner,text);const meter=document.createElement('progress');meter.className='audio-generation-meter';meter.max=100;meter.setAttribute('aria-label','Creating '+(track.title||'audio'));if(Number.isFinite(track.progress))meter.value=Math.min(99,Math.max(0,track.progress));progress.append(meter);article.append(progress);
     }else{
       const error=document.createElement('p');error.className='audio-card-error';error.textContent=track.error||'Audio could not be created.';article.append(error);
     }

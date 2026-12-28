@@ -1,3 +1,4 @@
+const {GenerationCancelled,throwIfCancelled,createComfyCancellation}=require('../utils/generationCancellation');
 const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs/promises');
@@ -15,7 +16,7 @@ function createVideoController(deps = {}) {
   const directory = path.resolve(deps.directory || './data/generated-videos');
   const media = deps.media || createVideoMedia();
   const ownedImages = deps.ownedImages || require('../services/ownedImage').createOwnedImages(db, path.resolve('./uploads'));
-  const pending = new Map(), trackers = new Map();
+  const pending = new Map(), trackers = new Map(),controls=new Map(),cancellations=new Map(),comfyCancel=deps.canceller||createComfyCancellation(api);
   let inventory = null, inventoryExpiry = 0;
   const config = row => typeof row.config_json === 'string' ? JSON.parse(row.config_json) : row.config_json;
   const response = row => {
@@ -23,9 +24,9 @@ function createVideoController(deps = {}) {
     const completed = segments?.filter(segment => segment.state === 'done').length || 0;
     return { id: row.id, state: row.state, ...settings, request_key: row.request_key, created_at: row.created_at, error: row.error || '',
       segment_count: segments?.length || 1, current_segment: Math.min(completed + 1, segments?.length || 1), completed_segments: completed,
-      can_resume: row.state === 'failed' && completed > 0 && !!segments?.length,
+      can_resume: ['failed','cancelled'].includes(row.state) && completed > 0 && !!segments?.length,
       progress: row.state === 'saved' ? 100 : row.progress ?? (segments?.length ? Math.min(96, completed / segments.length * 95) : null),
-      status: row.status || (row.state === 'saved' ? 'Saved' : segments?.length && completed === segments.length ? 'Joining sections…' : segments?.length ? `Section ${completed + 1} of ${segments.length} · Queued` : 'Queued'),
+      status: row.state==='cancelling'?'Cancelling generation…':row.state==='cancelled'?'Generation cancelled.':row.status || (row.state === 'saved' ? 'Saved' : segments?.length && completed === segments.length ? 'Joining sections…' : segments?.length ? `Section ${completed + 1} of ${segments.length} · Queued` : 'Queued'),
       path: row.state === 'saved' ? `/api/videos/${row.id}/file` : null, download: row.state === 'saved' ? `/api/videos/${row.id}/download` : null };
   };
   const wrap = fn => async (req, res) => {
@@ -48,25 +49,36 @@ function createVideoController(deps = {}) {
   function stop(id) { trackers.get(id)?.close(); trackers.delete(id); }
   async function models() {
     if (inventory && Date.now() < inventoryExpiry) return inventory;
-    const types = ['UNETLoader', 'CLIPLoader', 'VAELoader', 'CLIPTextEncode', 'ModelSamplingSD3', 'KSampler', 'VAEDecode', 'CreateVideo', 'SaveVideo',
-      'EmptyHunyuanLatentVideo', 'Wan22ImageToVideoLatent', 'WanImageToVideo', 'LoadImage', 'CLIPVisionLoader', 'CLIPVisionEncode'];
+    const types=[...new Set(videoModels.flatMap(model=>(model.mode==='both'?[undefined,'inventory.png']:[model.mode==='image'?'inventory.png':undefined]).flatMap(referenceImage=>Object.values(buildVideoWorkflow({model:model.id,prompt:'Inventory check',width:512,height:288,frames:33,seed:1,referenceImage},'inventory')).map(node=>node.class_type))))];
     const entries = await Promise.all(types.map(async type => [type, (await api.get(`/object_info/${type}`)).data[type]]));
     const installed = installedVideoModels(Object.fromEntries(entries));
     inventory = installed.map(model => {
-      const continuation = model.mode === 'text' ? 'wan21-photo' : model.id;
-      return { ...model, max_segment_seconds: 5, max_seconds: installed.some(item => item.id === continuation) ? 60 : 5, continuation_model: continuation };
+      const continuation = model.continuation_model||(model.mode === 'text' ? 'wan21-photo' : model.id);
+      return { ...model, max_segment_seconds: model.max_segment_seconds||5, max_seconds: installed.some(item => item.id === continuation) ? 60 : model.max_segment_seconds||5, continuation_model: continuation };
     });
     inventoryExpiry = Date.now() + 60000; return inventory;
   }
-  async function downloadVideo(output, destination) {
+  const signalFor=row=>controls.get(row.id)?.signal;
+  async function guard(row){throwIfCancelled(signalFor(row));const current=await get(row.id,row.user_id);if(current.state!=='queued')throw new GenerationCancelled();}
+  async function settleCancellation(row){
+    if(cancellations.has(row.id))return cancellations.get(row.id);
+    const task=(async()=>{const connection=await db.getConnection();let locked=false;try{
+      const [[lock]]=await connection.query('SELECT GET_LOCK(?, 0) AS acquired',[`video:${row.id}`]);locked=Number(lock.acquired)===1;if(!locked)return;
+      row=await get(row.id,row.user_id);if(row.state!=='cancelling')return;
+      const settings=config(row),ids=settings.segments?.length?settings.segments.filter(segment=>segment.state==='submitted').map(segment=>segment.id):[row.id];
+      for(const id of ids){if(!await comfyCancel.cancel(id))return;stop(id);}
+      await db.query("UPDATE video_generations SET state = 'cancelled', error = NULL WHERE id = ? AND user_id = ? AND state = 'cancelling'",[row.id,row.user_id]);stop(row.id);
+    }finally{if(locked)await connection.query('SELECT RELEASE_LOCK(?)',[`video:${row.id}`]).catch(()=>{});connection.release();}})().finally(()=>cancellations.delete(row.id));cancellations.set(row.id,task);return task;
+  }
+  async function downloadVideo(output, destination,signal) {
     if (typeof output.filename !== 'string' || !/^[a-z0-9._-]+\.mp4$/i.test(output.filename) || (output.type && output.type !== 'output')) throw Object.assign(new Error('Invalid video output'), { invalidOutput: true });
     await fs.mkdir(path.dirname(destination), { recursive: true });
     const temporary = `${destination}.${crypto.randomUUID()}.tmp`;
     try {
-      const download = await api.get('/view', { params: { filename: output.filename, subfolder: output.subfolder || '', type: 'output' }, responseType: 'stream', timeout: 300000 });
+      const download = await api.get('/view', { params: { filename: output.filename, subfolder: output.subfolder || '', type: 'output' }, responseType: 'stream', timeout: 300000,signal });
       let total = 0;
       const limit = new Transform({ transform(chunk, _encoding, callback) { total += chunk.length; callback(total > 512 * 1024 * 1024 ? Object.assign(new Error('Video exceeds storage limit'), { invalidOutput: true }) : null, chunk); } });
-      await pipeline(Buffer.isBuffer(download.data) ? Readable.from([download.data]) : download.data, limit, createWriteStream(temporary, { flags: 'wx' }));
+      await pipeline(Buffer.isBuffer(download.data) ? Readable.from([download.data]) : download.data, limit, createWriteStream(temporary, { flags: 'wx' }),{signal});
       const handle = await fs.open(temporary, 'r');
       try { const head = Buffer.alloc(12); await handle.read(head, 0, 12, 0); if (head.toString('ascii', 4, 8) !== 'ftyp') throw Object.assign(new Error('Invalid MP4 output'), { invalidOutput: true }); }
       finally { await handle.close(); }
@@ -74,7 +86,7 @@ function createVideoController(deps = {}) {
     } finally { await fs.unlink(temporary).catch(() => {}); }
   }
   async function save(row, output) {
-    await downloadVideo(output, path.join(directory, `${row.id}.mp4`));
+    await guard(row);await downloadVideo(output, path.join(directory, `${row.id}.mp4`),signalFor(row));await guard(row);
     await db.query("UPDATE video_generations SET state = 'saved', error = NULL WHERE id = ? AND user_id = ? AND state = 'queued'", [row.id, row.user_id]);
   }
   function workDirectory(id) {
@@ -110,6 +122,7 @@ function createVideoController(deps = {}) {
       status: `Section ${segment.index + 1} of ${settings.segments.length} · ${message}` };
   }
   async function refreshSegmented(row) {
+    await guard(row);
     const settings = structuredClone(config(row));
     if (Date.now() - (settings.started_at || new Date(row.created_at).getTime()) > 24 * 60 * 60 * 1000) return failJob(row, 'Video generation expired. Retry the unfinished section.');
     const segment = settings.segments.find(item => item.state !== 'done');
@@ -118,14 +131,14 @@ function createVideoController(deps = {}) {
       const files = [];
       for (const item of settings.segments) {
         const file = partFile(row.id, item.index);
-        try { await fs.access(file); } catch (_) { await downloadVideo(item.output, file); }
+        try { await fs.access(file); } catch (_) { await downloadVideo(item.output, file,signalFor(row)); }
         files.push(file);
       }
       const temporary = path.join(workDirectory(row.id), `final-${crypto.randomUUID()}.mp4`);
       try {
-        await media.assemble(files, settings, temporary);
+        await guard(row);await media.assemble(files, settings, temporary,{signal:signalFor(row)});await guard(row);
         await fs.rename(temporary, path.join(directory, `${row.id}.mp4`));
-        await db.query("UPDATE video_generations SET state = 'saved', error = NULL WHERE id = ? AND user_id = ? AND state = 'queued'", [row.id, row.user_id]);
+        const [published]=await db.query("UPDATE video_generations SET state = 'saved', error = NULL WHERE id = ? AND user_id = ? AND state = 'queued'", [row.id, row.user_id]);if(published.affectedRows===0)throw new GenerationCancelled();
         await fs.rm(workDirectory(row.id), { recursive: true, force: true });
       } finally { await fs.unlink(temporary).catch(() => {}); }
       return get(row.id, row.user_id);
@@ -136,7 +149,7 @@ function createVideoController(deps = {}) {
         if (segment.index) {
           const previous = settings.segments[segment.index - 1];
           const file = partFile(row.id, previous.index);
-          try { await fs.access(file); } catch (_) { await downloadVideo(previous.output, file); }
+          try { await fs.access(file); } catch (_) { await downloadVideo(previous.output, file,signalFor(row)); }
           bytes = await media.lastFrame(file, previous.actual);
         } else {
           const source = await ownedImages.get(row.user_id, settings.reference_image_id, 'original');
@@ -148,10 +161,10 @@ function createVideoController(deps = {}) {
           return failJob(row, `The starting frame for section ${segment.index + 1} could not be sent to the AI server. Please retry.`);
         }
       }
-      segment.state = 'submitted'; segment.submitted_at = Date.now();
+      await guard(row);segment.state = 'submitted'; segment.submitted_at = Date.now();
       await persist(row, settings); // Reserve this exact child job before any network submission.
       const prompt = segment.index ? `${settings.prompt}\n\nContinue the same unbroken shot from the supplied final frame. Preserve the subject, lighting, colors, composition, camera direction and ongoing motion. Do not restart the scene or fade in.` : settings.prompt;
-      await tracker(segment.id)?.ready;
+      await tracker(segment.id)?.ready;await guard(row);
       try {
         await api.post('/prompt', { prompt: buildVideoWorkflow({ ...settings, model: segment.model, prompt, width: settings.render_width, height: settings.render_height,
           frames: segment.frames, seed: settings.seed, referenceImage: segment.input }, segment.id), prompt_id: segment.id, client_id: segment.id });
@@ -159,7 +172,7 @@ function createVideoController(deps = {}) {
         if (error.response?.status >= 400 && error.response.status < 500 && ![408, 429].includes(error.response.status)) return failJob(row, `The AI server rejected section ${segment.index + 1}. Check model availability and retry this section.`);
         // A lost response may follow an accepted job. Never submit a new child ID blindly.
       }
-      return { ...await get(row.id, row.user_id), ...sectionStatus(settings, segment, 0, 'Queued') };
+      await guard(row);return { ...await get(row.id, row.user_id), ...sectionStatus(settings, segment, 0, 'Queued') };
     }
     const history = (await api.get(`/history/${segment.id}`)).data[segment.id];
     if (history?.status?.status_str === 'error') return failJob(row, `Section ${segment.index + 1} could not be generated. Retry this section; completed sections are retained.`);
@@ -167,7 +180,7 @@ function createVideoController(deps = {}) {
     if (video) {
       const file = partFile(row.id, segment.index);
       try {
-        await downloadVideo(video, file);
+        await downloadVideo(video, file,signalFor(row));
         const actual = await media.inspect(file);
         if (actual.width !== settings.render_width || actual.height !== settings.render_height || actual.frames < segment.frames || Math.abs(actual.fps - settings.fps) > 0.1) return failJob(row, `Section ${segment.index + 1} did not match the requested frame or length. Retry this section.`);
         segment.output = video; segment.actual = actual; segment.state = 'done';
@@ -233,12 +246,15 @@ function createVideoController(deps = {}) {
   }
   function refreshOnce(row) {
     if (!pending.has(row.id)) pending.set(row.id, (async () => {
-      const connection = await db.getConnection(); let acquired = false;
+      const connection = await db.getConnection(); let acquired = false,cancelCheck,controller;
       try {
         const [[lock]] = await connection.query('SELECT GET_LOCK(?, 0) AS acquired', [`video:${row.id}`]); acquired = Number(lock.acquired) === 1;
         if (!acquired) return get(row.id, row.user_id);
+        controller=new AbortController();controls.set(row.id,controller);let checking=false;cancelCheck=setInterval(async()=>{if(checking)return;checking=true;try{if((await get(row.id,row.user_id)).state!=='queued')controller.abort(new GenerationCancelled());}catch(_){}finally{checking=false;}},1000);cancelCheck.unref?.();
         return await refresh(await get(row.id, row.user_id));
+      }catch(error){if(controller?.signal.aborted||error.code==='GENERATION_CANCELLED')return get(row.id,row.user_id);throw error;
       } finally {
+        clearInterval(cancelCheck);if(controls.get(row.id)===controller)controls.delete(row.id);
         if (acquired) await connection.query('SELECT RELEASE_LOCK(?)', [`video:${row.id}`]).catch(() => {});
         connection.release();
       }
@@ -246,6 +262,7 @@ function createVideoController(deps = {}) {
     return pending.get(row.id);
   }
   async function refreshForClient(row) {
+    if(row.state==='cancelling'){await settleCancellation(row).catch(()=>{});return get(row.id,row.user_id);}
     if (row.state !== 'queued') return row;
     let timer;
     try { return await Promise.race([refreshOnce(row), new Promise((resolve, reject) => { timer = setTimeout(() => { get(row.id, row.user_id).then(resolve, reject); }, 1500); })]); }
@@ -255,12 +272,13 @@ function createVideoController(deps = {}) {
     let working = false;
     const worker = setInterval(async () => {
       if (working) return; working = true;
-      try { const [rows] = await db.query("SELECT * FROM video_generations WHERE state = 'queued' ORDER BY created_at ASC LIMIT 10"); for (const row of rows) await refreshOnce(row).catch(() => {}); }
+      try { const [rows] = await db.query("SELECT * FROM video_generations WHERE state IN ('queued','cancelling') ORDER BY created_at ASC LIMIT 10"); for (const row of rows) await (row.state==='cancelling'?settleCancellation(row):refreshOnce(row)).catch(() => {}); }
       catch (_) { /* Retry after startup migration or a temporary outage. */ }
       finally { working = false; }
     }, 5000); worker.unref();
   }
   return {
+    settleCancellation,
     models: wrap(async (_req, res) => res.json(await models())),
     list: wrap(async (req, res) => {
       const [rows] = await db.query("SELECT * FROM video_generations WHERE user_id = ? AND state <> 'deleted' ORDER BY created_at DESC LIMIT 100", [req.user.id]);
@@ -281,7 +299,7 @@ function createVideoController(deps = {}) {
       if (existing) { if (existing.state === 'deleted') throw fail(409, 'This request was deleted. Start a new generation.'); return res.json(response(existing)); }
       const installed = await models(), available = installed.find(model => model.id === definition.id);
       if (!available) throw fail(400, 'This video model is not available on the AI server.');
-      if (seconds > available.max_seconds) throw fail(400, 'Long videos need an installed photo-to-video model for continuation. Choose Wan 2.2 5B or a shorter duration.');
+      if (seconds > available.max_seconds) throw fail(400, 'Long videos need an installed photo-to-video model for continuation. Choose a model with a compatible image-to-video continuation, or a shorter duration.');
       try { await media.ensureAvailable(); } catch (_) { throw fail(503, 'Video processing is unavailable on this server.'); }
       const source = referenceId ? await ownedImages.get(req.user.id, referenceId, 'original') : null;
       const sourceMetadata = source ? await require('sharp')(source.bytes, { limitInputPixels: 40000000 }).metadata() : null;
@@ -301,7 +319,7 @@ function createVideoController(deps = {}) {
           if (duplicate.state === 'deleted') throw fail(409, 'This request was deleted. Start a new generation.');
           return res.json(response(duplicate));
         }
-        const [[count]] = await connection.query("SELECT COUNT(*) AS count FROM video_generations WHERE user_id = ? AND state = 'queued'", [req.user.id]);
+        const [[count]] = await connection.query("SELECT COUNT(*) AS count FROM video_generations WHERE user_id = ? AND state IN ('queued','cancelling')", [req.user.id]);
         if (Number(count.count) >= 1) throw fail(429, 'Wait for your current video to finish before starting another.');
         await connection.query("INSERT INTO video_generations (id, user_id, request_key, state, config_json) VALUES (?, ?, ?, 'queued', ?)", [id, req.user.id, body.request_key, JSON.stringify(settings)]);
         await connection.commit();
@@ -310,6 +328,7 @@ function createVideoController(deps = {}) {
       return res.status(202).json(response(await refreshOnce(await get(id, req.user.id))));
     }),
     status: wrap(async (req, res) => res.json(response(await refreshForClient(await get(req.params.id, req.user.id))))),
+    cancel:wrap(async(req,res)=>{let row=await get(req.params.id,req.user.id);if(row.state==='queued')await db.query("UPDATE video_generations SET state = 'cancelling' WHERE id = ? AND user_id = ? AND state = 'queued'",[row.id,row.user_id]);row=await get(row.id,row.user_id);if(row.state==='cancelling'){controls.get(row.id)?.abort(new GenerationCancelled());void settleCancellation(row).catch(()=>{});}res.status(row.state==='cancelling'?202:200).json(response(row));}),
     retry: wrap(async (req, res) => {
       await media.ensureAvailable();
       const connection = await db.getConnection(); let row;
@@ -320,12 +339,12 @@ function createVideoController(deps = {}) {
         if (row.state === 'queued' || row.state === 'saved') { await connection.commit(); return res.json(response(row)); }
         const settings = structuredClone(config(row));
         if (!settings.segments?.length) throw fail(409, 'Use settings to regenerate this older video.');
-        const [[active]] = await connection.query("SELECT COUNT(*) AS count FROM video_generations WHERE user_id = ? AND state = 'queued'", [req.user.id]);
+        const [[active]] = await connection.query("SELECT COUNT(*) AS count FROM video_generations WHERE user_id = ? AND state IN ('queued','cancelling')", [req.user.id]);
         if (Number(active.count)) throw fail(429, 'Wait for your active video to finish before retrying.');
         const unfinished = settings.segments.find(segment => segment.state !== 'done');
         if (unfinished) { stop(unfinished.id); unfinished.id = crypto.randomUUID(); unfinished.state = 'pending'; delete unfinished.submitted_at; }
         settings.started_at = Date.now();
-        await connection.query("UPDATE video_generations SET state = 'queued', config_json = ?, error = NULL WHERE id = ? AND user_id = ? AND state = 'failed'", [JSON.stringify(settings), row.id, req.user.id]);
+        await connection.query("UPDATE video_generations SET state = 'queued', config_json = ?, error = NULL WHERE id = ? AND user_id = ? AND state IN ('failed','cancelled')", [JSON.stringify(settings), row.id, req.user.id]);
         await connection.commit();
       } catch (error) { await connection.rollback(); throw error; }
       finally { connection.release(); }
@@ -342,7 +361,7 @@ function createVideoController(deps = {}) {
       const file = path.join(directory, `${row.id}.mp4`); await fs.access(file); return res.download(file, `video-${row.id}.mp4`);
     }),
     remove: wrap(async (req, res) => {
-      const row = await get(req.params.id, req.user.id); if (row.state === 'queued') throw fail(409, 'Wait for video generation to finish before deleting it.');
+      const row = await get(req.params.id, req.user.id); if (['queued','cancelling'].includes(row.state)) throw fail(409, 'Wait for video generation to finish before deleting it.');
       await fs.unlink(path.join(directory, `${row.id}.mp4`)).catch(error => { if (error.code !== 'ENOENT') throw error; });
       await fs.rm(workDirectory(row.id), { recursive: true, force: true });
       await db.query("UPDATE video_generations SET state = 'deleted' WHERE id = ? AND user_id = ?", [row.id, req.user.id]);

@@ -4,7 +4,7 @@
   let models = [], videos = [], photos = [], reference = null, objectUrl = null, draftKey = null;
   let ready = false, busy = false, loading = false, timer, deleting = null, deleteFocus = null, uncertain = null;
   let polling = false, historyRevision = 0;
-  const cache = new Map();
+  const cache = new Map(),cancellingIds=new Set(),activityIds=new Set();
   const status = (message, tone = 'info') => { el('videoStatus').textContent = message; el('videoStatus').dataset.tone = tone; };
   async function api(url, options = {}) {
     const { timeoutMs = 30000, ...fetchOptions } = options;
@@ -31,8 +31,11 @@
     return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
   }
   function sync() {
+    const activeIds=new Set();for(const video of videos){const active=['queued','cancelling'].includes(video.state);if(active)activeIds.add(video.id);window.PhotokiaActivity?.set('video:'+video.id,{active,key:video.id,label:video.state==='cancelling'?'Stopping video generation':'Generating video',detail:video.status||'Waiting for the AI server',percent:video.state==='cancelling'?null:Number.isFinite(video.progress)&&video.progress>0?video.progress:null,estimated:true,progressId:'videoProgress-'+video.id,cancel:()=>cancelVideo(video),cancelling:cancellingIds.has(video.id)||video.state==='cancelling'});}
+    for(const id of activityIds)if(!activeIds.has(id))window.PhotokiaActivity?.set('video:'+id,{active:false});activityIds.clear();for(const id of activeIds)activityIds.add(id);
+    window.PhotokiaActivity?.set('video-submit',{active:busy,label:'Preparing video request',percent:null});
     el('videoRatio').querySelector('option[value="auto"]').disabled = !reference;
-    const model = models.find(item => item.id === el('videoModel').value), queued = videos.some(video => video.state === 'queued');
+    const model = models.find(item => item.id === el('videoModel').value), queued = videos.some(video => ['queued','cancelling'].includes(video.state));
     const incompatible = reference && model?.mode === 'text', missing = model?.mode === 'image' && !reference;
     const seconds = Number(el('videoDuration').value), unsupportedDuration = seconds > (model?.max_seconds ?? 60);
     [...el('videoDuration').options].forEach(option => { option.disabled = Number(option.value) > (model?.max_seconds ?? 60); });
@@ -44,8 +47,8 @@
     const frame = model?.frame_sizes?.[el('videoRatio').value];
     const frameHint = el('videoRatio').value === 'auto' ? ' The frame follows your photo without cropping.' : frame ? ` Output: ${frame[0]} × ${frame[1]}.` : '';
     let lengthHint = '';
-    if (model && seconds > 5) {
-      let sections = 1; const maxFrames = model.fps * 5 + 1;
+    if (model && seconds > (model.max_segment_seconds||5)) {
+      let sections = 1; const maxFrames = model.fps * (model.max_segment_seconds||5) + 1;
       while (sections * maxFrames - (sections - 1) * 5 < seconds * model.fps) sections++;
       const continuation = models.find(item => item.id === model.continuation_model);
       lengthHint = ` ${sections} connected sections, continuing from each final frame.` + (model.mode === 'text' && continuation ? ` Later sections use ${continuation.name}.` : '');
@@ -109,8 +112,14 @@
     status(models.some(model => model.id === video.model) ? '' : 'The original model is unavailable. Choose another installed model.', models.some(model => model.id === video.model) ? 'info' : 'error');
     el('videoPrompt').focus();
   }
+  async function cancelVideo(video){
+    if(cancellingIds.has(video.id)||video.state==='cancelling')return;cancellingIds.add(video.id);++historyRevision;render();sync();
+    try{const result=await api(`/api/videos/${video.id}/cancel`,{method:'POST'});videos=videos.map(item=>item.id===result.id?result:item);status(result.state==='saved'?'This video finished before cancellation. Your download is available.':result.state==='cancelled'?'Video generation cancelled.':'Cancelling video generation…');}
+    catch(error){status('Unable to confirm cancellation: '+error.message,'error');}
+    finally{cancellingIds.delete(video.id);render();sync();schedulePoll();}
+  }
   function card(video) {
-    const signature = JSON.stringify(video), previous = cache.get(video.id); if (previous?.signature === signature) return previous.node;
+    const signature = JSON.stringify(video)+':'+cancellingIds.has(video.id), previous = cache.get(video.id); if (previous?.signature === signature) return previous.node;
     const article = document.createElement('article'); article.className = 'video-card'; article.dataset.id = video.id; article.dataset.state = video.state;
     const frame = document.createElement('div'); frame.className = 'video-frame'; frame.style.aspectRatio = `${video.width} / ${video.height}`;
     const copy = document.createElement('div'); copy.className = 'video-copy';
@@ -123,9 +132,9 @@
       const pending = document.createElement('div'); pending.className = 'generation-pending';
       const icon = document.createElement('span'); icon.className = 'generation-pending-icon'; icon.textContent = video.state === 'failed' ? '!' : '✦'; icon.setAttribute('aria-hidden', 'true');
       const label = document.createElement('span'); label.textContent = video.state === 'failed' ? video.error || 'Video generation failed.' : video.status || 'Waiting to generate…'; pending.append(icon, label);
-      if (video.state === 'queued') {
-        const progress = document.createElement('progress'); progress.max = 100; progress.setAttribute('aria-label', 'Video generation progress');
-        if (Number.isFinite(video.progress)) { progress.value = Math.max(0, Math.min(99, video.progress)); const percent = document.createElement('span'); percent.className = 'generation-progress-value'; percent.textContent = `${Math.round(progress.value)}%`; pending.append(percent); }
+      if (['queued','cancelling'].includes(video.state)) {
+        const progress = document.createElement('progress'); progress.max = 100;progress.id='videoProgress-'+video.id; progress.setAttribute('aria-label',video.state==='cancelling'?'Stopping video generation':'Video generation progress');
+        if (video.state!=='cancelling'&&Number.isFinite(video.progress)) { progress.value = Math.max(0, Math.min(99, video.progress)); const percent = document.createElement('span'); percent.className = 'generation-progress-value'; percent.textContent = `${Math.round(progress.value)}%`; pending.append(percent); }
         pending.append(progress);
       }
       frame.append(pending);
@@ -145,6 +154,7 @@
     const actions = document.createElement('div'); actions.className = 'video-actions';
     const use = document.createElement('button'); use.type = 'button'; use.textContent = '↗ Use settings'; use.onclick = () => reuse(video); actions.append(use);
     if (video.path) { const download = document.createElement('a'); download.href = video.download; download.textContent = '↓ Download MP4'; actions.append(download); }
+    if(['queued','cancelling'].includes(video.state)){const cancel=document.createElement('button');cancel.type='button';cancel.className='video-cancel';cancel.textContent=video.state==='cancelling'||cancellingIds.has(video.id)?'Cancelling…':'Cancel generation';cancel.disabled=video.state==='cancelling'||cancellingIds.has(video.id);cancel.onclick=()=>cancelVideo(video);actions.append(cancel);}
     if (video.can_resume) {
       const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = 'Retry unfinished section';
       retry.onclick = async () => {
@@ -157,7 +167,7 @@
       };
       actions.append(retry);
     }
-    if (video.state !== 'queued') {
+    if (!['queued','cancelling'].includes(video.state)) {
       const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'video-remove'; remove.textContent = 'Delete'; remove.setAttribute('aria-label', `Delete video: ${video.prompt}`);
       remove.onclick = () => { deleting = video; deleteFocus = remove; el('videoDeleteError').textContent = ''; el('videoDelete').showModal(); el('videoDeleteCancel').focus(); }; actions.append(remove);
     }
@@ -173,23 +183,23 @@
     nodes.forEach((node, index) => { if (grid.children[index] !== node) grid.insertBefore(node, grid.children[index] || null); });
     while (grid.children.length > nodes.length) { grid.lastElementChild.querySelector('video')?.pause(); grid.lastElementChild.remove(); }
     const ids = new Set(videos.map(video => video.id)); for (const id of cache.keys()) if (!ids.has(id)) cache.delete(id);
-    const saved = videos.filter(video => video.state === 'saved').length, pending = videos.filter(video => video.state === 'queued').length, failed = videos.filter(video => video.state === 'failed').length;
+    const saved = videos.filter(video => video.state === 'saved').length, pending = videos.filter(video => ['queued','cancelling'].includes(video.state)).length, failed = videos.filter(video => video.state === 'failed').length;
     el('videoHistoryCount').textContent = videos.length ? `(${videos.length})` : '';
     el('videoHistorySummary').textContent = [saved ? `${saved} saved` : '', pending ? `${pending} generating` : '', failed ? `${failed} need attention` : ''].filter(Boolean).join(' · ') || 'Your next story starts here.';
     sync();
   }
   function schedulePoll() {
-    clearTimeout(timer); if (!videos.some(video => video.state === 'queued')) return;
+    clearTimeout(timer); if (!videos.some(video => ['queued','cancelling'].includes(video.state))) return;
     timer = setTimeout(pollHistory, 4000);
   }
   async function pollHistory() {
     if (polling || busy || loading) { schedulePoll(); return; }
-    const previous = new Set(videos.filter(video => video.state === 'queued').map(video => video.id));
+    const previous = new Set(videos.filter(video => ['queued','cancelling'].includes(video.state)).map(video => video.id));
     if (!previous.size) return;
     polling = true;
     try {
       await loadHistory();
-      if (!busy && !videos.some(video => video.state === 'queued')) {
+      if (!busy && !videos.some(video => ['queued','cancelling'].includes(video.state))) {
         const failed = videos.some(video => previous.has(video.id) && video.state === 'failed');
         status(failed ? 'The video could not be generated. Review the message below and try different settings.' : 'Your video is ready and saved to your account.', failed ? 'error' : 'success');
       }
@@ -197,7 +207,7 @@
     finally { polling = false; sync(); schedulePoll(); }
   }
   function resumePolling() {
-    if (document.hidden || !ready || busy || loading || !videos.some(video => video.state === 'queued')) return;
+    if (document.hidden || !ready || busy || loading || !videos.some(video => ['queued','cancelling'].includes(video.state))) return;
     clearTimeout(timer); void pollHistory();
   }
   document.addEventListener('visibilitychange', resumePolling);
@@ -239,10 +249,10 @@
     const selectedReference = reference, selected = { prompt, negative_prompt: el('videoNegative').value.trim(), model: el('videoModel').value, aspect_ratio: el('videoRatio').value, seconds: Number(el('videoDuration').value) };
     busy = true; ++historyRevision; sync(); saveDraft();
     try {
-      if (videos.some(video => video.state === 'queued')) {
+      if (videos.some(video => ['queued','cancelling'].includes(video.state))) {
         status('Checking the current video…');
         await loadHistory();
-        if (videos.some(video => video.state === 'queued')) {
+        if (videos.some(video => ['queued','cancelling'].includes(video.state))) {
           status('Your current video is still generating. You can start another as soon as it finishes.');
           return;
         }

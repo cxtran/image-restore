@@ -72,6 +72,8 @@
     return result.model === 'qwen' && result.reference_image_id ? 'Qwen Image Edit' : modelDefinitions.find(model => model.id === (result.model || 'klein'))?.name || result.model || 'Image model';
   }
   function syncComposer() {
+    window.PhotokiaActivity?.set('image-submit',{active:submitting,label:'Submitting image generation',percent:null});
+    window.PhotokiaActivity?.set('image-prompt',{active:rewritingPrompt,label:'Improving image prompt',percent:null});
     const count = Number(el('generationCount').value), prompt = el('generationPrompt').value;
     const model = modelDefinitions.find(model => model.id === el('generationModel').value);
     el('generationPromptCount').textContent = `${prompt.length.toLocaleString('en-US')} / 2,000`;

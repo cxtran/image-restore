@@ -3,6 +3,7 @@
 const coverLyrics=require('./coverLyrics');
 const node=(class_type,inputs)=>({class_type,inputs});
 function buildArrangementWorkflow(s,id){
+  const engine=require('./aceStepModels').modelFor(s.model);
   if(!/^[a-f0-9-]{36}$/i.test(id)||!Number.isFinite(s.seconds)||s.seconds<1||s.seconds>600||!['subtle','balanced','bold'].includes(s.change))throw new Error('Invalid arrangement settings');
   for(const name of [s.vocalsAudio,s.backingAudio])if(!/^studio-arrange-[a-f0-9-]{36}-(vocals|backing)\.(wav|mp3|m4a|ogg|flac)$/.test(name))throw new Error('Invalid arrangement input');
   const cover=s.mode==='cover';
@@ -20,8 +21,8 @@ function buildArrangementWorkflow(s,id){
   const clarity=harmony||cover||s.workflow_version===4,mastered=clarity||s.workflow_version===3,revised=mastered||s.workflow_version===2;
   if(revised&&!['preserve','remove-vocals'].includes(s.cleanup))throw new Error('Invalid backing cleanup');
   const graph={
-    '1':node('UNETLoader',{unet_name:'acestep_v1.5_turbo.safetensors',weight_dtype:'default'}),
-    '2':node('DualCLIPLoader',{clip_name1:'qwen_0.6b_ace15.safetensors',clip_name2:'qwen_1.7b_ace15.safetensors',type:'ace',device:'default'}),
+    '1':node('UNETLoader',{unet_name:engine.unet,weight_dtype:'default'}),
+    '2':node('DualCLIPLoader',{clip_name1:'qwen_0.6b_ace15.safetensors',clip_name2:engine.encoder,type:'ace',device:'default'}),
     '3':node('VAELoader',{vae_name:'ace_1.5_vae.safetensors'}),
     '4':node('ModelSamplingAuraFlow',{model:['1',0],shift:3}),
     '5':node('LoadAudio',{audio:s.backingAudio}),'6':node('LoadAudio',{audio:s.vocalsAudio}),
@@ -53,7 +54,7 @@ function buildArrangementWorkflow(s,id){
     // timbre conditioning alone. Lower strengths trade style change for fidelity.
     // Keep old job schedules unchanged so persisted requests remain reproducible.
     const denoise=styleGuided?{subtle:.2,balanced:.35,bold:.7}[s.change]:harmony?{subtle:.2,balanced:.35,bold:.5}[s.change]:clarity?1:(revised?{subtle:.25,balanced:.45,bold:.7}:{subtle:.35,balanced:.65,bold:1})[s.change];
-    const sample=add('KSampler',{model:['4',0],seed:s.seed+i,steps:harmony?16:clarity?8:16,cfg:1,sampler_name:'euler',scheduler:'simple',positive:conditioned,negative,latent_image:latent,denoise});
+    const sample=add('KSampler',{model:['4',0],seed:s.seed+i,steps:engine.id==='ace-step-1.5'?(harmony?16:clarity?8:16):engine.steps,cfg:engine.cfg,sampler_name:'euler',scheduler:'simple',positive:conditioned,negative,latent_image:latent,denoise});
     const decoded=add('VAEDecodeAudio',{samples:sample,vae:['3',0]});
     const fitted=add('PhotoStudioFitAudio',{audio:decoded,seconds:duration});
     last=last?add('PhotoStudioCrossfadeAudio',{audio1:last,audio2:fitted,seconds:window.overlap}):fitted;

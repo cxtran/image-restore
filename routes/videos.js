@@ -5,6 +5,7 @@ router.use(verifyToken);
 router.get('/models', controller.models);
 router.get('/', controller.list);
 router.post('/', controller.start);
+router.post('/:id/cancel',controller.cancel);
 router.post('/:id/retry', controller.retry);
 router.get('/:id/file', controller.file);
 router.get('/:id/download', controller.download);

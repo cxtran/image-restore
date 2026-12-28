@@ -14,4 +14,25 @@ test('whole-song brief is required and all animated scenes use native silent vid
  const count=posted.length;await ai.prepare(settings,{},dir);assert.equal(posted.length,count);
  await ai.prepare({...settings,fps:24,scene_video_model:'wan21-photo'},{},path.join(dir,'wan21'));const other=posted.slice(count).filter(p=>p['19']?.class_type==='SaveVideo');assert.equal(other.length,3);assert.ok(other.every(p=>p['20'].inputs.fps===16&&p['12'].inputs.length===65&&p['8'].class_type==='CLIPVisionLoader'));
 
+ const stagesDir=path.join(dir,'preview-first'),stageStart=posted.length;
+ const storyboard=await ai.prepare({...settings,production_stage:'storyboard'},{},stagesDir);
+ assert.ok(storyboard.scenes.every(scene=>!scene.media),'Storyboard images must not silently animate');
+ assert.equal(posted.slice(stageStart).filter(graph=>graph['19']?.class_type==='SaveVideo').length,0);
+ const sampleStart=posted.length;
+ const sampleUpdates=[];await ai.prepare({...settings,production_stage:'sample',sample_scene:1},{},stagesDir,(value,detail)=>sampleUpdates.push({value,detail}));
+ assert.equal(posted.slice(sampleStart).filter(graph=>graph['19']?.class_type==='SaveVideo').length,1,'Only the selected scene is animated for the sample');
+ assert.ok(sampleUpdates.some(update=>update.detail.phase==='animation'&&update.value>50),'A single-scene sample uses the whole preparation range, not one storyboard slot');
+ assert.equal(sampleUpdates.at(-1).value,80,'The selected sample reaches the end of preparation even when it is not the last scene');
+ const fullStart=posted.length;
+ await ai.prepare({...settings,production_stage:'export'},{},stagesDir);
+ assert.equal(posted.slice(fullStart).filter(graph=>graph['19']?.class_type==='SaveVideo').length,2,'The approved sample is reused during the full render');
+ const replaceStart=posted.length,edits=[{index:2,description:'One revised scene with the same character in a warm rainy city street.',revision:1}];
+ const replaced=await ai.prepare({...settings,production_stage:'storyboard',scene_edits:edits},{},stagesDir);
+ assert.equal(posted.slice(replaceStart).filter(graph=>graph['19']?.class_type==='SaveImage').length,1,'Replacing one scene leaves the other thumbnails intact');
+ assert.equal(replaced.storyboard[0].file,storyboard.storyboard[0].file);
+ assert.notEqual(replaced.storyboard[2].file,storyboard.storyboard[2].file);
+
+ const retiredFile=path.join(stagesDir,'song-context-v1.task.json'),retired=JSON.parse(await fs.readFile(retiredFile,'utf8')),oldId=retired.id;delete retired.result;retired.cancelled=true;await fs.writeFile(retiredFile,JSON.stringify(retired));await fs.unlink(path.join(stagesDir,'song-context-v1.json'));const retryStart=posted.length;
+ await ai.prepare({...settings,production_stage:'storyboard',scene_edits:edits},{},stagesDir);assert.notEqual(JSON.parse(await fs.readFile(retiredFile,'utf8')).id,oldId);assert.equal(posted.length-retryStart,1,'Cancelled prompt IDs are replaced while completed scene assets remain reusable');
+
 });

@@ -20,6 +20,7 @@ const assert = require('node:assert/strict');
       if (url === '/api/videos' && route.request().method() === 'GET') {
         if (failures) { failures--; return route.fulfill({ status: 503, json: { message: 'Temporary history outage' } }); }
         if (invalidHistory) { invalidHistory = false; return route.fulfill({ json: {} }); }
+        for(const video of videos)if(video.state==='cancelling'){video.state='cancelled';video.status='Generation cancelled.';}
         const snapshot = structuredClone(videos);
         if (holdRead) { holdRead = false; heldRead = { route, snapshot }; announceHeldRead(); return; }
         return route.fulfill({ json: snapshot });
@@ -34,6 +35,7 @@ const assert = require('node:assert/strict');
         if (holdPost) { holdPost = false; heldPost = route; return; }
         return route.fulfill({ status: 202, json: video });
       }
+      if(url.endsWith('/cancel')&&route.request().method()==='POST'){const video=videos.find(item=>url.includes('/'+item.id+'/'));video.state='cancelling';video.status='Cancelling generation…';return route.fulfill({status:202,json:video});}
       if (url.startsWith('/api/videos/')) return route.fulfill({ status: 404, json: { message: 'Video not found' } });
       const file = path.join(__dirname, '../public', url);
       return fs.existsSync(file) && fs.statSync(file).isFile() ? route.fulfill({ path: file }) : route.fulfill({ status: 404, body: '' });
@@ -91,6 +93,7 @@ const assert = require('node:assert/strict');
     invalidHistory = true; await page.clock.runFor(4100);
     await page.waitForFunction(() => document.querySelector('#videoStatus').textContent.includes('invalid history'));
     await waitIdle(); complete('video-7'); await start(8);
+    await page.locator('[data-id="video-8"] .video-cancel').click();await page.waitForFunction(()=>document.querySelector('[data-id="video-8"]').dataset.state==='cancelling');await page.clock.runFor(4100);await page.waitForFunction(()=>document.querySelector('[data-id="video-8"]').dataset.state==='cancelled');assert.equal(await page.locator('[data-id="video-8"] .video-cancel').count(),0);assert.equal(videos.find(video=>video.id==='video-7').state,'saved');
     assert.equal(new Set(starts.map(body => body.request_key)).size, 8);
     assert.equal(navigations, 1, 'Every video starts on the same page without reloading');
     assert.deepEqual(errors, []);
