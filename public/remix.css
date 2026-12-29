@@ -160,3 +160,53 @@ body.karaoke-wizard .studio-top-navigation { max-width:none; margin:0 auto 16px;
 .karaoke-inline-progress[data-error=true] { border-color:var(--ui-danger); }
 .karaoke-inline-progress[data-error=true] p { color:var(--ui-danger); }
 .karaoke-inline-progress progress[hidden] { display:none!important; }
+.karaoke-workflow-choice { display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-bottom:22px; padding-bottom:18px; border-bottom:1px solid var(--ui-line); }
+.karaoke-workflow-choice select { width:auto; min-width:260px; }
+.karaoke-quick { min-width:0; margin-bottom:24px; }
+.karaoke-quick h2 { margin:0 0 10px; }
+.karaoke-quick > div,.karaoke-quick > details { margin:18px 0; }
+.karaoke-quick .karaoke-disclosure { padding:14px; border:1px solid var(--ui-line); border-radius:10px; }
+.karaoke-quick label,.karaoke-quick summary { font-weight:600; }
+.karaoke-quick textarea { width:100%; box-sizing:border-box; }
+.karaoke-quick #karaokeAutoCreate { min-height:48px; width:100%; }
+body.karaoke-automatic .app-shell { max-width:none; padding:20px; }
+body.karaoke-automatic .remix-layout { display:flex; flex-direction:column; gap:18px; }
+body.karaoke-automatic .remix-layout > .panel { width:100%; min-width:0; box-sizing:border-box; }
+body.karaoke-automatic :is(.music-navigation,.music-task-tabs,.remix-save-bar,.karaoke-legacy-intro,.karaoke-return,.karaoke-production,.karaoke-stage-panel>.karaoke-step-heading) { display:none!important; }
+body.karaoke-automatic .karaoke-stage-panel[hidden] { display:none!important; }
+body.karaoke-automatic .remix-tools { padding:22px; }
+body.karaoke-automatic #karaokeDownloads { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+body.karaoke-automatic #karaokeDownloadVideo { grid-column:1/-1; text-align:center; }
+body.karaoke-automatic #karaokePlayer { width:100%; display:block; }
+@media(max-width:600px){body.karaoke-automatic .app-shell{padding:12px;} .karaoke-workflow-choice select{width:100%;min-width:0;}body.karaoke-automatic #karaokeDownloads{grid-template-columns:1fr;}body.karaoke-automatic .remix-tools{padding:14px;}}
+.karaoke-workflow-choice[hidden],.karaoke-quick[hidden] { display:none!important; }
+.karaoke-source-details > summary { cursor:pointer; font-size:14px; font-weight:600; }
+body.karaoke-automatic :is(.remix-explainer,.remix-optional-tracks,.remix-processing-note,#remixReadiness),body.karaoke-automatic.karaoke-has-source .remix-project-name { display:none!important; }
+
+/* A focused Karaoke workspace; other music destinations remain in the sidebar. */
+body.karaoke-workspace .studio-top-navigation { display:none!important; }
+body.karaoke-workspace .hero { border-bottom:0; margin-bottom:8px; }
+body.karaoke-workspace .karaoke-workflow-choice { justify-content:space-between; gap:12px 24px; padding:16px 20px; margin:0 0 16px; border:1px solid var(--ui-line); border-radius:12px; background:var(--ui-panel); }
+body.karaoke-workspace .karaoke-workflow-choice label { margin:0; color:var(--ui-ink); font-size:13px; font-weight:600; }
+body.karaoke-workspace .karaoke-workflow-choice p { margin:5px 0 0; }
+body.karaoke-workspace .karaoke-workflow-choice select { flex:0 1 340px; }
+body.karaoke-workspace .remix-toolbar { border-radius:12px; }
+body.karaoke-workspace #remixStatus:empty { display:none; }
+body.karaoke-automatic .remix-layout { margin-top:16px; }
+body.karaoke-automatic .remix-source,body.karaoke-automatic .remix-tools { border-radius:14px; padding:24px; }
+body.karaoke-automatic .karaoke-source-details > summary { padding:4px 0; font-size:16px; color:var(--ui-ink); overflow-wrap:anywhere; }
+body.karaoke-automatic .karaoke-source-details[open] > summary { margin-bottom:20px; padding-bottom:16px; border-bottom:1px solid var(--ui-line); }
+body.karaoke-automatic .karaoke-source-details .remix-section-title { display:none; }
+body.karaoke-automatic .karaoke-quick { margin-bottom:0; }
+body.karaoke-automatic .karaoke-quick > h2 { font-size:22px; letter-spacing:-.4px; }
+body.karaoke-automatic .karaoke-quick > .remix-help { max-width:78ch; }
+body.karaoke-automatic .karaoke-quick-basics { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr); gap:16px; }
+body.karaoke-automatic .karaoke-quick :is(.karaoke-disclosure,.karaoke-visual-mode) { background:var(--ui-field); border-radius:10px; }
+body.karaoke-automatic #karaokeAutoCreate { margin-top:16px; font-weight:600; font-size:14px; border-radius:9px; }
+body.karaoke-workspace summary:focus-visible { outline:2px solid var(--ui-focus); outline-offset:4px; }
+@media(max-width:600px){
+ body.karaoke-workspace .karaoke-workflow-choice { padding:16px; }
+ body.karaoke-workspace .karaoke-workflow-choice select { flex-basis:100%; }
+ body.karaoke-automatic .karaoke-quick-basics { grid-template-columns:minmax(0,1fr); gap:0; }
+ body.karaoke-automatic .remix-source,body.karaoke-automatic .remix-tools { padding:16px; }
+}

@@ -3,8 +3,8 @@
   let project=null,sourceKey='',materials=null,job=null,cues=[],dirty=false,loading=false,submitting=false,workspaceBusy=false,timer,request=null,previewId=null,switching=null,switchToken=0,reference=null,referenceBusy=false;
   let pendingStage=null,uploadKind=null,cancelBusy=false,cancelIntent=false,cancelTargetKey=null;
   let productionStages={},sceneEdits=[],backgroundVideo=null,viewJob=null,finalJob=null,renderedBoardId=null;
-  const sceneStyles=window.PhotokiaSceneStyles;for(const style of sceneStyles)el('karaokeSceneStyle').add(new Option(style.label,style.id));
-  const updateSceneStyle=()=>{el('karaokeSceneStyleHelp').textContent=sceneStyles.find(style=>style.id===el('karaokeSceneStyle').value)?.tip||'';};el('karaokeSceneStyle').addEventListener('change',updateSceneStyle);updateSceneStyle();
+  const sceneStyles=window.PhotokiaSceneStyles;el('karaokeSceneStyle').add(new Option('Auto · match song and direction','auto'));for(const style of sceneStyles)el('karaokeSceneStyle').add(new Option(style.label,style.id));
+  const updateSceneStyle=()=>{el('karaokeSceneStyleHelp').textContent=el('karaokeSceneStyle').value==='auto'?'Choose a visual treatment from the song and your direction. Scenes are planned from the complete lyrics.':sceneStyles.find(style=>style.id===el('karaokeSceneStyle').value)?.tip||'';};el('karaokeSceneStyle').addEventListener('change',updateSceneStyle);updateSceneStyle();
   const splitCues=window.PhotokiaKaraokeLines.splitTimedCues;let estimatedLines=false;
   const newKey=()=>{const bytes=crypto.getRandomValues(new Uint8Array(16));bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;const hex=[...bytes].map(n=>n.toString(16).padStart(2,'0')).join('');return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;};
   for(const field of el('songPanel-karaoke').querySelectorAll('input,textarea,select'))field.setAttribute('form','karaokeExportForm');
@@ -34,7 +34,7 @@
     navigating=true;
     const tab=step==='separate'?'separate':'karaoke';
     document.querySelector(`[data-music-tab="${tab}"]`).click();navigating=false;
-    syncGuide();reveal(guide);
+    sync();reveal(guide);
   }
   const review=document.createElement('label');review.className='remix-cleanup karaoke-reviewed';
   review.innerHTML='<input id="karaokeReviewed" type="checkbox"> I have checked the lyrics, accents and line timings.';
@@ -187,19 +187,26 @@
   const missingStep=document.createElement('button');missingStep.type='button';missingStep.className='ghost';exportSummary.after(missingStep);
   const modeButton=document.createElement('button');modeButton.type='button';modeButton.id='karaokeMode';modeButton.className='ghost';
   guide.querySelector('.karaoke-guide-heading').append(modeButton);
-  modeButton.onclick=()=>{allTools=!allTools;for(const details of disclosureGroups)details.open=allTools;syncGuide();};
+  modeButton.onclick=()=>{allTools=!allTools;for(const details of disclosureGroups)details.open=allTools;sync();};
   const footer=guide.querySelector('.karaoke-guide-next');footer.classList.add('karaoke-wizard-footer');document.querySelector('.remix-layout').after(footer);
   const previous=document.createElement('button');previous.id='karaokePrevious';previous.type='button';previous.className='ghost';previous.textContent='← Back';
   footer.insertBefore(previous,footer.firstChild);previous.onclick=()=>goStep(stepTargets[Math.max(0,wizardStage-1)]);
   document.addEventListener('click',event=>{
-    const link=event.target.closest('.studio-navigation a,.studio-top-navigation a');if(link&&link.getAttribute('href')!=='/remix.html#karaoke'){guideStarted=false;syncGuide();}
+    const link=event.target.closest('.studio-navigation a,.studio-top-navigation a');if(link&&link.getAttribute('href')!=='/remix.html#karaoke'){guideStarted=false;sync();}
   });
+  const flow=window.createKaraokeFlow({visualMode:mode,guide,footer,stages:stagePanels,preview:previewControls,missing:missingStep,summary:exportSummary,api,state:()=>({project,sourceKey,materials,active:active(),guideStarted,allTools,wizardStage}),sync,dirty:markDirty,create:()=>startProduction('export',true),changeMode:()=>{guideStarted=true;allTools=false;wizardSelected=false;wizardStage=null;sync();}});
+  addCancel(el('karaokeQuick'),'karaokeAutoCancel');
   function applyWizard(selected){
+    document.body.classList.toggle('karaoke-workspace',guideStarted);
+    const projectHeading=document.querySelector('.remix-toolbar h2');
+    if(projectHeading)projectHeading.textContent=guideStarted?'Your karaoke projects':'Work with a song';
+    el('remixName').placeholder=guideStarted?'My karaoke video':'My acoustic arrangement';
     const enabled=guideStarted&&!allTools;
     document.body.classList.toggle('karaoke-wizard',enabled);
     const pageHeading=document.querySelector('.hero h1'),subtitle=el('heroSubtitle');
-    if(pageHeading)pageHeading.textContent=enabled?'Karaoke studio':'Song workspace';
-    if(subtitle)subtitle.textContent=enabled?'Create a karaoke video, one step at a time.':'Rearrange music, separate vocals, and extract lyrics from your song.';
+    if(pageHeading)pageHeading.textContent=guideStarted?'Karaoke studio':'Covers & arrangements';
+    document.title=(guideStarted?'Karaoke studio':'Covers & arrangements')+' · Photokia Creative';
+    if(subtitle)subtitle.textContent=guideStarted?'Create a karaoke video, one step at a time.':'Create a cover or arrangement from your song. Prepare vocals and lyrics when needed.';
     if(wizardStage===null||!wizardSelected)wizardStage=selected;
     if(active())wizardStage=['storyboard','sample'].includes(job?.settings?.production_stage)?3:4;
     document.body.dataset.karaokeStep=String(wizardStage);
@@ -262,10 +269,10 @@
     else if(!words){title.textContent='3 · Extract lyrics with timestamps';help.textContent='Choose the original song language, then extract lyrics. Return here to review the words before making the video.';next.textContent='Extract lyrics';next.onclick=()=>{document.querySelector('[data-music-tab="lyrics"]').click();reveal(el('remixTranscriptionLanguage'));};}
     else if(!reviewed){title.textContent='3 · Check your lyrics';help.textContent='Timed lyrics are ready. Correct spelling and accents, check the opening lines, then tick the review box below.';next.textContent='Review lyrics';next.onclick=()=>goStep('review');}
     else{title.textContent='4 · Choose visuals, then create';help.textContent='The default settings work for TV. Choose a background style, then press Create karaoke video. Animated AI scenes take longer.';next.textContent='Choose visuals';next.onclick=()=>goStep('visuals');}
-    applyWizard(selected);
+    if(!flow.automatic())applyWizard(selected);
   }
-  document.querySelector('[data-music-tab="karaoke"]').addEventListener('click',()=>{if(!navigating&&(!guideStarted||allTools))wizardStage=null;guideStarted=true;syncGuide();});
-  window.addEventListener('hashchange',()=>{if(location.hash==='#karaoke'){guideStarted=true;setTimeout(syncGuide,0);}});
+  document.querySelector('[data-music-tab="karaoke"]').addEventListener('click',()=>{if(!navigating&&(!guideStarted||allTools))wizardStage=null;guideStarted=true;sync();});
+  window.addEventListener('hashchange',()=>{if(location.hash==='#karaoke'){guideStarted=true;setTimeout(sync,0);}});
   function sync(){
     syncGuide();
     const locked=!project||loading||submitting||workspaceBusy||referenceBusy||active();
@@ -276,13 +283,13 @@
     el('karaokeUseFast').disabled=locked;
     el('karaokeCreate').disabled=locked||el('karaokeMotion').value==='animated'&&!el('karaokeVideoModel').value||!materials?.source_ready||!materials?.backing_ready||!cues.length;
     el('karaokeCreate').textContent=active()?(job?.settings?.production_stage==='export'?'Exporting karaoke video…':'Waiting for current generation…'):'Create karaoke video';
-    for(const option of el('karaokeSceneModel').options)option.disabled=!!reference&&el('karaokeReferenceEnabled').checked&&option.value!=='klein';
+    for(const option of el('karaokeSceneModel').options)option.disabled=option.dataset.available==='false'||!!reference&&el('karaokeReferenceEnabled').checked&&!['auto','klein'].includes(option.value);
     el('karaokeReferenceRemove').disabled=locked||!reference;
     el('karaokeReferenceEnabled').disabled=locked||!reference;
     el('karaokeFullscreen').disabled=!viewJob?.result;
     el('karaokeOriginalVoice').disabled=!viewJob?.result||!viewJob.source_matches_current;
     const progress=el('karaokeProgress'),detail=el('karaokeProgressDetails'),live=job?.progress_detail;progress.hidden=!job||['failed','cancelled'].includes(job.state);if(job?.progress>0||job?.state==='done')progress.value=job.state==='done'?100:job.progress;else progress.value=0;detail.hidden=!job||['failed','cancelled'].includes(job.state);detail.textContent=job?.state==='done'?'Complete · 100%':active()?`Approximate overall progress: ${job.progress||0}% · ${liveLabel(live)}${live?.stage_percent!=null?' · this stage '+Math.round(live.stage_percent)+'%':''}${live?.queue_position?' · queue position '+live.queue_position:''}`:'';progress.setAttribute('aria-valuetext',detail.textContent);
-    syncProduction(locked);syncActivity();
+    syncProduction(locked);syncActivity();flow.sync(locked);
     el('karaokeReadiness').textContent=!project?'Save a project and upload a song first.':!materials?.source_ready?'Upload the original song first.':!materials.backing_ready?'Separate vocals first to prepare an instrumental backing.':`Song and instrumental ready · ${Math.round(materials.seconds)} seconds. Review the lyric timings, then export.`;
   }
   function stylePreview(){el('karaokeStylePreview').hidden=el('karaokeStyle').value!=='lounge';el('karaokeSceneOptions').hidden=el('karaokeStyle').value!=='dynamic';el('karaokeVideoOptions').hidden=el('karaokeMotion').value!=='animated';}
@@ -304,11 +311,11 @@
     cues=splitCues(transcript.cues);estimatedLines=transcript.line_timing_estimated||transcript.timing==='chunk';el('karaokeOffset').value='0';markDirty();renderCues();message(estimatedLines?'Loaded short karaoke lines with estimated timing. Review and refine the times before exporting.':'Loaded short lyric lines with phrase timestamps. Review them before exporting.');
   }
   function restoreSettings(settings){
-    sceneEdits=settings.scene_edits||[];el('karaokeSampleScene').dataset.saved=String(settings.sample_scene||0);el('karaokePlayback').value=settings.scene_playback||'cycle';el('karaokePreviewStart').value=String(settings.preview_start||0);
+    flow.restore(settings);sceneEdits=settings.scene_edits||[];el('karaokeSampleScene').dataset.saved=String(settings.sample_scene||0);el('karaokePlayback').value=settings.scene_playback||'cycle';el('karaokePreviewStart').value=String(settings.preview_start||0);
     for(const [id,key]of [['karaokeBoardApproved','storyboard_approved'],['karaokeSampleApproved','sample_approved'],['karaokePreviewApproved','preview_approved']])el(id).checked=settings[key]===true;
     el('karaokeReferenceEnabled').checked=settings.reference_character===true;
     el('karaokeCoverEnabled').checked=settings.cover_enabled!==false;for(const [id,key]of [['karaokeCoverComposer','cover_composer'],['karaokeCoverPerformer','cover_performer'],['karaokeCoverSubtitle','cover_subtitle']])el(id).value=settings[key]||'';
-    const offset=Number(settings.offset)||0;el('karaokeStyle').value=settings.video_style||'dynamic';el('karaokeMotion').value=settings.scene_motion||'still';el('karaokeProtectFaces').checked=settings.protect_faces!==false;el('karaokeVideoModel').value=settings.scene_video_model||'wan22-fast';el('karaokeWaveform').checked=settings.waveform===true;el('karaokeShowNext').checked=settings.show_next===true;el('karaokeWordTiming').value=settings.word_timing==='line'?'line':'aligned';el('karaokeLanguage').value=settings.language||'vi';el('karaokeSceneCount').value=String(settings.scene_count||6);el('karaokeSceneModel').value=settings.scene_model||'klein';el('karaokeCharacterBackground').value=settings.character_background||'auto';el('karaokeSceneStyle').value=settings.scene_style||'cinematic';el('karaokeSceneDirection').value=settings.scene_direction||'';updateSceneStyle();stylePreview();el('karaokeVideoModel').onchange?.();el('karaokeTitle').value=settings.title||project.name;el('karaokeHeight').value=String(settings.height);el('karaokeFps').value=String(settings.fps);el('karaokeOffset').value=String(offset);
+    const offset=Number(settings.offset)||0;el('karaokeStyle').value=settings.video_style||'dynamic';el('karaokeMotion').value=settings.scene_motion||'still';el('karaokeProtectFaces').checked=settings.protect_faces!==false;el('karaokeVideoModel').value=settings.automatic_selection?.video_model?'auto':settings.scene_video_model||'wan22-fast';el('karaokeWaveform').checked=settings.waveform===true;el('karaokeShowNext').checked=settings.show_next===true;el('karaokeWordTiming').value=settings.word_timing==='line'?'line':'aligned';el('karaokeLanguage').value=settings.language||'vi';el('karaokeSceneCount').value=String(settings.scene_count||6);el('karaokeSceneModel').value=settings.automatic_selection?.scene_model?'auto':settings.scene_model||'klein';el('karaokeCharacterBackground').value=settings.character_background||'auto';el('karaokeSceneStyle').value=settings.automatic_selection?.theme?'auto':settings.scene_style||'cinematic';el('karaokeSceneDirection').value=settings.scene_direction||'';updateSceneStyle();stylePreview();el('karaokeVideoModel').onchange?.();el('karaokeTitle').value=settings.title||project.name;el('karaokeHeight').value=String(settings.height);el('karaokeFps').value=String(settings.fps);el('karaokeOffset').value=String(offset);
     const shortLines=splitCues(settings.cues);estimatedLines=!!settings.line_timing_estimated||shortLines.length!==settings.cues.length;cues=shortLines.map(cue=>({...cue,start:cue.start-offset,end:cue.end-offset}));renderCues();
   }
   function renderJob(){
@@ -343,15 +350,16 @@
   async function load(){
     if(!project||loading)return;const id=project.id,key=sourceKey;loading=true;sync();
     try{
-      const [prepared,status,videoModels]=await Promise.all([api(`/api/audio/remixes/${id}/karaoke/prepare`),api(`/api/audio/remixes/${id}/karaoke`),api('/api/videos/models').catch(()=>null)]);if(project?.id!==id||sourceKey!==key)return;
-      if(Array.isArray(videoModels)){const selected=el('karaokeVideoModel').value||status.karaoke?.settings?.scene_video_model||'wan22-fast',available=videoModels.filter(m=>m.mode==='image'||m.mode==='both');el('karaokeVideoModel').replaceChildren(...available.map(m=>new Option(m.name,m.id)));if(available.some(m=>m.id===selected))el('karaokeVideoModel').value=selected;const modelHelp=()=>{const choice=available.find(m=>m.id===el('karaokeVideoModel').value);el('karaokeUseFast').hidden=!available.some(m=>m.id==='wan22-fast')||choice?.id==='wan22-fast';el('karaokeVideoModelHelp').textContent=choice?(choice.description||'Animates your approved scene image.')+(choice.fps?' Native '+choice.fps+' fps.':'')+' Larger models can be slow on a 16 GB GPU; approve a sample first.':'No compatible video models are currently installed. Choose still-image scenes.';};el('karaokeVideoModel').onchange=modelHelp;modelHelp();}
+      const [prepared,status,videoModels,imageModels]=await Promise.all([api(`/api/audio/remixes/${id}/karaoke/prepare`),api(`/api/audio/remixes/${id}/karaoke`),api('/api/videos/models').catch(()=>null),api('/api/generations/models').catch(()=>null)]);if(project?.id!==id||sourceKey!==key)return;
+      if(Array.isArray(videoModels)){const selected=el('karaokeVideoModel').value||status.karaoke?.settings?.scene_video_model||'wan22-fast',available=videoModels.filter(m=>m.mode==='image'||m.mode==='both');el('karaokeVideoModel').replaceChildren(new Option('Auto · recommended installed model','auto'),...available.map(m=>new Option(m.name,m.id)));if(selected!=='auto'&&!available.some(m=>m.id===selected)){const missing=new Option('Unavailable saved model · '+selected,selected);missing.disabled=true;el('karaokeVideoModel').add(missing);}if(selected==='auto'||available.some(m=>m.id===selected))el('karaokeVideoModel').value=selected;else el('karaokeVideoModel').value=selected;const modelHelp=()=>{const recommended=available.some(m=>m.id==='wan22-comfy-i2v')?'wan22-comfy-i2v':'wan22-fast';const choice=available.find(m=>m.id===el('karaokeVideoModel').value);el('karaokeUseFast').hidden=el('karaokeVideoModel').value==='auto'||!available.some(m=>m.id===recommended)||choice?.id===recommended;el('karaokeVideoModelHelp').textContent=el('karaokeVideoModel').value==='auto'?'Auto prefers the tested ComfyUI 5s Fast I2V preset. The 480p and 720p models remain available for more detail.':choice?(choice.description||'Animates your approved scene image.')+(choice.fps?' Native '+choice.fps+' fps.':'')+' Larger models can be slow on a 16 GB GPU; approve a sample first.':'No compatible video models are currently installed. Choose still-image scenes.';};el('karaokeVideoModel').onchange=modelHelp;modelHelp();}
+      if(Array.isArray(imageModels))for(const option of el('karaokeSceneModel').options)if(option.value!=='auto')option.dataset.available=String(imageModels.some(model=>model.id===option.value));
       materials=prepared;backgroundVideo=prepared.background_video||null;productionStages=status.stages||productionStages;finalJob=status.completed_export||finalJob;reference=prepared.character_reference||null;renderReference();job=status.karaoke;const selected=el('karaokeTranscript').value;el('karaokeTranscript').replaceChildren(new Option('Choose a current transcript…',''));
       const names={'whisper-medium':'Whisper Medium','vietlyrics-large-v2':'VietLyrics Large v2','qwen3-asr-1.7b':'Qwen3-ASR 1.7B'};
       for(const t of materials.transcripts||[])el('karaokeTranscript').add(new Option(`${names[t.model]||t.model} · ${t.timing==='chunk'?'audio windows':'phrase times'} · ${t.language||'unknown'}${t.valid_timing===false?' · review timings':''}${t.reviewed?' · reviewed project words':''}`,t.id));
       el('karaokeTranscript').value=(materials.transcripts||[]).some(t=>t.id===selected)?selected:materials.transcripts?.[0]?.id||'';
-      if(!dirty&&!cues.length){if(job?.source_matches_current&&job.settings?.cues?.length)restoreSettings(job.settings);else{const t=(materials.transcripts||[]).find(t=>t.id===el('karaokeTranscript').value);if(t){el('karaokePreviewStart').value=String(Math.max(0,(t.cues?.[0]?.start||0)-1));cues=splitCues(t.cues);estimatedLines=t.line_timing_estimated||t.timing==='chunk';renderCues();}}}
+      if(!dirty&&!cues.length){if(job?.source_matches_current&&Array.isArray(job.settings?.cues))restoreSettings(job.settings);else{const t=(materials.transcripts||[]).find(t=>t.id===el('karaokeTranscript').value);if(t){el('karaokePreviewStart').value=String(Math.max(0,(t.cues?.[0]?.start||0)-1));cues=splitCues(t.cues);estimatedLines=t.line_timing_estimated||t.timing==='chunk';renderCues();}}}
       for(const stage of Object.keys(productionStages))if(!compatibleProduction(productionStages[stage].settings))delete productionStages[stage];
-      renderJob();if(!job)message(cues.length?'Timed lyrics loaded. Review them before creating the video.':'Extract timed lyrics, or add and time your own lyric lines.');
+      renderJob();if(!job)message(flow.automatic()?'Ready to create. Missing backing and timed lyrics will be prepared automatically.':cues.length?'Timed lyrics loaded. Review them before creating the video.':'Extract timed lyrics, or add and time your own lyric lines.');
     }catch(error){if(project?.id===id)message(error.message,true);}
     finally{loading=false;sync();clearTimeout(timer);if(project?.id===id&&active())timer=setTimeout(poll,3000);else if(project&&sourceKey!==key)void load();}
   }
@@ -365,7 +373,7 @@
     try{const form=new FormData();form.append('image',file);const result=await api(`/api/audio/remixes/${id}/karaoke/reference`,{method:'POST',body:form});if(project?.id!==id||sourceKey!==key)return;reference=result.character_reference;el('karaokeReferenceEnabled').checked=true;el('karaokeSceneModel').value='klein';if(el('karaokeCharacterBackground').value==='none')el('karaokeCharacterBackground').value='auto';renderReference();markDirty();el('karaokeReferenceStatus').textContent='Reference saved. It will guide newly generated scenes and the cover.';}catch(error){if(project?.id===id)el('karaokeReferenceStatus').textContent=error.message;}finally{referenceBusy=false;el('karaokeReferenceFile').value='';sync();}
   };
   el('karaokeReferenceRemove').onclick=async()=>{if(!project||!reference)return;const id=project.id;referenceBusy=true;sync();try{await api(`/api/audio/remixes/${id}/karaoke/reference`,{method:'DELETE'});if(project?.id!==id)return;reference=null;el('karaokeReferenceEnabled').checked=false;renderReference();markDirty();el('karaokeReferenceStatus').textContent='Reference removed from new exports.';}catch(error){el('karaokeReferenceStatus').textContent=error.message;}finally{referenceBusy=false;sync();}};
-  el('karaokeUseFast').onclick=()=>{el('karaokeVideoModel').value='wan22-fast';el('karaokeVideoModel').onchange?.();markDirty();message('Fast 480p animation selected. Review the storyboard, then generate a new sample. Saved scene images are reused.');};
+  el('karaokeUseFast').onclick=()=>{el('karaokeVideoModel').value=[...el('karaokeVideoModel').options].some(option=>option.value==='wan22-comfy-i2v')?'wan22-comfy-i2v':'wan22-fast';el('karaokeVideoModel').onchange?.();markDirty();message('Recommended karaoke animation selected. Review the storyboard, then generate a new sample. Saved scene images are reused.');};
   el('karaokeRefresh').onclick=load;
   document.querySelector('[data-music-tab=karaoke]').addEventListener('click',()=>{if(project&&!loading&&!active())void load();});
   el('karaokeOpenSeparate').onclick=()=>document.querySelector('[data-music-tab="separate"]').click();el('karaokeOpenLyrics').onclick=()=>document.querySelector('[data-music-tab="lyrics"]').click();
@@ -381,6 +389,7 @@
     for(const key of Object.keys(current)){
       if(omitted.has(key))continue;
       let actual=current[key],saved=settings[key];
+      if(['scene_style','scene_model','scene_video_model'].includes(key)&&actual==='auto')continue;
       if(key==='cues')actual=splitCues(actual).map(cue=>({start:Math.round((cue.start+current.offset)*10000)/10000,end:Math.round((cue.end+current.offset)*10000)/10000,text:cue.text.normalize('NFC')}));
       if(key==='cues')saved=saved?.map(cue=>({start:Math.round(cue.start*10000)/10000,end:Math.round(cue.end*10000)/10000,text:cue.text.normalize('NFC')}));
       if(key==='scene_edits'){actual=[...actual].sort((a,b)=>a.index-b.index);saved=saved||[];}
@@ -388,8 +397,8 @@
     }
     return true;
   }
-  async function startProduction(stage){
-    if(!project||active()||submitting||loading||workspaceBusy)return;if(stage==='export'&&el('karaokeCreate').disabled)return;const shortLines=splitCues(cues);if(shortLines.length!==cues.length){estimatedLines=true;cues=shortLines;renderCues();}const id=project.id,key=sourceKey,body=productionBody(stage);
+  async function startProduction(stage,automatic=false){
+    if(!project||active()||submitting||loading||workspaceBusy)return;if(stage==='export'&&!automatic&&el('karaokeCreate').disabled)return;if(automatic&&el('karaokeAutoCreate').disabled)return;const shortLines=splitCues(cues);if(shortLines.length!==cues.length){estimatedLines=true;cues=shortLines;renderCues();}const id=project.id,key=sourceKey,body={...productionBody(stage),...(automatic?{creation_mode:'automatic',scene_edits:[],storyboard_job:null,sample_job:null,preview_job:null,storyboard_approved:false,sample_approved:false,preview_approved:false}:{})};
     const signature=JSON.stringify({id,body}),requestKey=request?.signature===signature?request.key:newKey();request={signature,key:requestKey};pendingStage=stage;cancelIntent=false;cancelTargetKey=null;submitting=true;sync();message('Saving your karaoke export request…');
     try{const result=await api(`/api/audio/remixes/${id}/karaoke`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,request_key:requestKey})});if(project?.id!==id||sourceKey!==key)return;job=result.karaoke;request=null;dirty=false;renderJob();if(cancelIntent&&job.request_key===cancelTargetKey)await cancelGeneration();}
     catch(error){message(error.message,true);if(error.status&&error.status<500)request=null;}
@@ -404,9 +413,13 @@
     player.addEventListener('loadedmetadata',()=>{if(token!==switchToken)return;player.currentTime=Math.min(desired.time,Math.max(0,player.duration-.05));switching=null;if(desired.playing)player.play().catch(()=>message('Voice changed. Press Play to continue.'));},{once:true});player.load();
   };
   document.addEventListener('song-workspace-state',event=>{workspaceBusy=event.detail.busy;sync();});
+  document.addEventListener('song-project-new',()=>{
+    if(!guideStarted)return;
+    flow.reset();wizardStage=0;wizardSelected=true;allTools=false;goStep('source');
+  });
   document.addEventListener('song-project-change',event=>{
     const next=event.detail,key=next?next.id+':'+(next.tracks?.source?.file||next.tracks?.source?.url||''):'';project=next;
-    if(key===sourceKey){sync();return;}sourceKey=key;cancelIntent=false;cancelTargetKey=null;cancelBusy=false;productionStages={};sceneEdits=[];backgroundVideo=null;viewJob=null;finalJob=null;renderedBoardId=null;el('karaokeStoryboard').replaceChildren();el('karaokeSamplePlayer').removeAttribute('src');invalidateProduction();el('karaokePreviewStart').value='0';el('karaokePlayback').value='cycle';el('karaokeFps').value='24';wizardStage=null;wizardSelected=false;el('karaokeReviewed').checked=false;clearTimeout(timer);player.pause();player.removeAttribute('src');materials=null;reference=null;renderReference();job=null;cues=[];estimatedLines=false;dirty=false;request=null;previewId=null;switching=null;switchToken++;el('karaokeStyle').value='dynamic';el('karaokeMotion').value='animated';el('karaokeProtectFaces').checked=true;el('karaokeVideoModel').value='wan22-5b';el('karaokeWordTiming').value='aligned';el('karaokeLanguage').value=[...el('karaokeLanguage').options].some(option=>option.value===next?.arrangement?.language)?next.arrangement.language:'vi';el('karaokeSceneCount').value='6';el('karaokeSceneModel').value='klein';el('karaokeCharacterBackground').value='auto';el('karaokeSceneStyle').value='cinematic';el('karaokeSceneDirection').value='';el('karaokeCoverEnabled').checked=true;for(const id of ['karaokeCoverComposer','karaokeCoverPerformer','karaokeCoverSubtitle'])el(id).value='';updateSceneStyle();el('karaokeWaveform').checked=false;el('karaokeShowNext').checked=false;stylePreview();el('karaokeTitle').value=next?.name||'';el('karaokeOffset').value='0';el('karaokeTranscript').replaceChildren(new Option('No current transcript',''));renderCues();renderJob();if(next)void load();
+    if(key===sourceKey){sync();return;}sourceKey=key;flow.reset();cancelIntent=false;cancelTargetKey=null;cancelBusy=false;productionStages={};sceneEdits=[];backgroundVideo=null;viewJob=null;finalJob=null;renderedBoardId=null;el('karaokeStoryboard').replaceChildren();el('karaokeSamplePlayer').removeAttribute('src');invalidateProduction();el('karaokePreviewStart').value='0';el('karaokePlayback').value='cycle';el('karaokeFps').value='24';wizardStage=null;wizardSelected=false;el('karaokeReviewed').checked=false;clearTimeout(timer);player.pause();player.removeAttribute('src');materials=null;reference=null;renderReference();job=null;cues=[];estimatedLines=false;dirty=false;request=null;previewId=null;switching=null;switchToken++;el('karaokeStyle').value='dynamic';el('karaokeMotion').value='animated';el('karaokeProtectFaces').checked=true;el('karaokeVideoModel').value='auto';el('karaokeWordTiming').value='aligned';el('karaokeLanguage').value=[...el('karaokeLanguage').options].some(option=>option.value===next?.arrangement?.language)?next.arrangement.language:'vi';el('karaokeSceneCount').value='6';el('karaokeSceneModel').value='auto';el('karaokeCharacterBackground').value='auto';el('karaokeSceneStyle').value='auto';el('karaokeSceneDirection').value='';el('karaokeCoverEnabled').checked=true;for(const id of ['karaokeCoverComposer','karaokeCoverPerformer','karaokeCoverSubtitle'])el(id).value='';updateSceneStyle();el('karaokeWaveform').checked=false;el('karaokeShowNext').checked=false;stylePreview();el('karaokeTitle').value=next?.name||'';el('karaokeOffset').value='0';el('karaokeTranscript').replaceChildren(new Option('No current transcript',''));renderCues();renderJob();if(next)void load();
   });
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&active())void poll();});
   document.dispatchEvent(new Event('song-project-request'));sync();

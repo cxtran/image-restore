@@ -231,9 +231,9 @@
       new MutationObserver(() => button.setAttribute('aria-expanded',String(appearance.classList.contains('is-open')))).observe(appearance,{attributes:true,attributeFilter:['class']});
     }
     const currentPath=location.pathname;
-    const context=currentPath==='/remix.html'||currentPath==='/audio.html'?[
-      ['/audio.html','Create audio','Tạo âm thanh'],['/remix.html#brief','Covers & arrangements','Cover & phối nhạc'],['/remix.html#karaoke','Karaoke studio','Studio karaoke'],['/audio.html#collection','My audio','Âm thanh của tôi']
-    ]:currentPath==='/video.html'||currentPath==='/slideshow.html'?[
+    // Music destinations already live in the sidebar, including Audio library.
+    document.querySelector('.music-navigation')?.setAttribute('hidden','');
+    const context=currentPath==='/video.html'||currentPath==='/slideshow.html'?[
       ['/video.html','Create video','Tạo video'],['/slideshow.html','Slideshows','Trình chiếu']
     ]:['/generate.html','/photo-tools.html','/library.html','/your-images.html','/index.html','/shared-images.html'].includes(currentPath)?[
       ['/generate.html','Create images','Tạo ảnh'],['/photo-tools.html','Restore & enhance','Khôi phục & nâng cấp'],['/library.html','My images','Ảnh của tôi'],['/shared-images.html','Community','Cộng đồng']

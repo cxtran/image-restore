@@ -12,11 +12,12 @@
     for(const item of tabs){const selected=item===tab;item.setAttribute('aria-selected',String(selected));item.tabIndex=selected?0:-1;document.getElementById(item.getAttribute('aria-controls')).hidden=!selected;}
     if(focus)tab.focus();
   }
-  for(const [index,tab]of tabs.entries()){
+  for(const tab of tabs){
     tab.addEventListener('click',()=>{selectTab(tab);history.replaceState(null,'','#'+tab.dataset.musicTab);});
     tab.addEventListener('keydown',event=>{
-      let next;if(event.key==='ArrowRight')next=(index+1)%tabs.length;if(event.key==='ArrowLeft')next=(index+tabs.length-1)%tabs.length;if(event.key==='Home')next=0;if(event.key==='End')next=tabs.length-1;
-      if(next!==undefined){event.preventDefault();tabs[next].click();tabs[next].focus();}
+      const visibleTabs=tabs.filter(item=>!item.hidden),index=visibleTabs.indexOf(tab);
+      let next;if(event.key==='ArrowRight')next=(index+1)%visibleTabs.length;if(event.key==='ArrowLeft')next=(index+visibleTabs.length-1)%visibleTabs.length;if(event.key==='Home')next=0;if(event.key==='End')next=visibleTabs.length-1;
+      if(next!==undefined&&visibleTabs[next]){event.preventDefault();visibleTabs[next].click();visibleTabs[next].focus();}
     });
   }
   function fromHash(){const tab=tabs.find(item=>'#'+item.dataset.musicTab===location.hash);if(tab)selectTab(tab);syncNavigation();}

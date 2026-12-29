@@ -27,6 +27,12 @@ function createKaraokeRenderer(deps={}){
     const signal=control.signal;throwIfCancelled(signal);const notify=progress;progress=(...args)=>{throwIfCancelled(signal);return notify(...args);};
     const encode=(args,cwd,seconds,report)=>ffmpeg(args,cwd,seconds,report,signal),inspect=file=>probe(file,{signal});
     await fs.mkdir(directory,{recursive:true});
+    if(settings.creation_mode==='automatic'){
+      const automatic=await (deps.ai||require('./karaokeAI').createKaraokeAI()).prepareAutomatic(settings,inputs,path.join(path.dirname(directory),'automatic-inputs'),progress,control);
+      settings=automatic.settings;inputs=automatic.inputs;
+      await fs.writeFile(path.join(directory,'effective-settings.json'),JSON.stringify(settings),'utf8');
+      const report=progress;progress=(value,detail)=>report(18+value*.82,detail);
+    }
     for(const file of [inputs.source,inputs.backing]){const meta=await inspect(file);if(!meta.streams?.some(s=>s.codec_type==='audio')||Math.abs(Number(meta.format?.duration)-settings.seconds)>.5)throw new Error('The source and instrumental must both match the full song duration.');}
     const needsAI=settings.word_timing==='aligned'||settings.video_style==='dynamic';
     const cache=settings.production_version===1?path.join(path.dirname(path.dirname(path.dirname(directory))),'production',productionCacheKey(settings)):path.join(path.dirname(directory),'ai');

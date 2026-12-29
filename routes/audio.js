@@ -13,6 +13,7 @@ router.post('/remixes/:id/karaoke/reference',karaoke.referenceUploadMiddleware,k
 router.delete('/remixes/:id/karaoke/reference',karaoke.referenceRemove);
 router.get('/remixes/:id/karaoke/reference/:reference',karaoke.referenceFile);
 router.get('/remixes/:id/karaoke/prepare',karaoke.prepare);
+router.post('/remixes/:id/karaoke/prompt-assist',require('../controllers/karaokePromptController').createKaraokePromptController());
 router.get('/remixes/:id/karaoke',karaoke.status);
 router.post('/remixes/:id/karaoke',karaoke.start);
 router.post('/remixes/:id/karaoke/:job/cancel',karaoke.cancel);

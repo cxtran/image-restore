@@ -2,6 +2,8 @@ const crypto=require('crypto');
 const fail=message=>Object.assign(new Error(message),{status:422});
 const uuid=value=>typeof value==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
 function productionSettings(body,count,seconds){
+ const creationMode=body.creation_mode||'manual';if(!['manual','automatic'].includes(creationMode))throw fail('Choose Automatic or Manual karaoke creation.');
+ if(creationMode==='automatic'&&body.production_stage&&body.production_stage!=='export')throw fail('Automatic mode creates a complete karaoke export.');
  const stage=body.production_stage||'export';if(!['storyboard','sample','preview','export'].includes(stage))throw fail('Choose a storyboard, sample, preview or export stage.');
  const playback=body.scene_playback||'cycle';if(!['cycle','story'].includes(playback))throw fail('Choose ordered cycling or lyric-section playback.');
  const index=Number(body.sample_scene??0);if(!Number.isInteger(index)||index<0||index>=count)throw fail('Choose a scene for the sample animation.');
@@ -11,7 +13,7 @@ function productionSettings(body,count,seconds){
  const receipts={};for(const key of ['storyboard_job','sample_job','preview_job']){if(body[key]!=null&&!uuid(body[key]))throw fail('Invalid saved preview approval.');receipts[key]=body[key]||null;}
  for(const key of ['storyboard_approved','sample_approved','preview_approved'])if(body[key]!==undefined&&typeof body[key]!=='boolean')throw fail('Invalid preview approval.');
  if(body.production_version!==undefined&&body.production_version!==1)throw fail('Unsupported karaoke production version.');
- return {production_version:body.production_version||0,production_stage:stage,scene_playback:playback,sample_scene:index,preview_start:start,scene_edits:sceneEdits,...receipts,storyboard_approved:body.storyboard_approved===true,sample_approved:body.sample_approved===true,preview_approved:body.preview_approved===true};
+ return {...(creationMode==='automatic'?{creation_mode:creationMode}:{}),production_version:body.production_version||0,production_stage:stage,scene_playback:playback,sample_scene:index,preview_start:start,scene_edits:sceneEdits,...receipts,storyboard_approved:body.storyboard_approved===true,sample_approved:body.sample_approved===true,preview_approved:body.preview_approved===true};
 }
 function stable(value){if(Array.isArray(value))return value.map(stable);if(value&&typeof value==='object')return Object.fromEntries(Object.keys(value).sort().map(key=>[key,stable(value[key])]));return value;}
 const hash=value=>crypto.createHash('sha256').update(JSON.stringify(stable(value))).digest('hex');

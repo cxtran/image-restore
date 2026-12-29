@@ -17,6 +17,7 @@ function buildExtendedVideoWorkflow(settings,id,model){
  };
  if(settings.referenceImage)graph['1']=node('LoadImage',{image:settings.referenceImage});
  if(model.engine==='wan22-dual'){
+  if(model.decoder==='standard')graph['18']=node('VAEDecode',{samples:['17',0],vae:['5',0]});
   graph['13']=node('UNETLoader',{unet_name:model.low_unet,weight_dtype:'default'});
   graph['14']=node('ModelSamplingSD3',{model:['13',0],shift:model.shift});
   if(model.high_lora&&model.low_lora){

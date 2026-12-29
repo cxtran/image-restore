@@ -6,6 +6,7 @@
 .music-task-tabs button{flex:1;min-width:0;min-height:40px;padding:8px 10px;background:transparent;border:1px solid transparent;border-radius:8px;color:var(--ui-muted);font-size:12px;box-shadow:none}
 .music-task-tabs button[aria-selected=true]{color:var(--ui-ink);background:var(--ui-raised);border-color:var(--ui-line)}.music-task-tabs button:hover{color:var(--ui-ink);background:var(--ui-hover)}
 .music-task-panel[hidden]{display:none!important}.music-task-panel:focus-visible{outline:2px solid var(--ui-focus);outline-offset:5px}.music-task-panel>h2{margin-top:0}
+.music-task-tabs button[hidden]{display:none!important}
 .page-audio button:disabled,.page-remix button:disabled{opacity:.5;cursor:not-allowed}
 .music-entry{display:flex;align-items:center;gap:14px;padding:17px 18px;margin:0 0 22px;background:var(--ui-panel);border:1px solid var(--ui-line);border-radius:12px}.music-entry>span{display:grid;place-items:center;flex:none;width:38px;height:38px;background:var(--ui-raised);border-radius:10px;font-size:20px}.music-entry>div{flex:1;min-width:0}.music-entry h3{font-size:13px;margin:0 0 5px}.music-entry p{font-size:11px;line-height:1.6;color:var(--ui-muted);margin:0}.music-entry a{flex:none;color:var(--ui-ink);font-size:12px;text-underline-offset:4px}
 .page-audio .hero,.page-remix .hero{padding-bottom:20px;margin-bottom:20px}.page-audio .hero h1,.page-remix .hero h1{font-size:28px;line-height:1.2}.page-audio .hero p,.page-remix .hero p{font-size:13px}

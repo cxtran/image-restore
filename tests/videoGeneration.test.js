@@ -348,6 +348,20 @@ test('fast Wan uses mode-matched LightX2V pairs and the template four-step sched
  assert.deepEqual(videoDimensions('16:9',null,'wan22-fast'),[832,480]);assert.deepEqual(videoDimensions('16:9',null,'wan22-fast-hd'),[1280,720]);
 });
 
+test('server-template I2V preset keeps the fast expert schedule and native decoder',()=>{
+ const model='wan22-comfy-i2v',graph=buildVideoWorkflow({model,referenceImage:'scene.png',prompt:'A gentle original scene',width:704,height:400,frames:81,seed:48217},'template-check');
+ assert.equal(graph['18'].class_type,'VAEDecode');assert.deepEqual(graph['18'].inputs,{samples:['17',0],vae:['5',0]});
+ assert.match(graph['3'].inputs.unet_name,/i2v_high_noise/);assert.match(graph['13'].inputs.unet_name,/i2v_low_noise/);
+ assert.match(graph['22'].inputs.lora_name,/i2v_lightx2v_4steps_lora_v1_high/);assert.match(graph['23'].inputs.lora_name,/i2v_lightx2v_4steps_lora_v1_low/);
+ for(const sampler of ['16','17']){assert.equal(graph[sampler].inputs.steps,4);assert.equal(graph[sampler].inputs.cfg,1);assert.equal(graph[sampler].inputs.sampler_name,'euler');assert.equal(graph[sampler].inputs.scheduler,'simple');}
+ assert.equal(graph['10'].inputs.shift,5);assert.equal(graph['14'].inputs.shift,5);assert.equal(graph['20'].inputs.fps,16);
+ assert.deepEqual(videoDimensions('16:9',null,model),[704,400]);assert.equal(planVideoSegments(model,5).segments.length,1);assert.equal(planVideoSegments(model,5).segments[0].frames,81);
+ assert.throws(()=>buildVideoWorkflow({model,prompt:'Test',width:704,height:400,frames:81,seed:1},'template-check'),/reference photo is required/);
+ assert.ok(Object.values(graph).every(node=>!/Audio|Music/.test(node.class_type)));
+ const info=schemas();info.LoraLoaderModelOnly.input.required.lora_name[0]=info.LoraLoaderModelOnly.input.required.lora_name[0].filter(name=>!name.includes('t2v_'));
+ assert.ok(installedVideoModels(info).some(item=>item.id===model),'I2V-only profile does not require T2V weights');
+});
+
 
 test('video cancellation is owner-scoped, stops only its unfinished prompt and can resume completed sections',async t=>{
  const f=await fixture(t),started=await f.start(f.request({model:'wan22-5b',seconds:8})),id=started.body.id;
