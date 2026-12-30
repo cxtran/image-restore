@@ -157,7 +157,7 @@ body.photo-studio .studio-navigation > .site-brand { min-height:56px; padding-bo
 body.photo-studio .studio-navigation > .studio-admin-link { margin-top:16px; }
 body.photo-studio .studio-navigation > .site-nav-auth { margin-top:16px; }
 body.photo-studio .studio-appearance { width:auto; height:36px; top:23px; right:28px; }
-body.photo-studio .studio-appearance-toggle { min-height:36px; padding:8px 12px; border:1px solid var(--ui-line); background:var(--ui-panel); color:var(--ui-muted); font-size:11px; }
+body.photo-studio .studio-settings-label { display:block; width:160px; height:38px; overflow:hidden; font-size:0; color:transparent; cursor:default; }
 body.photo-studio .studio-appearance .site-corner-popover { top:44px; width:330px; }
 body.photo-studio:has(.studio-navigation) .hero { padding-right:190px; }
 @media(max-width:760px) {
@@ -167,9 +167,11 @@ body.photo-studio:has(.studio-navigation) .hero { padding-right:190px; }
  body.photo-studio .studio-appearance { top:22px; right:16px; }
 }
 /* Settings belong to the page header rather than floating over form controls. */
-body.photo-studio .hero > .site-corner-tools.studio-appearance { position:absolute; inset:22px 0 auto auto; width:auto; height:auto; z-index:40; }
-body.photo-studio .hero > .studio-appearance .site-corner-popover { top:44px; }
-@media(max-width:760px) { body.photo-studio .hero > .site-corner-tools.studio-appearance { top:22px; right:0; max-width:calc(100% - 48px); } }
+body.photo-studio .hero > .site-corner-tools.studio-appearance { position:fixed; inset:0 12px auto auto; width:auto; height:auto; z-index:80; }
+body.photo-studio .hero > .studio-appearance .site-corner-popover { position:absolute; top:8px; right:0; width:min(360px,calc(100vw - 32px)); padding:14px; gap:14px; border-radius:10px; box-shadow:0 8px 24px #0002; }
+body.photo-studio .hero > .studio-appearance { padding:0; }
+body.photo-studio .studio-appearance:is(:hover,:focus-within) .studio-settings-label { color:var(--ui-ink); }
+@media(max-width:760px) { body.photo-studio .hero > .site-corner-tools.studio-appearance { top:0; right:8px; max-width:calc(100% - 24px); } }
 /* Workspace choices stay across the top; the sidebar identifies the main tools. */
 .studio-top-navigation { display:flex; align-items:center; flex-wrap:wrap; gap:4px; padding:0 0 12px; margin:0 0 20px; border-bottom:1px solid var(--ui-line); }
 .studio-top-navigation a { display:inline-flex; align-items:center; min-height:42px; box-sizing:border-box; padding:10px 16px; border:1px solid transparent; border-radius:8px; color:var(--ui-muted); font-size:13px; font-weight:600; text-decoration:none; line-height:1.5; }

@@ -62,6 +62,15 @@ const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),ass
   assert.equal(await page.locator('.karaoke-guide-steps [aria-current="step"]').getAttribute('aria-label'),'Step 1: Upload song');
   assert.equal(await page.locator('#karaokeNext').isDisabled(),true);
   assert.equal(new URL(page.url()).hash,'#karaoke');
+  assert.equal(await page.locator('#karaokeOneClickMode').isEnabled(),true);
+  await page.locator('#karaokeOneClickMode').click();
+  assert.equal(await page.locator('#karaokeCreationMode').inputValue(),'automatic');
+  assert.equal(await page.locator('.remix-source').isVisible(),true);
+  assert.equal(await page.locator('#karaokeAutoCreate').isVisible(),true);
+  assert.equal(await page.locator('#karaokeAutoCreate').isDisabled(),true);
+  await page.evaluate(()=>document.dispatchEvent(new CustomEvent('song-project-change',{detail:{id:'44444444-4444-4444-a444-444444444444',name:'New one-click song',workspace:'karaoke',tracks:{source:{file:'new.audio',name:'New song.wav',seconds:30,url:'/api/source'}}}})));
+  await page.waitForFunction(()=>!document.querySelector('#karaokeAutoCreate').disabled);
+  assert.equal(await page.locator('#karaokeCreationMode').inputValue(),'automatic');
   for(const width of [320,390,1366]){await page.setViewportSize({width,height:900});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}
   assert.deepEqual(errors,[]);console.log('Passed automatic creation, mode switching, guided new-project upload, five-step flow, downloads and mobile layout.');
  }finally{await browser.close();}

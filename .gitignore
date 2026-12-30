@@ -6,3 +6,8 @@ data/
 __pycache__/
 *.pyc
 *.log
+
+# Infrastructure reports maintained outside this application
+/infrastructure-audit/
+/infrastructure-audit-*.zip
+/maintenance-results-*.md

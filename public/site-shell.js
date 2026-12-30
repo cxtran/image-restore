@@ -73,20 +73,23 @@
     const language=shell.querySelector('.language-toggle-wrap');
     const theme=nav.querySelector('.studio-theme-picker');
     if(language)tools.append(language);if(theme)tools.append(theme);
+    language?.querySelector('select')?.addEventListener('change',event=>{
+      document.documentElement.lang=event.target.value;
+      try{localStorage.setItem('ui_language',event.target.value);}catch(_){}
+    });
     const corner=document.createElement('div');corner.className='site-corner-tools';
     corner.setAttribute('role','group');corner.setAttribute('aria-controls','siteAppearanceControls');
     tools.id='siteAppearanceControls';corner.append(tools);document.body.append(corner);
     corner.tabIndex = 0;
     let selectingAppearance = false;
     function showCorner(open){corner.classList.toggle('is-open',open);tools.inert=!open;corner.setAttribute('aria-expanded',String(open));}
-    corner.addEventListener('pointerenter', () => { if (!corner.classList.contains('studio-appearance')) showCorner(true); });
-    corner.addEventListener('pointerleave', () => { if (!selectingAppearance) showCorner(false); });
-    corner.addEventListener('focusin', event => { if (!event.target.closest('.studio-appearance-toggle')) showCorner(true); });
+    corner.addEventListener('pointerenter', () => showCorner(true));
+    corner.addEventListener('pointerleave', event => { if (event.pointerType!=='touch'&&!selectingAppearance&&!corner.contains(document.activeElement)) showCorner(false); });
+    corner.addEventListener('focusin', () => showCorner(true));
     corner.addEventListener('focusout', event => {
       if (!corner.contains(event.relatedTarget)) { selectingAppearance = false; if (!corner.matches(':hover')) showCorner(false); }
     });
     corner.addEventListener('pointerdown', event => {
-      if (event.target.closest('.studio-appearance-toggle')) return;
       if (event.target.closest('select')) selectingAppearance = true;
       showCorner(true);
     });
@@ -179,6 +182,8 @@
       corner.setAttribute('aria-label',vi?'Ngôn ngữ và giao diện':'Language and theme');
       const languageLabel = language?.querySelector('label'); if (languageLabel) languageLabel.textContent = text[3];
       const themeLabel = theme?.querySelector('span'); if (themeLabel) themeLabel.textContent = text[4];
+      const settingsLabel=corner.querySelector('.studio-settings-label');
+      if(settingsLabel)settingsLabel.textContent=vi?'Ngôn ngữ · Giao diện':'Language · Theme';
     }
     translate();
     new MutationObserver(translate).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
@@ -220,15 +225,10 @@
     if (admin) { admin.classList.add('studio-admin-link'); nav.insertBefore(admin, auth); }
     const appearance = document.querySelector('.site-corner-tools');
     if (appearance) {
-      const button = document.createElement('button'); button.type = 'button'; button.className = 'studio-appearance-toggle';
-      button.setAttribute('aria-controls', 'siteAppearanceControls'); button.setAttribute('aria-expanded','false');
-      appearance.prepend(button); appearance.classList.add('studio-appearance');document.querySelector('.hero')?.append(appearance);
-      button.addEventListener('click', () => {
-        const open = button.getAttribute('aria-expanded') !== 'true';
-        appearance.classList.toggle('is-open',open); appearance.querySelector('.site-corner-popover').inert = !open;
-        button.setAttribute('aria-expanded',String(open));
-      });
-      new MutationObserver(() => button.setAttribute('aria-expanded',String(appearance.classList.contains('is-open')))).observe(appearance,{attributes:true,attributeFilter:['class']});
+      const label=document.createElement('span');label.className='studio-settings-label';
+      label.textContent=document.documentElement.lang==='vi'?'Ngôn ngữ · Giao diện':'Language · Theme';
+      label.setAttribute('aria-hidden','true');appearance.prepend(label);
+      appearance.classList.add('studio-appearance');document.querySelector('.hero')?.append(appearance);
     }
     const currentPath=location.pathname;
     // Music destinations already live in the sidebar, including Audio library.
@@ -259,8 +259,6 @@
         topMenu.setAttribute('aria-label',vi?'Menu không gian làm việc':'Workspace menu');
         [...topMenu.children].forEach((link,index)=>{link.textContent=context[index][vi?2:1];if(context[index][0]===key)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
       }
-      const button = document.querySelector('.studio-appearance-toggle');
-      if (button) button.textContent = vi ? 'Giao diện & ngôn ngữ' : 'Appearance & language';
     }
     // Tab changes use replaceState, so observe the selected tab as well as URL navigation.
     const tabs = document.querySelector('.music-task-tabs');
