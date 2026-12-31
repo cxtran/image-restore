@@ -20,7 +20,7 @@ const fs=require('fs'),path=require('path'),assert=require('node:assert/strict')
   assert.equal(await page.locator('.music-navigation').isVisible(),false);
   assert.equal(await page.locator('.studio-navigation [aria-current=page]').getAttribute('href'),'/remix.html#karaoke');
   assert.equal(await page.locator('.studio-navigation a[href="/remix.html#separate"],.studio-navigation a[href="/remix.html#lyrics"]').count(),0);
-  assert.equal(await page.locator('.studio-tool-link').count(),10);
+  assert.equal(await page.locator('.studio-tool-link').count(),11);
   assert.equal(await page.locator('.studio-tool-link[aria-current=page]').getAttribute('href'),'/remix.html#karaoke');
   await page.locator('#songTab-lyrics').click();
   await page.waitForFunction(()=>document.querySelector('.studio-tool-link[aria-current=page]')?.getAttribute('href')==='/remix.html#karaoke');

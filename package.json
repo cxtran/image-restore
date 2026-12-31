@@ -6,6 +6,9 @@
     "email:verify": "node scripts/verify-email.cjs",
     "test": "node --test tests",
     "test:video-ui": "node scripts/test-video-ui.js",
+    "test:music-video-ui": "node scripts/test-music-video-ui.cjs",
+    "test:prompt-assistant-ui": "node scripts/test-prompt-assistant-ui.cjs",
+    "check:music-video": "node scripts/check-music-video-workflows.cjs",
     "start": "node app.js",
     "dev": "nodemon app.js"
   },

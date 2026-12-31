@@ -235,3 +235,15 @@ Use `docker-compose.yml` on your Hetzner VM. Set strong secrets and DB passwords
    - `docker compose --env-file .env.hetzner up -d --build`
 
 Song workspace also exports **Karaoke video** with burned-in timestamped lyrics, original vocals on/off, low-frame-rate 16:9 HD/Full HD MP4s and SRT lyrics. See [karaoke setup](deploy/karaoke.md).
+
+## AI Music Video Studio
+
+Prompt assistance is available throughout the creative tools, including dynamically
+created scene and character fields. New assistants offer reviewed suggestions with
+Apply and Undo, using the existing local AI service. See [prompt assistant setup and testing](deploy/prompt-assistant.md).
+
+Director Mode is available at `/music-video.html`: private projects, audio analysis,
+character references, reviewed storyboards, local ComfyUI scene generation, timeline
+editing and FFmpeg exports. See the [development and operations guide](deploy/music-video-studio.md)
+for the additive database migration, model requirements, API, test results, rollout,
+rollback and features still awaiting implementation or production acceptance.

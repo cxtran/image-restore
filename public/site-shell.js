@@ -1,5 +1,14 @@
 (() => {
   'use strict';
+  if (!document.querySelector('script[data-photokia-prompt-assistant]')) {
+    const source = document.currentScript?.src || new URL('/site-shell.js', location.href).href;
+    const assistantUrl = new URL('prompt-assistant.js', source);
+    assistantUrl.search = new URL(source).search;
+    const assistantScript = document.createElement('script');
+    assistantScript.src = assistantUrl.href;
+    assistantScript.dataset.photokiaPromptAssistant = '';
+    document.head.append(assistantScript);
+  }
   document.addEventListener('DOMContentLoaded', () => {
     const shell = document.querySelector('.app-shell');
     const hero = shell?.querySelector('.hero');
@@ -30,9 +39,12 @@
     if (!nav.querySelector('a[href="/audio.html"]')) {
       const audio = document.createElement('a'); audio.href = '/audio.html'; audio.textContent = 'Music & Sound'; nav.append(audio);
     }
+    if (!nav.querySelector('a[href="/music-video.html"]')) {
+      const musicVideo = document.createElement('a'); musicVideo.href = '/music-video.html'; musicVideo.textContent = 'AI Music Video Studio'; nav.append(musicVideo);
+    }
     // Keep the same navigation order regardless of the page's initial markup.
     const workspaceOrder = [
-      '/generate.html', '/photo-tools.html', '/video.html', '/library.html',
+      '/generate.html', '/photo-tools.html', '/video.html', '/music-video.html', '/library.html',
       '/slideshow.html', '/audio.html', '/shared-images.html', '/admin.html'
     ];
     for (const href of workspaceOrder) {
@@ -122,6 +134,7 @@
       '/photo-tools.html': ['Restore', 'Khôi phục'],
       '/generate.html': ['Generate', 'Tạo ảnh'],
       '/video.html': ['Video', 'Tạo video'],
+      '/music-video.html': ['AI Music Video Studio', 'Studio video âm nhạc AI'],
       '/audio.html': ['Music & Sound', 'Nhạc & âm thanh'],
       '/library.html': ['Library', 'Thư viện'],
       '/shared-images.html': ['Shared Images', 'Ảnh chia sẻ'], '/slideshow.html': ['Slide Show', 'Trình chiếu'],
@@ -133,6 +146,7 @@
       '/photo-tools.html': 'M4 20l12-12M14 4l1-3 1 3 3 1-3 1-1 3-1-3-3-1ZM5 6l1-3 1 3 3 1-3 1-1 3-1-3-3-1Z',
       '/generate.html': 'M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z',
       '/video.html': 'M3 5h12v14H3ZM15 10l6-4v12l-6-4Z',
+      '/music-video.html': 'M3 5h12v14H3ZM15 10l6-4v12l-6-4ZM6 9h6M6 13h4',
       '/audio.html': 'M9 18V5l12-2v13M9 8l12-2M6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM18 13a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
       '/library.html': 'M3 5h6l2 2h10v13H3ZM5 5V3h6l2 2h6M7 12h10M7 16h6',
       '/shared-images.html': 'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM8.6 10.5l6.8-4M8.6 13.5l6.8 4',
@@ -198,7 +212,7 @@
     const groups = [
       ['Photos', 'Ảnh', [['/generate.html', 'Create images', 'Tạo ảnh'], ['/photo-tools.html', 'Restore & enhance', 'Khôi phục & nâng cấp']]],
       ['Music & audio', 'Nhạc & âm thanh', [['/audio.html', 'Create audio', 'Tạo âm thanh'], ['/remix.html#brief', 'Covers & arrangements', 'Cover & phối nhạc'], ['/remix.html#karaoke', 'Karaoke studio', 'Studio karaoke']]],
-      ['Video', 'Video', [['/video.html', 'Create video', 'Tạo video'], ['/slideshow.html', 'Slideshows', 'Trình chiếu']]],
+      ['Video', 'Video', [['/video.html', 'Create video', 'Tạo video'], ['/music-video.html', 'AI Music Video Studio', 'Studio video âm nhạc AI'], ['/slideshow.html', 'Slideshows', 'Trình chiếu']]],
       ['Library & sharing', 'Thư viện & chia sẻ', [['/library.html', 'Image library', 'Thư viện ảnh'], ['/audio.html#collection', 'Audio library', 'Thư viện âm thanh'], ['/shared-images.html', 'Community', 'Cộng đồng']]]
     ];
     nav.classList.add('studio-navigation');

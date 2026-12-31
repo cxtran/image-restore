@@ -81,6 +81,7 @@
         key === "notes" ? "textarea" : "input",
       );
       field.dataset.field = key;
+      if (key !== 'age') field.dataset.promptContext = 'facts';
       field.maxLength = key === "notes" ? 500 : 200;
       if (key !== "notes") field.type = "text";
       field.addEventListener("input", () => {

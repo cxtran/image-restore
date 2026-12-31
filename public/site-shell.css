@@ -194,4 +194,19 @@ body.photo-studio .studio-appearance:is(:hover,:focus-within) .studio-settings-l
 .karaoke-inline-progress p,.karaoke-scene-progress p { overflow-wrap:anywhere; }
 .studio-activity-cancel { margin-top:10px; min-height:36px; padding:7px 14px; border:1px solid var(--ui-line); background:var(--ui-field); color:var(--ui-ink); font-size:12px; }
 .karaoke-cancel { min-height:36px; }
+.prompt-assistant{min-width:0;margin:8px 0 16px;color:var(--ui-ink);font-size:12px;text-align:left}
+.prompt-assistant .prompt-assistant-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.prompt-assistant button{flex:0 0 auto;min-height:34px;padding:7px 12px;font:inherit;line-height:1.4;border:1px solid var(--ui-control-line);border-radius:7px;background:var(--ui-raised);color:var(--ui-ink);box-shadow:none;white-space:normal}
+.prompt-assistant button:hover{background:var(--ui-hover);color:var(--ui-ink)}
+.prompt-assistant button:disabled{opacity:.5;cursor:default}
+.prompt-assistant [hidden]{display:none!important}
+.prompt-assistant .prompt-assistant-status{margin:8px 0 0;font:inherit;line-height:1.5;color:var(--ui-muted);overflow-wrap:anywhere}
+.prompt-assistant .prompt-assistant-status.is-error{color:var(--ui-danger)}
+.prompt-assistant-suggestion{margin-top:10px;padding:12px;border:1px solid var(--ui-line);border-radius:8px;background:var(--ui-field)}
+.prompt-assistant-preview{margin-bottom:12px;max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+.mv-studio .prompt-assistant{color:var(--mv-text)}
+.mv-studio .prompt-assistant button{padding:7px 12px;font-size:12px}
+.mv-studio .prompt-assistant-suggestion{background:var(--mv-bg);border-color:var(--mv-border)}
+.mv-studio .prompt-assistant .prompt-assistant-status{color:var(--mv-muted);font-size:12px}
+.mv-studio .prompt-assistant .prompt-assistant-status.is-error{color:#ffb3ba}
 @media(max-width:700px) { .karaoke-guide-heading { flex-wrap:wrap; } .karaoke-guide-heading > div:first-child { flex:1 1 100%; } .karaoke-guide-heading > button { max-width:100%; white-space:normal; } }

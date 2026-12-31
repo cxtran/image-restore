@@ -106,9 +106,11 @@ function getAssetVersion() {
     'generate.js',
     'generation-models.js',
     'prompt-refinement.js',
+    'prompt-assistant.js',
     'video.html',
     'video.js',
     'video.css',
+    'music-video.html', 'music-video.js', 'music-video.css',
     'audio.html',
     'audio.js',
     'audio.css',
@@ -161,6 +163,7 @@ app.get('/your-images.html', (req, res) => res.redirect(302, `/library.html${req
 app.get('/library.html', serveTemplateWithVersion(path.join(publicDir, 'library.html'), 'Failed to load library'));
 app.get('/generate.html', serveTemplateWithVersion(path.join(publicDir, 'generate.html'), 'Failed to load image generation'));
 app.get('/video.html', serveTemplateWithVersion(path.join(publicDir, 'video.html'), 'Failed to load video generation'));
+app.get('/music-video.html', serveTemplateWithVersion(path.join(publicDir, 'music-video.html'), 'Failed to load Music Video Studio'));
 app.get('/audio.html', serveTemplateWithVersion(path.join(publicDir, 'audio.html'), 'Failed to load music and sound'));
 app.get('/remix.html', serveTemplateWithVersion(path.join(publicDir, 'remix.html'), 'Failed to load remix workspace'));
 app.get('/photo-tools.html', serveTemplateWithVersion(yourImagesTemplatePath, 'Failed to load photo tools', html =>
@@ -177,6 +180,8 @@ app.use('/api/auth', require('./routes/auth'));
 app.use('/api/images', require('./routes/images'));
 app.use('/api/generations', require('./routes/generations'));
 app.use('/api/videos', require('./routes/videos'));
+const musicVideoRouter = require('./routes/musicVideos').createMusicVideoRouter();
+app.use('/api/music-videos', musicVideoRouter);
 app.use('/api/audio', require('./routes/audio'));
 app.use('/api/batches', require('./routes/batches'));
 app.use('/api/reviews', require('./routes/reviews'));
@@ -299,6 +304,8 @@ async function ensureVideoGenerationsTable() {
 
 async function bootstrap() {
   try {
+    const musicVideoMigration = fs.readFileSync(path.join(__dirname, 'scripts/migrations/20261230_music_video.sql'), 'utf8');
+    for (const statement of musicVideoMigration.replace(/^\s*--.*$/gm, '').split(';').map(s => s.trim()).filter(Boolean)) await db.query(statement);
     await db.query(`CREATE TABLE IF NOT EXISTS audio_remix_projects (
       id CHAR(36) PRIMARY KEY, user_id INT NOT NULL, name VARCHAR(120) NOT NULL,
       config_json JSON NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -381,6 +388,7 @@ async function bootstrap() {
     await ensureVideoGenerationsTable();
     await ensurePrivateSlideshowsTable();
     server.listen(PORT, () => {
+      musicVideoRouter.studio.start();
       console.log(`Photokia Creative running on port ${PORT}`);
     });
   } catch (error) {
