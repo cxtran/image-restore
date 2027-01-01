@@ -11,14 +11,17 @@ const videoModels = [
   {id:'wan22-photo',name:'Wan 2.2 · 14B · Image to video',mode:'image',engine:'wan22-dual',description:'Quality candidate for character animation. High/low-noise experts; slower on 16 GB GPUs. Native 16 fps.',unet:'wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors',low_unet:'wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors',vae:'wan_2.1_vae.safetensors',fps:16,steps:20,cfg:3.5,shift:5,frame_sizes:{'16:9':[1280,720],'9:16':[720,1280],'1:1':[960,960]}},
   {id:'wan22-large',name:'Wan 2.2 · 14B · Text to video',mode:'text',engine:'wan22-dual',continuation:'wan22-photo',description:'Text-to-video with high/low-noise experts. Larger and slower; native 16 fps.',unet:'wan2.2_t2v_high_noise_14B_fp8_scaled.safetensors',low_unet:'wan2.2_t2v_low_noise_14B_fp8_scaled.safetensors',vae:'wan_2.1_vae.safetensors',fps:16,steps:20,cfg:3.5,shift:5,frame_sizes:{'16:9':[1280,720],'9:16':[720,1280],'1:1':[960,960]}},
   {id:'wan21-photo-hd',name:'Wan 2.1 · 14B · 720p Image to video',mode:'image',description:'720p reference-image animation. Slower quality preset; native 16 fps.',unet:'Wan2_1-I2V-14B-720P_fp8_e4m3fn.safetensors',vae:'wan_2.1_vae.safetensors',fps:16,steps:40,cfg:6,shift:5,frame_sizes:{'16:9':[1280,720],'9:16':[720,1280],'1:1':[960,960]}},
-  {id:'hunyuan15-photo',name:'HunyuanVideo 1.5 · 720p Image to video · experimental',mode:'image',engine:'hunyuan15',experimental:true,description:'Heavy FP16 animation model. A short clip can take tens of minutes on a 16 GB GPU. Consider the smaller Wan 2.2 5B model for an initial sample. Native 24 fps.',unet:'hunyuanvideo1.5_720p_i2v_fp16.safetensors',vae:'hunyuanvideo15_vae_fp16.safetensors',fps:24,steps:20,cfg:6,shift:7,frame_sizes:{'16:9':[1280,720],'9:16':[720,1280],'1:1':[960,960]}},
-  {id:'hunyuan15-text',name:'HunyuanVideo 1.5 · 720p Text to video · experimental',mode:'text',engine:'hunyuan15',continuation:'hunyuan15-photo',experimental:true,description:'Alternative text-to-video workflow. Memory intensive; native 24 fps.',unet:'hunyuanvideo1.5_720p_t2v_fp16.safetensors',vae:'hunyuanvideo15_vae_fp16.safetensors',fps:24,steps:20,cfg:6,shift:7,frame_sizes:{'16:9':[1280,720],'9:16':[720,1280],'1:1':[960,960]}},
-  {id:'ltx23',name:'LTX-2.3 · 22B · video only · experimental',mode:'both',engine:'ltx23',checkpoint:'ltx-2.3-22b-dev.safetensors',experimental:true,frame_multiple:8,spatial_multiple:32,description:'Silent text/image-to-video. Large 22B checkpoint; may be very slow or exceed memory on 16 GB GPUs. Native 24 fps.',fps:24,steps:30,cfg:3,frame_sizes:{'16:9':[1280,704],'9:16':[704,1280],'1:1':[960,960]}}
+  ...require('./videoModelAdditions').addedVideoModels(wan22Fast),
+  {id:'hunyuan15-photo-fp8',name:'HunyuanVideo 1.5 · 720p Image to video · FP8 memory saver · experimental',mode:'image',engine:'hunyuan15',retired:true,weight_dtype:'fp8_e4m3fn',experimental:true,description:'Casts the installed model to FP8 to reduce weight memory. Intended to reduce offloading on 16 GB GPUs; speed and quality are not yet benchmarked. Still heavy: start with 2 seconds. Quantization may affect quality. Wan 2.2 Fast is the faster starting option. Native 24 fps.',unet:'hunyuanvideo1.5_720p_i2v_fp16.safetensors',vae:'hunyuanvideo15_vae_fp16.safetensors',fps:24,steps:20,cfg:6,shift:7,frame_sizes:{'16:9':[1280,720],'9:16':[720,1280],'1:1':[960,960]}},
+  {id:'hunyuan15-text-fp8',name:'HunyuanVideo 1.5 · 720p Text to video · FP8 memory saver · experimental',mode:'text',engine:'hunyuan15',retired:true,continuation:'hunyuan15-photo-fp8',weight_dtype:'fp8_e4m3fn',experimental:true,description:'Casts the installed model to FP8 to reduce weight memory. Intended to reduce offloading on 16 GB GPUs; speed and quality are not yet benchmarked. Still heavy: start with 2 seconds. Quantization may affect quality. Wan 2.2 Fast is the faster starting option. Native 24 fps.',unet:'hunyuanvideo1.5_720p_t2v_fp16.safetensors',vae:'hunyuanvideo15_vae_fp16.safetensors',fps:24,steps:20,cfg:6,shift:7,frame_sizes:{'16:9':[1280,720],'9:16':[720,1280],'1:1':[960,960]}},
+  {id:'hunyuan15-photo',name:'HunyuanVideo 1.5 · 720p Image to video · FP16 slow · experimental',mode:'image',engine:'hunyuan15',retired:true,experimental:true,description:'Heavy FP16 animation model. A short clip can take tens of minutes on a 16 GB GPU. Consider the smaller Wan 2.2 5B model for an initial sample. Native 24 fps.',unet:'hunyuanvideo1.5_720p_i2v_fp16.safetensors',vae:'hunyuanvideo15_vae_fp16.safetensors',fps:24,steps:20,cfg:6,shift:7,frame_sizes:{'16:9':[1280,720],'9:16':[720,1280],'1:1':[960,960]}},
+  {id:'hunyuan15-text',name:'HunyuanVideo 1.5 · 720p Text to video · FP16 slow · experimental',mode:'text',engine:'hunyuan15',retired:true,continuation:'hunyuan15-photo',experimental:true,description:'Alternative text-to-video workflow. Memory intensive; native 24 fps.',unet:'hunyuanvideo1.5_720p_t2v_fp16.safetensors',vae:'hunyuanvideo15_vae_fp16.safetensors',fps:24,steps:20,cfg:6,shift:7,frame_sizes:{'16:9':[1280,720],'9:16':[720,1280],'1:1':[960,960]}},
+  {id:'ltx23',name:'LTX-2.3 · 22B · video only · experimental',mode:'both',engine:'ltx23',retired:true,checkpoint:'ltx-2.3-22b-dev.safetensors',experimental:true,frame_multiple:8,spatial_multiple:32,description:'Experimental human anatomy and identity: distortions can still occur. Uses the LTX dev schedule and full reference-image conditioning. Start with a 2-second reference-photo sample and subtle motion; use Wan 2.2 Fast for a faster alternative. Large 22B checkpoint; native 24 fps.',fps:24,steps:30,cfg:3,frame_sizes:{'16:9':[1280,704],'9:16':[704,1280],'1:1':[960,960]}}
 ];
 const encoder = 'umt5_xxl_fp8_e4m3fn_scaled.safetensors';
 const sizes = { '16:9': [832, 480], '9:16': [480, 832], '1:1': [640, 640] };
 const wan22Sizes = { '16:9': [1280, 704], '9:16': [704, 1280], '1:1': [960, 960] };
-const workflowVersion = 4;
+const workflowVersion = 7;
 const videoDurations = [2, 3, 5, 6, 8, 10, 15, 20, 30, 60];
 const transitionFrames = 4;
 
@@ -30,12 +33,12 @@ function videoOutputDimensions(ratio, width, height) {
 
 function planVideoSegments(modelId, seconds) {
   const model = videoModels.find(item => item.id === modelId);
-  if (!model || !videoDurations.includes(seconds)) throw new Error('Unsupported video duration or model');
+  if (!model || !videoDurations.includes(seconds) || (model.single_segment&&seconds>(model.max_segment_seconds||5))) throw new Error('Unsupported video duration or model');
   const targetFrames = seconds * model.fps, maxFrames = (model.max_segment_seconds||5) * model.fps + 1;
   let count = 1;
-  // Every new section repeats its reference frame. Drop that frame and use a
-  // short overlap, budgeting extra generated frames so the requested duration
-  // is retained exactly after blending.
+  // Continuations restart one frame before the outgoing overlap begins. Drop
+  // their repeated reference frame so incoming frame 1 aligns with that overlap.
+  // Budget extra frames to retain the exact requested length after blending.
   while (count * maxFrames - (count - 1) * (transitionFrames + 1) < targetFrames) count++;
   const rawTarget = targetFrames + (count - 1) * (transitionFrames + 1);
   const multiple=model.frame_multiple||4,frames = Math.min(maxFrames, Math.max(17, Math.ceil((rawTarget / count - 1) / multiple) * multiple + 1));
@@ -61,6 +64,8 @@ function buildVideoWorkflow(settings, id) {
   if (!model) throw new Error('Unsupported video model');
   if (model.mode === 'image' && !settings.referenceImage) throw new Error('A reference photo is required');
   if (model.mode === 'text' && settings.referenceImage) throw new Error('This model accepts text only');
+  if(settings.endImage&&!model.supports_end_frame)throw new Error('This model does not support an ending photo');
+  if(settings.controlVideo&&!model.supports_control_video)throw new Error('This model does not support a motion-guide video');
   if(model.engine)return buildExtendedVideoWorkflow(settings,id,model);
   const node = (class_type, inputs) => ({ class_type, inputs });
   const graph = {
@@ -95,18 +100,27 @@ function buildVideoWorkflow(settings, id) {
   return graph;
 }
 
+function videoWorkflowVariants(model){
+ const variants=(model.mode==='both'?[undefined,'check.png']:[model.mode==='image'?'check.png':undefined]).map(referenceImage=>({referenceImage}));
+ if(model.supports_end_frame)variants.push({referenceImage:'check.png',endImage:'end.png'});
+ if(model.supports_control_video)variants.push({referenceImage:'check.png',controlVideo:'inventory.mp4',control_mode:'edges'});
+ return variants;
+}
+
 function installedVideoModels(info) {
-  return videoModels.filter(model => {
-    const variants = model.mode === 'both' ? [undefined, 'check.png'] : [model.mode === 'image' ? 'check.png' : undefined];
-    return variants.every(referenceImage => Object.values(buildVideoWorkflow({ model: model.id, prompt: 'Inventory check', width: 512, height: 288, frames: 33, seed: 1, referenceImage }, 'check')).every(node => {
+  // Retain retired definitions for persisted jobs, but never offer them for new work.
+  return videoModels.filter(model => !model.retired).filter(model => {
+    const variants = videoWorkflowVariants(model);
+    return variants.every(variant => Object.values(buildVideoWorkflow({ model: model.id, prompt: 'Inventory check', width: 512, height: 288, frames: 33, seed: 1, ...variant }, 'check')).every(node => {
       const schema = info[node.class_type];
       if (!schema) return false;
-      return ['unet_name','clip_name','clip_name1','clip_name2','vae_name','ckpt_name','text_encoder','lora_name'].every(key=>{if(!(key in node.inputs))return true;const field=schema.input?.required?.[key]||schema.input?.optional?.[key],options=Array.isArray(field?.[0])?field[0]:field?.[1]?.options;return options?.includes(node.inputs[key]);});
+      return ['unet_name','clip_name','clip_name1','clip_name2','vae_name','ckpt_name','text_encoder','lora_name','weight_dtype'].every(key=>{if(!(key in node.inputs))return true;const field=schema.input?.required?.[key]||schema.input?.optional?.[key],options=Array.isArray(field?.[0])?field[0]:field?.[1]?.options;return options?.includes(node.inputs[key]);});
     }));
-  }).map(({ id, name, mode, description, fps,experimental,continuation,recommended,max_segment_seconds,frame_sizes:presets }) => {
+  }).map(({ id, name, mode, description, fps,experimental,continuation,recommended,max_segment_seconds,frame_sizes:presets,supports_end_frame,supports_control_video,requires_control_video,single_segment }) => {
     const native = presets||(id === 'wan22-5b' ? wan22Sizes : sizes);
-    return { id, name, mode, description, fps,experimental:!!experimental,recommended:!!recommended,max_segment_seconds:max_segment_seconds||5,continuation_model:continuation,render_frame_sizes: native,
+    const measured={'wan22-comfy-i2v':{seconds:5.0625,width:704,height:400,wall_seconds:50.822},'wan22-fast':{seconds:6.0625,width:832,height:480,wall_seconds:104.424},'wan22-fast-hd':{seconds:6.0625,width:1280,height:720,wall_seconds:375.365}}[id];
+    return { id, name, mode, description, fps,...(measured?{benchmark:{...measured,date:'2026-12-28',mode:'image'}}:{}),supports_end_frame:!!supports_end_frame,supports_control_video:!!supports_control_video,requires_control_video:!!requires_control_video,karaoke_compatible:!requires_control_video,single_segment:!!single_segment,evidence:experimental?'experimental':'workflow-checked',experimental:!!experimental,recommended:!!recommended,max_segment_seconds:max_segment_seconds||5,continuation_model:continuation,render_frame_sizes: native,
       frame_sizes: Object.fromEntries(Object.entries(native).map(([ratio, [width, height]]) => [ratio, videoOutputDimensions(ratio, width, height)])) };
   });
 }
-module.exports = { videoModels, buildVideoWorkflow, installedVideoModels, sizes, videoDimensions, videoOutputDimensions, planVideoSegments, videoDurations, workflowVersion };
+module.exports = { videoModels, buildVideoWorkflow, installedVideoModels, sizes, videoDimensions, videoOutputDimensions, planVideoSegments, videoDurations, workflowVersion, videoWorkflowVariants };

@@ -10,19 +10,24 @@ const fail = (status, message) => Object.assign(new Error(message), { status });
 const config = row => typeof row.config_json === 'string' ? JSON.parse(row.config_json) : row.config_json;
 const active = row => ['pending', 'queued'].includes(row.state);
 function validate(body = {}) {
-  const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+  const brief = require('../utils/audioBrief').readBrief(body), prompt = brief.prompt;
   const title = typeof body.title === 'string' ? body.title.trim() : '';
   const lyrics = typeof body.lyrics === 'string' ? body.lyrics.trim() : '';
   const model = definitions.find(item => item.kinds.includes(body.kind));
   const musical = model?.id === 'ace-step-1.5';
-  const seconds = Number(body.seconds), bpm = musical ? Number(body.bpm ?? 120) : 120;
-  const language = body.kind === 'song' ? body.language || 'en' : 'unknown', key = musical ? body.key || 'C major' : 'C major';
-  if (!prompt || prompt.length > 2000 || title.length > 120 || lyrics.length > 6000 || !uuid(body.request_key)) throw fail(400, 'Enter a description (up to 2,000 characters), a title under 120 characters, and lyrics under 6,000 characters.');
+  const bpm = musical ? brief.fields.tempo_mode === 'auto' ? brief.suggestion.bpm : Number(body.bpm ?? 120) : 120;
+  const language = body.kind === 'song' ? body.language || 'en' : 'unknown', key = musical ? brief.fields.key_mode === 'auto' ? brief.suggestion.key : body.key || 'C major' : 'C major';
+  if (body.duration_mode !== undefined && !['manual', 'auto'].includes(body.duration_mode)) throw fail(400, 'Choose manual or auto length.');
+  const auto = body.duration_mode === 'auto';
+  if (auto && body.kind !== 'song') throw fail(400, 'Auto length is available for songs with lyrics.');
+  const seconds = auto ? require('../public/audio-duration').estimate(lyrics, bpm, language) : Number(body.seconds);
+  if (auto && seconds > model.max_seconds) throw fail(422, `These lyrics need approximately ${seconds} seconds, above the 600-second limit. Shorten the lyrics or split them into separate songs.`);
+  if (!prompt || prompt.length > (brief.suggestion ? 5000 : 2000) || title.length > 120 || lyrics.length > 6000 || !uuid(body.request_key)) throw fail(400, 'Enter song content and style (up to 2,000 characters each), a title under 120 characters, and lyrics under 6,000 characters.');
   if (!model || !Number.isInteger(seconds) || seconds < (model.id === 'ace-step-1.5' ? 10 : 1) || seconds > model.max_seconds) throw fail(400, 'Choose a valid audio type and duration: music 10–600 seconds; sound 1–47 seconds.');
   if (body.kind === 'song' && !lyrics) throw fail(400, 'Add your lyrics, or choose Instrumental.');
   if (!Number.isInteger(bpm) || bpm < 40 || bpm > 240 || !languages.includes(language) || !keys.includes(key)) throw fail(400, 'Choose a tempo from 40–240 BPM, a supported language, and a musical key.');
   if(body.voice_reference_id && (body.kind!=='song'||!uuid(body.voice_reference_id)))throw fail(400,'Choose a saved voice reference for Song mode.');
-  return { title: title || prompt.slice(0, 80), prompt, lyrics: body.kind === 'song' ? lyrics : '', kind: body.kind, model: model.id, seconds, bpm, language, key, ...require('../utils/vocalStyle').validateVocalStyle(body), ...(body.voice_reference_id?{voice_reference_id:body.voice_reference_id}:{}) };
+  return { title: title || (brief.fields.content || prompt).slice(0, 80), prompt, ...brief.fields, lyrics: body.kind === 'song' ? lyrics : '', kind: body.kind, model: model.id, seconds, bpm, language, key, ...(auto ? {duration_mode:'auto'} : {}), ...require('../utils/vocalStyle').validateVocalStyle(body), ...(body.voice_reference_id?{voice_reference_id:body.voice_reference_id}:{}) };
 }
 function createAudioController(deps = {}) {
   const db = deps.db || require('../db');
@@ -35,7 +40,7 @@ function createAudioController(deps = {}) {
     try { return await fn(req, res); }
     catch (error) { if (!res.headersSent) return res.status(error.status || 503).json({ message: error.status ? error.message : 'Audio service is temporarily unavailable. Please try again.' }); }
   };
-  const response = row => ({ id: row.id, state: row.state, ...config(row), created_at: row.created_at, error: row.error || '',
+  const response = row => ({ id: row.id, state: row.state, ...config(row), created_at: row.created_at, submitted_at: row.submitted_at || null, checked_at: row.checked_at || null, phase: row.phase || (row.state === 'pending' ? 'preparing' : 'unconfirmed'), error: row.error || '',
     status: row.status || (row.state === 'saved' ? 'Ready to play' : row.state === 'failed' ? 'Generation failed' : row.state === 'pending' ? 'Preparing your request…' : 'Waiting for the AI server…'),
     path: row.state === 'saved' ? `/api/audio/${row.id}/file` : null, download: row.state === 'saved' ? `/api/audio/${row.id}/download` : null });
   async function owned(id, user) {
@@ -104,9 +109,10 @@ function createAudioController(deps = {}) {
     }
     if (history?.status?.completed) return failed(row, 'The AI server finished without an audio file. Reuse settings to try again.');
     const queue = (await api.get('/queue')).data;
-    if ((queue.queue_running || []).some(item => item[1] === row.id)) return { ...row, status: 'Creating audio on the AI server…' };
+    const checked_at = new Date().toISOString();
+    if ((queue.queue_running || []).some(item => item[1] === row.id)) return { ...row, phase: 'running', checked_at, status: 'Creating audio on the AI server…' };
     const position = (queue.queue_pending || []).findIndex(item => item[1] === row.id);
-    if (position >= 0) return { ...row, status: `Queued · position ${position + 1}` };
+    if (position >= 0) return { ...row, phase: 'queued', checked_at, status: `Queued · position ${position + 1}` };
     if (Date.now() - new Date(row.submitted_at || row.created_at).getTime() > 120000) return failed(row, 'The AI server no longer has this request. It was not automatically resubmitted. Reuse settings to start again.');
     return row;
   }
@@ -141,7 +147,7 @@ function createAudioController(deps = {}) {
       const [[prior]] = await db.query('SELECT * FROM audio_generations WHERE user_id = ? AND request_key = ?', [user, req.body.request_key]);
       if (prior) {
         const previous = config(prior);
-        if (prior.state === 'deleted' || Object.keys(settings).some(key => settings[key] !== previous[key])) throw fail(409, 'This request already exists with different settings. Start a new generation.');
+        if (prior.state === 'deleted' || Object.keys(settings).some(key => JSON.stringify(settings[key]) !== JSON.stringify(previous[key]))) throw fail(409, 'This request already exists with different settings. Start a new generation.');
         return res.json(response(prior));
       }
       if (!(await models()).some(model => model.id === settings.model)) throw fail(503, 'The required audio model is not available on the AI server. Refresh the model connection.');
@@ -158,7 +164,7 @@ function createAudioController(deps = {}) {
         if (duplicate) {
           await connection.commit();
           const previous = config(duplicate);
-          if (duplicate.state === 'deleted' || Object.keys(settings).some(key => key !== 'seed' && settings[key] !== previous[key])) throw fail(409, 'This request already exists with different settings. Start a new generation.');
+          if (duplicate.state === 'deleted' || Object.keys(settings).some(key => key !== 'seed' && JSON.stringify(settings[key]) !== JSON.stringify(previous[key]))) throw fail(409, 'This request already exists with different settings. Start a new generation.');
           return res.json(response(duplicate));
         }
         const [[count]] = await connection.query("SELECT COUNT(*) AS count FROM audio_generations WHERE user_id = ? AND state IN ('pending','queued')", [user]);

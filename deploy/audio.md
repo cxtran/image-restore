@@ -3,6 +3,76 @@
 Open **Music & Sound** in the workspace navigation (`/audio.html`). The user has selected these local models on the AI server:
 
 * **ACE-Step 1.5 Turbo**: songs with user-provided or AI-assisted original lyrics, and instrumental music. Duration 10–600 seconds, one track per request. Uses the official split-model workflow, Qwen 0.6B/1.7B audio text encoders, ACE audio VAE, 8 Euler/simple steps and CFG 1.
+
+Songs also offer **Auto length · fit lyrics**. It estimates duration from the
+lyrics, language and tempo, allowing room for phrasing, breathing and instrumental
+sections. Bracketed section labels are excluded; explicit section multipliers
+such as `[Chorus x2]` are counted. Repeat the chorus text where it should be sung;
+the estimator does not expand a bare `[Repeat chorus]` reference. Estimates above
+600 seconds block submission rather than silently shortening the song. The server
+recalculates the estimate, and auto mode is retained when saving or reusing a song.
+Before lyrics exist, Write lyrics uses the manual duration as its initial target.
+Auto length guides timing and asks the model to perform every line; it cannot
+guarantee the model will sing every word. Review the resulting audio.
+
+**Musical style** and **Song content** are separate fields. Switching presets or
+editing the instruments/rhythm never replaces the story/theme or lyrics. Both
+fields are stored independently in the existing job configuration, combined only
+when sending the generation brief. Lyrics assistance receives both fields too.
+Each allows 2,000 characters; legacy single-field API requests remain supported.
+Older ambiguous mixed descriptions are preserved intact in Content with a notice
+asking the user to move style details manually; they are not guessed apart.
+
+Tempo and musical key default to **Automatic**, using preset starting points,
+simple multilingual mood/energy cues, and explicit BPM/key requests in the brief.
+These are deterministic suggestions, not analysis of an existing melody or a
+claim that one key is required by a theme. Editing the numeric tempo or selecting
+a key switches that control to **Manual override**. Manual values survive style
+and content changes; selecting Automatic resumes suggestions. The server applies
+the same rules, and both values/modes are retained in saved jobs and drafts.
+Auto length recalculates when automatic tempo changes. Existing jobs without
+mode metadata retain their stored tempo/key as manual values when reused.
+
+Active audio cards show elapsed time since the stored submission timestamp
+(falling back to creation time), updated every second without rebuilding audio
+players. Reloading the page retains elapsed time. A separate label shows the
+last confirmed AI queue state and its age. If confirmation becomes over 30
+seconds old, the card warns that status updates are delayed and offers the
+existing Refresh control to reconnect. A ticking timer is not a GPU heartbeat
+or proof of progress; no completion percentage or automatic stuck-job verdict
+is invented. Counters stop when a job finishes or fails and pause while the
+page is hidden, catching up when it becomes visible.
+
+For manual song lengths, **Fit generated lyrics to selected song length** is
+enabled by default. Write lyrics receives the selected duration, resolved tempo
+and language, and requests a proportional line/syllable budget with instrumental
+space and breathing room. The returned AI text is checked against that budget;
+excess complete lines are removed with a visible notice. If the first line
+cannot fit, the request fails with guidance and existing lyrics remain intact.
+No user-written lyrics are automatically shortened. The checkbox preference
+persists in the draft. Duration/tempo are locked while writing lyrics.
+
+Auto length follows existing lyrics instead, so this fitting checkbox is
+disabled in that mode. Switching to manual allows writing for a fixed duration.
+Budgets are heuristic and do not guarantee exact sung timing. Native-script
+unit counts are approximations, and the text model may return fewer lines than
+requested. Live Vietnamese text checks at 70 BPM produced a two-line draft for
+30 seconds (estimated 23 seconds including instrumental allowance) and an
+eleven-line draft for 120 seconds (estimated 119 seconds). No audio was generated
+for these checks. Shortening a generated draft can affect its story; review it.
+
+**Instruments & equipment** offers Follow style (default) or a custom palette
+of up to eight of 28 listed instruments. The catalog includes guitars/bass,
+keys/strings/synths, wind instruments, drums/percussion and Vietnamese instruments.
+Custom selections take priority over conflicting instrument names in the style
+brief while preserving its rhythm and mood. They remain separate from Content
+and survive preset changes, draft reloads and saved-setting reuse. The backend
+validates IDs and the count, stores canonical selections in the job configuration,
+and passes the same instrument instructions to lyrics assistance and generation.
+Invalid/empty custom selections block submission; Follow style restores automatic
+instrument choice. Instrument names are conditioning, not installed soundfont or
+hardware selections, and the model may add or omit sounds. No recording device,
+microphone, hardware driver or model installation is changed by these controls.
 * **Stable Audio Open 1.0**: sound effects and ambience, 1–47 seconds. Uses its installed checkpoint and T5-base text encoder. It is not offered for songs or realistic vocals.
 
 The model selector is automatic based on the four creation modes. Live inventory checks require all graph nodes and checkpoint dependencies; missing models disable the corresponding creation mode. No models are downloaded or installed by this application.

@@ -5,7 +5,7 @@ const fs = require('fs/promises');
 const { createWriteStream } = require('fs');
 const { Readable, Transform } = require('stream');
 const { pipeline } = require('stream/promises');
-const { videoModels, buildVideoWorkflow, installedVideoModels, sizes, videoDimensions, videoOutputDimensions, planVideoSegments, videoDurations, workflowVersion } = require('../utils/videoWorkflow');
+const { videoModels, buildVideoWorkflow, installedVideoModels, sizes, videoDimensions, videoOutputDimensions, planVideoSegments, videoDurations, workflowVersion,videoWorkflowVariants } = require('../utils/videoWorkflow');
 const { createVideoMedia, prepareVideoReference } = require('../utils/videoMedia');
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -16,13 +16,14 @@ function createVideoController(deps = {}) {
   const directory = path.resolve(deps.directory || './data/generated-videos');
   const media = deps.media || createVideoMedia();
   const ownedImages = deps.ownedImages || require('../services/ownedImage').createOwnedImages(db, path.resolve('./uploads'));
+  const controlReferences=deps.controlReferences||require('../services/videoControlReferences').createVideoControlReferences();
   const pending = new Map(), trackers = new Map(),controls=new Map(),cancellations=new Map(),comfyCancel=deps.canceller||createComfyCancellation(api);
   let inventory = null, inventoryExpiry = 0;
   const config = row => typeof row.config_json === 'string' ? JSON.parse(row.config_json) : row.config_json;
   const response = row => {
     const { segments, ...settings } = config(row);
     const completed = segments?.filter(segment => segment.state === 'done').length || 0;
-    return { id: row.id, state: row.state, ...settings, request_key: row.request_key, created_at: row.created_at, error: row.error || '',
+    return { id: row.id, state: row.state, ...settings, native_fps:settings.fps,fps:settings.output_fps||settings.fps,frames:settings.output_fps?Math.round(settings.seconds*settings.output_fps):settings.frames,request_key: row.request_key, created_at: row.created_at, error: row.error || '',
       segment_count: segments?.length || 1, current_segment: Math.min(completed + 1, segments?.length || 1), completed_segments: completed,
       can_resume: ['failed','cancelled'].includes(row.state) && completed > 0 && !!segments?.length,
       progress: row.state === 'saved' ? 100 : row.progress ?? (segments?.length ? Math.min(96, completed / segments.length * 95) : null),
@@ -49,12 +50,12 @@ function createVideoController(deps = {}) {
   function stop(id) { trackers.get(id)?.close(); trackers.delete(id); }
   async function models() {
     if (inventory && Date.now() < inventoryExpiry) return inventory;
-    const types=[...new Set(videoModels.flatMap(model=>(model.mode==='both'?[undefined,'inventory.png']:[model.mode==='image'?'inventory.png':undefined]).flatMap(referenceImage=>Object.values(buildVideoWorkflow({model:model.id,prompt:'Inventory check',width:512,height:288,frames:33,seed:1,referenceImage},'inventory')).map(node=>node.class_type))))];
+    const types=[...new Set(videoModels.filter(model=>!model.retired).flatMap(model=>videoWorkflowVariants(model).flatMap(variant=>Object.values(buildVideoWorkflow({model:model.id,prompt:'Inventory check',width:512,height:288,frames:33,seed:1,...variant},'inventory')).map(node=>node.class_type))))];
     const entries = await Promise.all(types.map(async type => [type, (await api.get(`/object_info/${type}`)).data[type]]));
     const installed = installedVideoModels(Object.fromEntries(entries));
     inventory = installed.map(model => {
       const continuation = model.continuation_model||(model.mode === 'text' ? 'wan21-photo' : model.id);
-      return { ...model, max_segment_seconds: model.max_segment_seconds||5, max_seconds: installed.some(item => item.id === continuation) ? 60 : model.max_segment_seconds||5, continuation_model: continuation };
+      return { ...model, max_segment_seconds: model.max_segment_seconds||5, max_seconds: !model.single_segment&&installed.some(item => item.id === continuation) ? 60 : model.max_segment_seconds||5, continuation_model: continuation };
     });
     inventoryExpiry = Date.now() + 60000; return inventory;
   }
@@ -106,7 +107,7 @@ function createVideoController(deps = {}) {
   }
   async function uploadReference(bytes, filename) {
     const form = new (require('form-data'))();
-    form.append('image', bytes, { filename, contentType: 'image/png' }); form.append('overwrite', 'false');
+    form.append('image', bytes, { filename, contentType: filename.endsWith('.mp4')?'video/mp4':'image/png' }); form.append('overwrite', 'false');
     const uploaded = (await api.post('/upload/image', form, { headers: form.getHeaders() })).data;
     if (typeof uploaded?.name !== 'string' || !uploaded.name || /[\\/\0]/.test(uploaded.name) || uploaded.subfolder) throw Object.assign(new Error('Invalid reference upload'), { invalidReference: true });
     return uploaded.name;
@@ -136,7 +137,10 @@ function createVideoController(deps = {}) {
       }
       const temporary = path.join(workDirectory(row.id), `final-${crypto.randomUUID()}.mp4`);
       try {
-        await guard(row);await media.assemble(files, settings, temporary,{signal:signalFor(row)});await guard(row);
+        await guard(row);
+        try{await media.assemble(files,settings,temporary,{signal:signalFor(row)});}
+        catch(error){if(error.code==='GENERATION_CANCELLED')throw error;return failJob(row,'The final video could not be exported. Retry export, or regenerate with a lower output resolution or frame rate. Completed sections are retained.');}
+        await guard(row);
         await fs.rename(temporary, path.join(directory, `${row.id}.mp4`));
         const [published]=await db.query("UPDATE video_generations SET state = 'saved', error = NULL WHERE id = ? AND user_id = ? AND state = 'queued'", [row.id, row.user_id]);if(published.affectedRows===0)throw new GenerationCancelled();
         await fs.rm(workDirectory(row.id), { recursive: true, force: true });
@@ -150,7 +154,13 @@ function createVideoController(deps = {}) {
           const previous = settings.segments[segment.index - 1];
           const file = partFile(row.id, previous.index);
           try { await fs.access(file); } catch (_) { await downloadVideo(previous.output, file,signalFor(row)); }
-          bytes = await media.lastFrame(file, previous.actual);
+          // Assembly blends against the previous section's last overlap frames.
+          // Starting at its final frame would advance motion by that overlap,
+          // blending different instants and causing a jump/ghost at each join.
+          // Respect the planned trim even if the model returned extra frames.
+          bytes = settings.workflow_version>=5
+            ? await media.frameAt(file,previous.frames-settings.transition_frames-1,previous.actual)
+            : await media.lastFrame(file, previous.actual);
         } else {
           const source = await ownedImages.get(row.user_id, settings.reference_image_id, 'original');
           bytes = await prepareVideoReference(source.bytes, settings.render_width, settings.render_height);
@@ -161,13 +171,24 @@ function createVideoController(deps = {}) {
           return failJob(row, `The starting frame for section ${segment.index + 1} could not be sent to the AI server. Please retry.`);
         }
       }
+      if(settings.end_image_id&&!segment.end_input){
+        const end=await ownedImages.get(row.user_id,settings.end_image_id,'original');
+        segment.end_input=await uploadReference(await prepareVideoReference(end.bytes,settings.render_width,settings.render_height),`video-${row.id}-end.png`);
+      }
+      if(settings.control_reference_id&&!segment.control_input){
+        const guide=await controlReferences.get(row.user_id,settings.control_reference_id),file=path.join(workDirectory(row.id),'guide.mp4');
+        await fs.mkdir(workDirectory(row.id),{recursive:true});
+        try{await media.prepareControl(guide.file,file,{width:settings.render_width,height:settings.render_height,fps:settings.fps,frames:segment.frames},{signal:signalFor(row)});segment.control_input=await uploadReference(await fs.readFile(file),`video-${row.id}-guide.mp4`);}
+        finally{await fs.unlink(file).catch(()=>{});}
+      }
       await guard(row);segment.state = 'submitted'; segment.submitted_at = Date.now();
       await persist(row, settings); // Reserve this exact child job before any network submission.
-      const prompt = segment.index ? `${settings.prompt}\n\nContinue the same unbroken shot from the supplied final frame. Preserve the subject, lighting, colors, composition, camera direction and ongoing motion. Do not restart the scene or fade in.` : settings.prompt;
+      const scenePrompt=settings.generation_prompt||settings.prompt;
+      const prompt = segment.index ? `${scenePrompt}\n\nContinue the same unbroken shot from the supplied ${settings.workflow_version>=5?'overlap-boundary':'final'} frame. Preserve the subject, lighting, colors, composition, camera direction and ongoing motion. Do not restart the scene or fade in.` : scenePrompt;
       await tracker(segment.id)?.ready;await guard(row);
       try {
         await api.post('/prompt', { prompt: buildVideoWorkflow({ ...settings, model: segment.model, prompt, width: settings.render_width, height: settings.render_height,
-          frames: segment.frames, seed: settings.seed, referenceImage: segment.input }, segment.id), prompt_id: segment.id, client_id: segment.id });
+          frames: segment.frames, seed: settings.seed, referenceImage: segment.input,endImage:segment.end_input,controlVideo:segment.control_input }, segment.id), prompt_id: segment.id, client_id: segment.id });
       } catch (error) {
         if (error.response?.status >= 400 && error.response.status < 500 && ![408, 429].includes(error.response.status)) return failJob(row, `The AI server rejected section ${segment.index + 1}. Check model availability and retry this section.`);
         // A lost response may follow an accepted job. Never submit a new child ID blindly.
@@ -285,11 +306,30 @@ function createVideoController(deps = {}) {
       const updated = await Promise.allSettled(rows.map(refreshForClient));
       return res.json(updated.map((result, index) => response(result.status === 'fulfilled' ? result.value : rows[index])));
     }),
+    listControls:wrap(async(req,res)=>res.json(await controlReferences.list(req.user.id))),
+    uploadControl:wrap(async(req,res)=>res.status(201).json(await controlReferences.upload(req.user.id,req.file))),
+    controlInfo:wrap(async(req,res)=>{const {file,...metadata}=await controlReferences.get(req.user.id,req.params.id);res.json(metadata);}),
+    removeControl:wrap(async(req,res)=>{
+      const [[active]]=await db.query("SELECT COUNT(*) AS count FROM video_generations WHERE user_id = ? AND state IN ('queued','cancelling') AND JSON_UNQUOTE(JSON_EXTRACT(config_json,'$.control_reference_id')) = ?",[req.user.id,req.params.id]);
+      if(Number(active.count))throw fail(409,'Wait for the video using this guide to finish before removing it.');
+      await controlReferences.remove(req.user.id,req.params.id);res.json({removed:true});
+    }),
     start: wrap(async (req, res) => {
       const body = req.body || {}, prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '', negative = body.negative_prompt == null ? '' : body.negative_prompt;
       if (!prompt || prompt.length > 2000 || typeof negative !== 'string' || negative.length > 2000 || !uuid(body.request_key)) throw fail(400, 'Enter a prompt and keep each prompt within 2,000 characters.');
-      const definition = videoModels.find(model => model.id === body.model), seconds = Number(body.seconds ?? 3), ratio = body.aspect_ratio || '16:9';
+      const definition = videoModels.find(model => model.id === body.model);
+      if(!definition)throw fail(400,'Choose an available video model.');
+      if(body.parameters!==undefined&&(!body.parameters||typeof body.parameters!=='object'||Array.isArray(body.parameters)))throw fail(400,'Choose valid video parameters.');
+      const parameters=require('../public/video-parameters').resolve(prompt,{...(body.parameters||{}),aspect_ratio:body.aspect_ratio||'16:9',seconds:body.seconds??3},definition.fps);
+      const seconds=parameters.values.seconds,ratio=parameters.values.aspect_ratio;
       const referenceId = body.reference_image_id == null ? null : Number(body.reference_image_id);
+      const endId=body.end_image_id==null?null:Number(body.end_image_id),guideId=body.control_reference_id||null,controlMode=body.control_mode||'edges';
+      if(endId!==null&&(!Number.isSafeInteger(endId)||endId<1||!definition.supports_end_frame||!referenceId))throw fail(400,'Choose a starting and ending photo with a first/last-frame model.');
+      if(guideId&&(!uuid(guideId)||!definition.supports_control_video))throw fail(400,'Choose a model that supports motion-guide video.');
+      if(definition.requires_control_video&&!guideId)throw fail(400,'Upload a motion-guide video for this model.');
+      if(!['edges','prepared'].includes(controlMode))throw fail(400,'Choose edge extraction or prepared control footage.');
+      if(definition.single_segment&&seconds>5)throw fail(400,'Experimental models support samples up to 5 seconds.');
+
       if (!definition || !videoDurations.includes(seconds) || !(Object.hasOwn(sizes, ratio) || ratio === 'auto')) throw fail(400, 'Choose an available model, aspect ratio and clip length (up to 60 seconds).');
       if (ratio === 'auto' && !referenceId) throw fail(400, 'Add a starting photo to match its frame.');
       if (referenceId !== null && (!Number.isSafeInteger(referenceId) || referenceId < 1)) throw fail(400, 'Choose a valid reference photo.');
@@ -302,10 +342,13 @@ function createVideoController(deps = {}) {
       if (seconds > available.max_seconds) throw fail(400, 'Long videos need an installed photo-to-video model for continuation. Choose a model with a compatible image-to-video continuation, or a shorter duration.');
       try { await media.ensureAvailable(); } catch (_) { throw fail(503, 'Video processing is unavailable on this server.'); }
       const source = referenceId ? await ownedImages.get(req.user.id, referenceId, 'original') : null;
+      const endSource=endId?await ownedImages.get(req.user.id,endId,'original'):null;
+      if(guideId)await controlReferences.get(req.user.id,guideId);
       const sourceMetadata = source ? await require('sharp')(source.bytes, { limitInputPixels: 40000000 }).metadata() : null;
       const id = crypto.randomUUID(), [renderWidth, renderHeight] = videoDimensions(ratio, sourceMetadata, definition.id);
-      const [width, height] = videoOutputDimensions(ratio, renderWidth, renderHeight), plan = planVideoSegments(definition.id, seconds);
-      const settings = { prompt, negative_prompt: negative.trim(), model: definition.id, seconds, aspect_ratio: ratio, width, height, frames: plan.targetFrames,
+      const [assemblyWidth,assemblyHeight]=videoOutputDimensions(ratio,renderWidth,renderHeight);
+      const [width,height]=require('../public/video-parameters').exportSize(assemblyWidth,assemblyHeight,parameters.values.resolution),plan=planVideoSegments(definition.id,seconds);
+      const settings = { ...(endSource?{end_image_id:endId,end_path:`/uploads/${endSource.name}`} : {}),...(guideId?{control_reference_id:guideId,control_mode:controlMode}:{}),prompt,generation_prompt:parameters.generation_prompt,parameter_defaults:parameters.defaults,parameters:parameters.values,prompt_overrides:parameters.overrides,output_fps:parameters.output_fps,output_resolution:parameters.values.resolution,assembly_width:assemblyWidth,assembly_height:assemblyHeight,negative_prompt: negative.trim(), model: definition.id, seconds, aspect_ratio: ratio, width, height, frames: plan.targetFrames,
         render_width: renderWidth, render_height: renderHeight, target_frames: plan.targetFrames, transition_frames: plan.transitionFrames,
         segments: plan.segments.map((segment, index) => ({ ...segment, id: index ? crypto.randomUUID() : id })), started_at: Date.now(),
         fps: definition.fps, seed: crypto.randomInt(0, 2147483647), workflow_version: workflowVersion, ...(source ? { reference_image_id: referenceId, reference_path: `/uploads/${source.name}`, reference_fit: 'blur-contain' } : {}) };

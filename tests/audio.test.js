@@ -70,7 +70,7 @@ async function fixture(t, options={}) {
   const client={async get(url){
     if(url.startsWith('/object_info/')){const name=url.split('/').pop();return {data:{[name]:nodes[name]}};}
     if(url.startsWith('/history/')){const id=url.split('/').pop();return {data:history[id]?{[id]:history[id]}:{}};}
-    if(url==='/queue')return {data:{queue_running:[],queue_pending:submitted.map(job=>[0,job.prompt_id])}};
+    if(url==='/queue'){if(options.queueOffline)throw new Error('Queue unavailable');return {data:{queue_running:options.running?submitted.map(job=>[0,job.prompt_id]):[],queue_pending:options.running?[]:submitted.map(job=>[0,job.prompt_id])}};}
     if(url==='/view'){if(offline)throw new Error('Temporary network failure');return {data:invalidFile?Buffer.from('<html>not mp3</html>'):bytes};}
     throw new Error('Unexpected '+url);
   },async post(_url,job){submitted.push(job);if(options.lostResponse)throw new Error('Response lost after submission');return {data:{prompt_id:job.prompt_id}};}};
@@ -93,6 +93,27 @@ test('audio submission is owner scoped, deduplicated across retries and concurre
   assert.equal((await f.request('/','GET',null,2)).data.length,0);
   assert.equal((await f.request(`/${id}`,'DELETE')).status,409);
   assert.equal((await f.request('/','POST',{...body(),kind:'effect',seconds:999})).status,400);
+});
+
+test('separate style and content persist across API reads and retries with automatic musical settings',async t=>{
+  const f=await fixture(t),input={...body(),content:'A sad story of returning home',style_prompt:'Vietnamese bolero with nylon guitar',style_id:'bolero',tempo_mode:'auto',key_mode:'auto',instrument_mode:'custom',instruments:['piano','nylon-guitar']};
+  const created=await f.request('/','POST',input);assert.equal(created.status,202);
+  assert.equal(created.data.content,input.content);assert.equal(created.data.style_prompt,input.style_prompt);
+  assert.deepEqual(created.data.instruments,['nylon-guitar','piano']);assert.match(f.submitted[0].prompt['4'].inputs.tags,/Main instrument selection:/);
+  assert.equal(created.data.bpm,70);assert.equal(created.data.key,'A minor');
+  assert.equal(f.submitted[0].prompt['4'].inputs.bpm,70);assert.equal(f.submitted[0].prompt['4'].inputs.keyscale,'A minor');
+  const read=(await f.request('/')).data[0];assert.equal(read.content,input.content);assert.equal(read.style_id,'bolero');
+  assert.equal(read.phase,'queued');assert.ok(Number.isFinite(Date.parse(read.checked_at)));assert.ok(Number.isFinite(Date.parse(read.submitted_at)));
+  assert.equal((await f.request('/','POST',input)).status,200);assert.equal(f.submitted.length,1);
+  assert.equal((await f.request('/','POST',{...input,content:'A different story'})).status,409);
+});
+
+test('running status is confirmed by the AI queue and is not fabricated during an outage',async t=>{
+  const options={running:true},f=await fixture(t,options);await f.request('/','POST',body());
+  const row=(await f.request('/')).data[0];assert.equal(row.phase,'running');assert.match(row.status,/Creating audio/);assert.ok(row.checked_at);
+  options.queueOffline=true;const uncertain=(await f.request('/')).data[0];assert.equal(uncertain.checked_at,null);assert.equal(uncertain.phase,'unconfirmed');
+  options.queueOffline=false;
+  f.finish(row.id);const saved=(await f.request('/')).data[0];assert.equal(saved.state,'saved');assert.equal(saved.checked_at,null);
 });
 test('lost submission response recovers by ID without generating twice, preserves files on download outages, and shares only after consent',async t=>{
   const f=await fixture(t,{lostResponse:true}),input=body(),start=await f.request('/','POST',input),id=start.data.id;
@@ -119,6 +140,8 @@ test('lyrics assistance uses the remote text model, bounds input, and retains us
   let sent;const handler=createAudioLyricsController({client:{post:async(_url,body)=>{sent=body;return {data:{message:{content:'[Verse]\nOriginal text'}}};}},model:'remote-text'});
   const res=()=>({statusCode:200,status(n){this.statusCode=n;return this;},json(body){this.body=body;return this;}});
   let output=res();await handler({user:{id:1},body:{prompt:'A hopeful journey',language:'vi',seconds:30}},output);assert.equal(output.body.lyrics,'[Verse]\nOriginal text');assert.match(sent.messages[0].content,/language code vi/);assert.match(sent.messages[0].content,/original/i);assert.equal(sent.model,'remote-text');
+  output=res();await handler({user:{id:1},body:{prompt:'A hopeful journey',language:'fr',seconds:600}},output);assert.equal(output.statusCode,200);assert.match(sent.messages[0].content,/language code fr/);assert.match(sent.messages[0].content,/600 seconds/);
+  output=res();await handler({user:{id:1},body:{prompt:'A hopeful journey',seconds:601}},output);assert.equal(output.statusCode,400);
   output=res();await handler({user:{id:1},body:{prompt:'',seconds:30}},output);assert.equal(output.statusCode,400);
   const failed=createAudioLyricsController({client:{post:async()=>{throw new Error('secret host credentials');}}});output=res();await failed({user:{id:1},body:{prompt:'A hopeful journey',seconds:30}},output);assert.equal(output.statusCode,503);assert.ok(!JSON.stringify(output.body).includes('secret'));
 });

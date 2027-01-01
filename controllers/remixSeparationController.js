@@ -4,6 +4,7 @@ const parse=value=>typeof value==='string'?JSON.parse(value):value;
 function createRemixSeparationController(deps={}){
   const db=deps.db||require('../db'),api=deps.client||require('axios').create({baseURL:process.env.COMFYUI_URL||'https://comfyui.photokia.com',timeout:15000});
   const directory=path.resolve(deps.directory||'./data/remix-projects'),busy=new Map(),trackers=new Map();
+  const voices=deps.voices||require('../services/voiceReferences').createVoiceReferences({db});
   const fail=(status,message)=>Object.assign(new Error(message),{status});
   const wrap=fn=>async(req,res)=>{try{return await fn(req,res);}catch(error){if(!res.headersSent)res.status(error.status||503).json({message:error.status?error.message:'Vocal separation is temporarily unavailable. Your uploaded tracks are unchanged.'});}};
   async function project(id,user){if(!uuid(id))throw fail(404,'Project not found');const [[row]]=await db.query('SELECT * FROM audio_remix_projects WHERE id = ? AND user_id = ?',[id,user]);if(!row)throw fail(404,'Project not found');return {...row,config:parse(row.config_json)};}
@@ -64,12 +65,22 @@ function createRemixSeparationController(deps={}){
   function once(row){if(!busy.has(row.id))busy.set(row.id,refresh(row).finally(()=>busy.delete(row.id)));return busy.get(row.id);}
   if(!deps.db){const timer=setInterval(async()=>{try{const[rows]=await db.query("SELECT * FROM audio_remix_separations WHERE state IN ('pending','queued') ORDER BY created_at LIMIT 20");await Promise.allSettled(rows.map(once));}catch(_){}},5000);timer.unref();}
   async function completed(req){
+    if(!uuid(req.params.job))throw fail(404,'Stem not found');
     const p=await project(req.params.id,req.user.id),row=await get(req.params.job,req.user.id),kind=req.params.kind;
     if(row.project_id!==p.id||row.state!=='done'||!['vocals','instrumental'].includes(kind))throw fail(404,'Stem not found');
     const stem=parse(row.result_json)?.[kind];if(!stem||stem.file!==`${row.id}-${kind}.mp3`)throw fail(404,'Stem not found');
     return {p,row,kind,stem};
   }
   return {
+    saveReference:wrap(async(req,res)=>{
+      const {p,row,stem}=await completed({...req,params:{...req.params,kind:'vocals'}});
+      if(p.config.tracks?.source?.file!==row.source_file)throw fail(409,'The original song changed. Separate the current song before saving its voice reference.');
+      if(req.body?.consent!==true)throw fail(422,'Confirm that this is your voice or you have permission to use it as a reference.');
+      const name=typeof req.body.name==='string'?req.body.name.trim():'';
+      if(!name||name.length>80)throw fail(422,'Give the voice sample a name (up to 80 characters).');
+      const sample=await voices.importClip(req.user.id,path.join(directory,p.id,stem.file),name,req.body.start,req.body.seconds);
+      return res.status(201).json(sample);
+    }),
     file:wrap(async(req,res)=>{const {p,stem}=await completed(req);res.set('Cache-Control','private, no-store');res.set('X-Content-Type-Options','nosniff');res.type('audio/mpeg');if(req.query.download==='1')res.attachment(stem.name);return res.sendFile(path.join(directory,p.id,stem.file));}),
     use:wrap(async(req,res)=>{
       const {p,row,kind,stem}=await completed(req);

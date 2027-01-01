@@ -28,7 +28,7 @@ function createRemixArrangementController(deps={}){
     trackers.set(id,tracker);return tracker;
   }
   function graphFor(row){const settings=parse(row.config_json);return require('../utils/remixArrangementWorkflow').buildArrangementWorkflow({...settings,...(settings.voice_reference_id?{referenceAudio:`studio-voice-${row.id}.wav`}:{}),...Object.fromEntries(['vocals','backing'].map(kind=>[kind+'Audio',`studio-arrange-${row.id}-${kind}.${settings.inputs[kind].extension}`]))},row.id);}
-  const output=(row,p)=>({id:row.id,request_key:row.request_key,state:row.state,source_slot:row.source_slot,source_name:row.source_name,error:row.error||'',status:row.status||(row.state==='done'?'Your new arrangement is ready':row.state==='failed'?'Arrangement failed':'Waiting for the AI server…'),progress:row.state==='done'?100:row.progress||0,source_matches_current:p.config.tracks?.source?.file===row.source_file,settings:(({inputs,seed,...settings})=>settings)(parse(row.config_json)),result:row.result_json?Object.fromEntries(Object.keys(parse(row.result_json)).map(kind=>[kind,{url:`/api/audio/remixes/${row.project_id}/arrangement/${row.id}/${kind}`}])):null});
+  const output=(row,p)=>({id:row.id,created_at:row.created_at,submitted_at:row.submitted_at||null,checked_at:row.checked_at||null,phase:row.phase||(row.state==='pending'?'preparing':'unconfirmed'),request_key:row.request_key,state:row.state,source_slot:row.source_slot,source_name:row.source_name,error:row.error||'',status:row.status||(row.state==='done'?'Your new arrangement is ready':row.state==='failed'?'Arrangement failed':'Waiting for the AI server…'),progress:row.state==='done'?100:row.progress||0,source_matches_current:p.config.tracks?.source?.file===row.source_file,settings:(({inputs,seed,...settings})=>settings)(parse(row.config_json)),result:row.result_json?Object.fromEntries(Object.keys(parse(row.result_json)).map(kind=>[kind,{url:`/api/audio/remixes/${row.project_id}/arrangement/${row.id}/${kind}`}])):null});
   async function failed(row,message){await db.query("UPDATE audio_remix_arrangements SET state = 'failed', error = ? WHERE id = ? AND state IN ('pending','queued')",[message,row.id]);stop(row.id);return get(row.id,row.user_id);}
   async function refresh(row){
     if(!['pending','queued'].includes(row.state)){stop(row.id);return row;}
@@ -80,8 +80,8 @@ function createRemixArrangementController(deps={}){
     }
     if(history?.status?.completed)return failed(row,'Arrangement finished without both tracks. Check the arrangement nodes.');
     const queue=(await api.get('/queue')).data;
-    if((queue.queue_running||[]).some(item=>item[1]===row.id)){const progress=track(row.id)?.state()||0;return {...row,progress,status:progress?`Creating arrangement · ${progress}%`:(parse(row.config_json).mode==='cover'?'Creating a new vocal and instrumental performance…':'Creating accompaniment and mixing your original vocals…')};}
-    const position=(queue.queue_pending||[]).findIndex(item=>item[1]===row.id);if(position>=0)return {...row,status:`Queued · position ${position+1}`};
+    if((queue.queue_running||[]).some(item=>item[1]===row.id)){const progress=track(row.id)?.state()||0;return {...row,phase:'running',checked_at:new Date().toISOString(),progress,status:progress?`Creating arrangement · ${progress}%`:(parse(row.config_json).mode==='cover'?'Creating a new vocal and instrumental performance…':'Creating accompaniment and mixing your original vocals…')};}
+    const position=(queue.queue_pending||[]).findIndex(item=>item[1]===row.id);if(position>=0)return {...row,phase:'queued',checked_at:new Date().toISOString(),status:`Queued · position ${position+1}`};
     if(Date.now()-new Date(row.submitted_at||row.created_at).getTime()>120000)return failed(row,'The AI server no longer has this request. It was not resubmitted automatically. Create again to start a new request.');
     return row;
   }
@@ -108,8 +108,9 @@ function createRemixArrangementController(deps={}){
       const language=mode==='cover'?coverVoices.validateLanguage(req.body.language??p.config.arrangement?.language):'unknown';
       if(mode==='cover'&&(language==='unknown'||!p.config.lyrics?.trim()))throw fail(422,'For a cover, select the original song language and use the reviewed text in Project lyrics. Extracted text is not used until you choose Use extracted lyrics.');
       if(voice_reference_id)await voices.owned(voice_reference_id,user);
-      const brief=p.config.brief?.trim(),change=req.body.change||'balanced',cleanup=req.body.cleanup??'preserve',vocal_db=req.body.vocal_db??0,backing_db=req.body.backing_db??0,seconds=Number(source.seconds);
-      if(!brief||brief.length>3000)throw fail(422,'Save an arrangement direction first.');
+      const direction=require('../utils/remixBrief').remixBrief(p.config);
+      const brief=direction.brief,change=req.body.change||'balanced',cleanup=req.body.cleanup??'preserve',vocal_db=req.body.vocal_db??0,backing_db=req.body.backing_db??0,seconds=Number(source.seconds);
+      if(!brief||brief.length>(direction.fields.content!==undefined?6500:3000))throw fail(422,'Save an arrangement direction first.');
       if(!['preserve','remove-vocals'].includes(cleanup))throw fail(422,'Choose a supported backing cleanup option.');
       if(!['subtle','balanced','bold'].includes(change)||typeof vocal_db!=='number'||!Number.isFinite(vocal_db)||vocal_db< -18||vocal_db>6||typeof backing_db!=='number'||!Number.isFinite(backing_db)||backing_db< -24||backing_db>6||!Number.isFinite(seconds)||seconds<1||seconds>600)throw fail(422,'Choose supported arrangement settings and a song up to 10 minutes.');
       const lyricData={lyrics:coverLyrics.normalizeLyrics(p.config.lyrics),lyrics_timing:seconds<=60?'whole-clip':'estimated-lines'};
@@ -137,8 +138,8 @@ function createRemixArrangementController(deps={}){
         if(stem.source_file&&stem.source_file!==source.file)throw fail(409,'A saved stem belongs to an older source song. Separate the current song again.');
         inputs[kind]={file:stem.file,extension:stem.extension||'mp3'};
       }
-      const settings={model,mode,voice_choice,language,...(voice_reference_id?{voice_reference_id}:{}),...(mode==='cover'?lyricData:{}),brief,change,cleanup,workflow_version:8,vocal_db,backing_db,seconds,inputs};
-      const same=row=>{const old=parse(row.config_json);return (old.model||'ace-step-1.5')===model&&(old.language||'unknown')===language&&(old.voice_choice||'auto')===voice_choice&&(old.mode||'accompaniment')===mode&&(mode!=='cover'||old.lyrics===settings.lyrics)&&row.project_id===p.id&&row.source_file===source.file&&['brief','change','vocal_db','backing_db','seconds'].every(k=>old[k]===settings[k])&&(old.cleanup??'preserve')===cleanup&&['vocals','backing'].every(k=>old.inputs?.[k]?.file===inputs[k].file&&old.inputs?.[k]?.extension===inputs[k].extension);};
+      const settings={model,mode,voice_choice,language,...(voice_reference_id?{voice_reference_id}:{}),...(mode==='cover'?lyricData:{}),brief,...direction.fields,change,cleanup,workflow_version:8,vocal_db,backing_db,seconds,inputs};
+      const same=row=>{const old=parse(row.config_json);return (old.model||'ace-step-1.5')===model&&(old.language||'unknown')===language&&(old.voice_choice||'auto')===voice_choice&&(old.mode||'accompaniment')===mode&&(mode!=='cover'||old.lyrics===settings.lyrics)&&row.project_id===p.id&&row.source_file===source.file&&['brief','change','vocal_db','backing_db','seconds'].every(k=>old[k]===settings[k])&&(old.cleanup??'preserve')===cleanup&&['style_prompt','content','style_id','instrument_mode','instruments'].every(k=>JSON.stringify(old[k])===JSON.stringify(settings[k]))&&['vocals','backing'].every(k=>old.inputs?.[k]?.file===inputs[k].file&&old.inputs?.[k]?.extension===inputs[k].extension);};
       const [[prior]]=await db.query('SELECT * FROM audio_remix_arrangements WHERE user_id = ? AND request_key = ?',[user,key]);
       if(prior){if(!same(prior))throw fail(409,'This request ID belongs to another arrangement.');return res.json({arrangement:output(prior,p)});}
       const nodes=(await api.get('/object_info')).data;

@@ -4,7 +4,7 @@ const definitions = [
   { id: 'ace-step-1.5', name: 'ACE-Step 1.5 Turbo', kinds: ['song', 'instrumental'], max_seconds: 600 },
   { id: 'stable-audio-open', name: 'Stable Audio Open 1.0', kinds: ['effect', 'ambience'], max_seconds: 47 }
 ];
-const languages = ['en', 'vi', 'es', 'fr', 'de', 'it', 'pt', 'ja', 'ko', 'zh', 'hi', 'ar', 'unknown'];
+const languages = [...Object.keys(require('./audioLanguages').audioLanguages), 'unknown'];
 const keys = ['C major','D major','E major','F major','G major','A major','B major','C minor','D minor','E minor','F minor','G minor','A minor','B minor'];
 function installedAudioModels(nodes) {
   const has = (...names) => names.every(name => nodes[name]);
@@ -23,6 +23,7 @@ function installedAudioModels(nodes) {
 function buildAudioWorkflow(settings, id) {
   const { prompt, lyrics, seconds, seed, kind, bpm, language, key } = settings;
   const voice = require('./vocalStyle').vocalInstructions(settings);
+  const songPrompt = settings.duration_mode === 'auto' ? `${prompt}\nSing every supplied lyric line in order, including repeated sections. Pace the singing across the requested duration; do not skip lines or end before the lyrics are complete.` : prompt;
   const node = (class_type, inputs) => ({ class_type, inputs });
   if (!/^[a-f0-9-]{36}$/i.test(id)) throw new Error('Invalid audio job ID');
   let graph;
@@ -31,7 +32,7 @@ function buildAudioWorkflow(settings, id) {
       '1': node('UNETLoader', { unet_name: 'acestep_v1.5_turbo.safetensors', weight_dtype: 'default' }),
       '2': node('DualCLIPLoader', { clip_name1: 'qwen_0.6b_ace15.safetensors', clip_name2: 'qwen_1.7b_ace15.safetensors', type: 'ace', device: 'default' }),
       '3': node('VAELoader', { vae_name: 'ace_1.5_vae.safetensors' }),
-      '4': node('TextEncodeAceStepAudio1.5', { clip: ['2',0], tags: kind === 'instrumental' ? `${prompt}, instrumental, no vocals` : voice ? `${prompt}\nVocal style: ${voice}.` : prompt,
+      '4': node('TextEncodeAceStepAudio1.5', { clip: ['2',0], tags: kind === 'instrumental' ? `${prompt}, instrumental, no vocals` : voice ? `${songPrompt}\nVocal style: ${voice}.` : songPrompt,
         lyrics: kind === 'instrumental' ? '[Instrumental]' : lyrics, seed, bpm, duration: seconds, timesignature: '4', language: kind === 'instrumental' ? 'unknown' : language,
         keyscale: key, generate_audio_codes: true, cfg_scale: 2, temperature: 0.85, top_p: 0.9, top_k: 0, min_p: 0 }),
       '5': node('ConditioningZeroOut', { conditioning: ['4',0] }),

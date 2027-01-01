@@ -26,6 +26,7 @@ router.get('/remixes/:id/separation',separation.status);
 router.post('/remixes/:id/separation',separation.start);
 router.get('/remixes/:id/separation/:job/:kind',separation.file);
 router.post('/remixes/:id/separation/:job/:kind/use',separation.use);
+router.post('/remixes/:id/separation/:job/voice-reference',separation.saveReference);
 router.get('/remixes/:id/transcription',transcription.status);
 router.post('/remixes/:id/transcription',transcription.start);
 router.get('/remixes',remixes.list);

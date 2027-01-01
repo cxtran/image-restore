@@ -7,11 +7,13 @@ function buildGenerationWorkflow({ prompt, negative_prompt = '', width, height, 
   // Guidance-one models do not subtract negative conditioning. Include the
   // user's exclusions in their instruction too, without changing model tuning.
   if (negative_prompt && (model === 'klein' || (model === 'qwen' && referenceImage) || definition.cfg === 1)) prompt = `${prompt}\n\nAvoid the following: ${negative_prompt}`;
-  if (!['klein', 'qwen'].includes(model)) return buildAdditionalWorkflow({ prompt, negative_prompt, width, height, seed, referenceImage }, id, definition);
+  const klein=definition.family==='klein',qwen=definition.family==='qwen';
+  const finishKlein=graph=>{graph['3'].inputs.unet_name=definition.unet||'flux-2-klein-4b.safetensors';graph['13'].inputs.steps=definition.steps||4;graph['14'].inputs.cfg=definition.cfg||1;return graph;};
+  if (!klein && !qwen) return buildAdditionalWorkflow({ prompt, negative_prompt, width, height, seed, referenceImage }, id, definition);
   if (referenceImage) {
-    if (!['klein', 'qwen'].includes(model)) throw new Error('Unsupported generation model');
-    const graph = buildWorkflow(referenceImage, { model, effectivePrompt: prompt, negativePrompt: negative_prompt, seed, megapixels: width * height / 1000000 });
-    if (model === 'qwen') {
+    if (!klein && !qwen) throw new Error('Unsupported generation model');
+    const graph = buildWorkflow(referenceImage, { model:klein?'klein':'qwen', effectivePrompt: prompt, negativePrompt: negative_prompt, seed, megapixels: width * height / 1000000 });
+    if (qwen) {
       graph['22'] = { class_type: 'EmptySD3LatentImage', inputs: { width, height, batch_size: 1 } };
       graph['12'].inputs.latent_image = ['22', 0];
     } else {
@@ -19,10 +21,10 @@ function buildGenerationWorkflow({ prompt, negative_prompt = '', width, height, 
       graph['13'].inputs = { steps: 4, width, height };
     }
     graph['19'].inputs.filename_prefix = `Photo-Studio/generated-${id}`;
-    return graph;
+    return klein?finishKlein(graph):graph;
   }
-  if (model === 'qwen') return buildQwenGenerationWorkflow({ prompt, negative_prompt, width, height, seed, steps:definition.steps, cfg:definition.cfg }, id);
-  if (model !== 'klein') throw new Error('Unsupported generation model');
+  if (qwen) return buildQwenGenerationWorkflow({ prompt, negative_prompt, width, height, seed, steps:definition.steps, cfg:definition.cfg }, id);
+  if (!klein) throw new Error('Unsupported generation model');
   const graph = buildWorkflow('', { model: 'klein', effectivePrompt: prompt, negativePrompt: negative_prompt, seed });
   // Klein supports text-only generation using the same model and encoder.
   // Start with empty latents and plain text conditioning, without a source photo.
@@ -32,7 +34,7 @@ function buildGenerationWorkflow({ prompt, negative_prompt = '', width, height, 
   graph['14'].inputs.positive = ['6', 0];
   graph['14'].inputs.negative = ['7', 0];
   graph['19'].inputs.filename_prefix = `Photo-Studio/generated-${id}`;
-  return graph;
+  return finishKlein(graph);
 }
 function buildAdditionalWorkflow({ prompt, negative_prompt, width, height, seed, referenceImage }, id, definition) {
   const node = (class_type, inputs) => ({ class_type, inputs });
@@ -44,9 +46,9 @@ function buildAdditionalWorkflow({ prompt, negative_prompt, width, height, seed,
     '3': checkpoint ? node('CheckpointLoaderSimple', { ckpt_name: definition.checkpoint }) : node('UNETLoader', { unet_name: definition.unet, weight_dtype: 'default' }),
     '6': node('CLIPTextEncode', { text: prompt, clip }),
     '7': node('CLIPTextEncode', { text: negative_prompt, clip }),
-    '12': node(checkpoint ? 'EmptyLatentImage' : 'EmptySD3LatentImage', { width, height, batch_size: 1 }),
+    '12': node(checkpoint && definition.family!=='sd3' ? 'EmptyLatentImage' : 'EmptySD3LatentImage', { width, height, batch_size: 1 }),
     '17': node('KSampler', { model: ['3', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['12', 0], seed,
-      steps: definition.steps, cfg: definition.cfg, sampler_name: definition.sampler || (checkpoint ? 'dpmpp_2m' : 'euler'), scheduler: checkpoint ? 'karras' : 'simple', denoise: referenceImage ? 0.65 : 1 }),
+      steps: definition.steps, cfg: definition.cfg, sampler_name: definition.sampler || (checkpoint ? 'dpmpp_2m' : 'euler'), scheduler: definition.scheduler || (checkpoint ? 'karras' : 'simple'), denoise: referenceImage ? 0.65 : 1 }),
     '18': node('VAEDecode', { samples: ['17', 0], vae }),
     '19': node('SaveImage', { images: ['18', 0], filename_prefix: `Photo-Studio/generated-${id}` })
   };

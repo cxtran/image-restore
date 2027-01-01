@@ -12,7 +12,7 @@ function createVoiceReferences(deps={}) {
     if(!row)throw Object.assign(new Error('Voice reference not found'),{status:404});
     return {...row,file:file(id)};
   }
-  return {owned,
+  const store={owned,
     async list(user){const [rows]=await db.query('SELECT id, name, seconds, created_at FROM audio_voice_references WHERE user_id = ? ORDER BY created_at DESC LIMIT 20',[user]);return rows.map(row=>({...row,url:`/api/audio/voices/${row.id}/file`}));},
     async upload(user,input,name){
       const head=input.subarray(0,12);
@@ -31,6 +31,20 @@ function createVoiceReferences(deps={}) {
         return {id,name,seconds,url:`/api/audio/voices/${id}/file`};
       }catch(error){await fs.unlink(target).catch(()=>{});throw error;}finally{await fs.unlink(source).catch(()=>{});}
     },
+    async importClip(user,source,name,start,seconds){
+      const invalid=message=>Object.assign(new Error(message),{status:422});
+      if(typeof name!=='string'||!name.trim()||name.trim().length>80)throw invalid('Give the voice sample a name (up to 80 characters).');
+      if(typeof start!=='number'||!Number.isFinite(start)||start<0||typeof seconds!=='number'||!Number.isFinite(seconds)||seconds<3||seconds>60||start+seconds>600)throw invalid('Choose a start time and a clip between 3 and 60 seconds within the song.');
+      let meta;try{meta=JSON.parse((await run(process.env.FFPROBE_BIN||'ffprobe',['-v','error','-protocol_whitelist','file,pipe','-show_entries','format=duration:stream=codec_type','-of','json',source],{windowsHide:true,timeout:15000,maxBuffer:1024*1024})).stdout);}catch(_){throw invalid('The separated vocals could not be read. Separate this song again.');}
+      const duration=Number(meta.format?.duration);
+      if(!meta.streams?.some(stream=>stream.codec_type==='audio')||!Number.isFinite(duration)||start+seconds>duration+.01)throw invalid('The selected clip extends past the separated vocals. Choose an earlier start or shorter clip.');
+      await fs.mkdir(directory,{recursive:true});const clip=path.join(directory,`${crypto.randomUUID()}.clip.wav`);
+      try{
+        await run(process.env.FFMPEG_BIN||'ffmpeg',['-nostdin','-v','error','-protocol_whitelist','file,pipe','-i',source,'-ss',String(start),'-t',String(seconds),'-map','0:a:0','-vn','-ar','48000','-ac','2','-c:a','pcm_s16le','-y',clip],{windowsHide:true,timeout:45000,maxBuffer:1024*1024});
+        if((await fs.stat(clip)).size>25*1024*1024)throw invalid('The selected voice sample is too large. Choose a shorter clip.');
+        return await store.upload(user,await fs.readFile(clip),name.trim());
+      }finally{await fs.unlink(clip).catch(()=>{});}
+    },
     async remove(id,user){
       const row=await owned(id,user);
       const [[busy]]=await db.query("SELECT COUNT(*) AS count FROM (SELECT id FROM audio_generations WHERE user_id = ? AND state IN ('pending','queued') AND JSON_UNQUOTE(JSON_EXTRACT(config_json,'$.voice_reference_id')) = ? UNION ALL SELECT id FROM audio_remix_arrangements WHERE user_id = ? AND state IN ('pending','queued') AND JSON_UNQUOTE(JSON_EXTRACT(config_json,'$.voice_reference_id')) = ?) AS active_voice_jobs",[user,id,user,id]);
@@ -46,5 +60,6 @@ function createVoiceReferences(deps={}) {
       return name;
     }
   };
+  return store;
 }
 module.exports={createVoiceReferences};

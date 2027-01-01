@@ -12,8 +12,9 @@ function createRemixController(deps={}){
   const wrap=fn=>async(req,res)=>{try{return await fn(req,res);}catch(error){if(!res.headersSent)res.status(error.status||503).json({message:error.status?error.message:'Remix workspace is temporarily unavailable.'});}};
   async function owned(id,user){if(!uuid(id))throw fail(404,'Project not found');const [[row]]=await db.query('SELECT * FROM audio_remix_projects WHERE id = ? AND user_id = ?',[id,user]);if(!row)throw fail(404,'Project not found');return row;}
   function settings(body={}){
-    const name=typeof body.name==='string'?body.name.trim():'',brief=typeof body.brief==='string'?body.brief.trim():'',lyrics=typeof body.lyrics==='string'?body.lyrics:'';
-    if(!name||name.length>120||brief.length>3000||lyrics.length>30000)throw fail(422,'Use a project name up to 120 characters, arrangement brief up to 3,000, and lyrics up to 30,000.');
+    const direction=require('../utils/remixBrief').remixBrief(body);
+    const name=typeof body.name==='string'?body.name.trim():'',brief=direction.brief,lyrics=typeof body.lyrics==='string'?body.lyrics:'';
+    if(!name||name.length>120||brief.length>(direction.fields.content!==undefined?6500:3000)||lyrics.length>30000)throw fail(422,'Use a project name up to 120 characters, content/direction up to 3,000, style up to 2,000, and lyrics up to 30,000.');
     const arrangement=body.arrangement||{change:'balanced',vocal_db:0,backing_db:0};
     const model=require('../utils/aceStepModels').modelFor(arrangement.model).id;
     const voice_choice=coverVoices.validate(arrangement.voice_choice),language=coverVoices.validateLanguage(arrangement.language);
@@ -22,7 +23,7 @@ function createRemixController(deps={}){
     const cleanup=arrangement.cleanup??'preserve';
     if(!['preserve','remove-vocals'].includes(cleanup))throw fail(422,'Choose a supported backing cleanup option.');
     if(!['subtle','balanced','bold'].includes(arrangement.change)||!Number.isFinite(arrangement.vocal_db)||arrangement.vocal_db< -18||arrangement.vocal_db>6||!Number.isFinite(arrangement.backing_db)||arrangement.backing_db< -24||arrangement.backing_db>6)throw fail(422,'Choose supported arrangement settings.');
-    return {name,brief,lyrics,preserve_melody:true,preserve_lyrics:true,arrangement:{model,mode,voice_choice,language,change:arrangement.change,cleanup,cleanup_version:2,mix_version:2,vocal_db:arrangement.vocal_db,backing_db:arrangement.backing_db}};
+    return {name,brief,...direction.fields,lyrics,preserve_melody:true,preserve_lyrics:true,arrangement:{model,mode,voice_choice,language,change:arrangement.change,cleanup,cleanup_version:2,mix_version:2,vocal_db:arrangement.vocal_db,backing_db:arrangement.backing_db}};
   }
   async function validateReference(s,user){const id=coverVoices.referenceId(s.arrangement.voice_choice);if(s.arrangement.mode==='cover'&&id)await voices.owned(id,user);}
   return {

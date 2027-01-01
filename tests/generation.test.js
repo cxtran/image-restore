@@ -8,6 +8,8 @@ const sharp = require('sharp');
 const { buildGenerationWorkflow } = require('../utils/generationWorkflow');
 const { createGenerationController } = require('../controllers/generationController');
 const generationModels = require('../public/generation-models');
+const nodeSchemas=require('./fixtures/generation-object-info.json');
+const schemaReply=url=>({data:{[url.split('/').pop()]:nodeSchemas[url.split('/').pop()]}});
 
 test('text-to-image workflow has no uploaded image or restoration guidance', () => {
   const graph = buildGenerationWorkflow({ prompt: 'A lake at sunrise', width: 1280, height: 720, seed: 123 }, 'job');
@@ -86,10 +88,13 @@ test('model inventory filters out incomplete models and caches its server check'
   const controller = createGenerationController({ db: {}, client: { get: async url => {
     calls++;
     const type = url.split('/').pop();
-    return { data: { [type]: { input: { required: type === 'CheckpointLoaderSimple' ? { ckpt_name: [['sd_xl_base_1.0.safetensors']] } : {} } } } };
+    const schema=structuredClone(nodeSchemas[type]);
+    if(type==='UNETLoader')schema.input.required.unet_name[0]=['qwen_image_fp8_e4m3fn.safetensors'];
+    if(type==='CheckpointLoaderSimple')schema.input.required.ckpt_name[0]=['sd3.5_large_fp8_scaled.safetensors'];
+    return {data:{[type]:schema}};
   } } });
   const first = response(); await controller.models({}, first);
-  assert.deepEqual(first.body.map(model => model.id), ['sdxl']);
+  assert.deepEqual(first.body.map(model => model.id), ['qwen-quality','qwen']);
   const requestCount = calls;
   const second = response(); await controller.models({}, second);
   assert.equal(calls, requestCount);
@@ -119,7 +124,7 @@ test('generation saves a new original and version once, preserves ownership, and
   }) };
   const controller = createGenerationController({ db, uploads, client: {
     post: async (_url, body) => { submissions++; assert.equal(body.prompt['3'].inputs.unet_name, 'qwen_image_fp8_e4m3fn.safetensors'); assert.equal(body.prompt['7'].inputs.text, 'blur, watermarks'); return { data: {} }; },
-    get: async url => url === '/view' ? { data: bytes } : { data: { [url.split('/').pop()]: { outputs: { '19': { images: [{ filename: 'result.png' }] } }, status: { completed: true } } } }
+    get: async url => url.startsWith('/object_info/')?schemaReply(url):url === '/view' ? { data: bytes } : { data: { [url.split('/').pop()]: { outputs: { '19': { images: [{ filename: 'result.png' }] } }, status: { completed: true } } } }
   } });
   const body = { prompt: 'A lake at sunrise', negative_prompt: '  blur, watermarks  ', model: 'qwen', aspect_ratio: '4:3', request_key: crypto.randomUUID(), batch_id: crypto.randomUUID(), batch_index: 2 };
   const start = response(); await controller.start({ user: { id: 9 }, body }, start);
@@ -237,7 +242,7 @@ test('reference generation only uploads an owned photo and records its source', 
   const controller = createGenerationController({ db, ownedImages: { get: async (user, image, version) => {
     assert.deepEqual([user, image, version], [9, 42, 'original']);
     return { bytes, name: 'source.png' };
-  } }, client: { post: async (url, body) => {
+  } }, client: { get:async url=>schemaReply(url),post: async (url, body) => {
     if (url === '/upload/image') return { data: { name: 'remote-reference.png' } };
     submitted = body.prompt; return { data: {} };
   } } });
@@ -246,7 +251,7 @@ test('reference generation only uploads an owned photo and records its source', 
   assert.equal(res.code, 202); assert.equal(res.body.reference_image_id, 42);
   assert.equal(res.body.reference_path, '/uploads/source.png');
   assert.equal(submitted['1'].inputs.image, 'remote-reference.png');
-  const denied = createGenerationController({ db, ownedImages: { get: async () => { throw Object.assign(Error('Photo not found'), { status: 404 }); } }, client: { post: async () => { throw Error('Must not upload inaccessible photos'); } } });
+  const denied = createGenerationController({ db, ownedImages: { get: async () => { throw Object.assign(Error('Photo not found'), { status: 404 }); } }, client: { get:async url=>schemaReply(url),post: async () => { throw Error('Must not upload inaccessible photos'); } } });
   const other = response(); await denied.start(req, other);
   assert.equal(other.code, 404);
 });

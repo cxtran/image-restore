@@ -117,18 +117,15 @@ function createGenerationController(deps = {}) {
     }, 5000);
     worker.unref();
   }
+  async function models(){
+    if(availableModels&&Date.now()<modelCacheUntil)return availableModels;
+    const {generationInventoryGraphs,installedGenerationModels}=require('../utils/generationModelInventory');
+    const types=[...new Set(generationInventoryGraphs().flatMap(({graph})=>Object.values(graph).map(n=>n.class_type)))];
+    const entries=await Promise.all(types.map(async type=>[type,(await api.get(`/object_info/${type}`)).data[type]]));
+    availableModels=installedGenerationModels(Object.fromEntries(entries));modelCacheUntil=Date.now()+60000;return availableModels;
+  }
   const controller = {
-    models: wrap(async (_req, res) => {
-      if (availableModels && Date.now() < modelCacheUntil) return res.json(availableModels);
-      const graphs = generationModels.map(model => ({ model, graph: buildGenerationWorkflow({ prompt: 'Model check', model: model.id, width: 512, height: 512, seed: 1 }, 'check') }));
-      const fileFields = ['unet_name', 'ckpt_name', 'clip_name', 'clip_name1', 'clip_name2', 'vae_name', 'lora_name'];
-      const loaders = [...new Set(graphs.flatMap(({ graph }) => Object.values(graph).filter(node => fileFields.some(field => field in node.inputs)).map(node => node.class_type)))];
-      const inventory = new Map(await Promise.all(loaders.map(async loader => [loader, (await api.get(`/object_info/${loader}`)).data[loader]])));
-      availableModels = graphs.filter(({ graph }) => Object.values(graph).every(node => fileFields.every(field => !(field in node.inputs) || inventory.get(node.class_type)?.input?.required?.[field]?.[0]?.includes(node.inputs[field]))))
-        .map(({ model }) => ({ id: model.id, name: model.name, group: model.group, description: model.description }));
-      modelCacheUntil = Date.now() + 60000;
-      return res.json(availableModels);
-    }),
+    models: wrap(async (_req, res) => res.json(await models())),
     list: wrap(async (req, res) => {
       const [rows] = await db.query("SELECT * FROM image_generations WHERE user_id = ? AND (state <> 'saved' OR image_id IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM images i WHERE i.id = image_generations.image_id AND i.deleted_at IS NOT NULL) ORDER BY created_at DESC LIMIT 100", [req.user.id]);
       return res.json(rows.map(response));
@@ -147,17 +144,21 @@ function createGenerationController(deps = {}) {
       if (!definition) throw fail(400, 'Choose a supported image generation model.');
       const batchId = String(req.body?.batch_id || requestKey);
       const batchIndex = Number(req.body?.batch_index ?? 0);
-      const sizes = model === 'qwen' && referenceId === null ? definition.sizes : definition.family === 'sd15' ? { '1:1': [512, 512], '4:3': [640, 480], '3:4': [480, 640], '16:9': [768, 432], '9:16': [432, 768] } :
+      const sizes = definition.family === 'qwen' && referenceId === null ? definition.sizes : definition.family === 'sd15' ? { '1:1': [512, 512], '4:3': [640, 480], '3:4': [480, 640], '16:9': [768, 432], '9:16': [432, 768] } :
         { '1:1': [1024, 1024], '4:3': [1152, 864], '3:4': [864, 1152], '16:9': [1280, 720], '9:16': [720, 1280] };
       if (!prompt || prompt.length > 2000 || !Object.hasOwn(sizes, ratio) || !/^[a-f0-9-]{36}$/i.test(requestKey)) throw fail(400, 'Enter a prompt (up to 2000 characters) and choose a supported aspect ratio.');
       if (!/^[a-f0-9-]{36}$/i.test(batchId) || !Number.isInteger(batchIndex) || batchIndex < 0 || batchIndex > 3) throw fail(400, 'Invalid generation group.');
       const [existing] = await db.query('SELECT * FROM image_generations WHERE user_id = ? AND request_key = ?', [req.user.id, requestKey]);
       if (existing[0]) return res.json(response(existing[0]));
+      if(definition.retired)throw fail(400,'This model has been removed from Create Image. Choose a current model.');
+      const available=(await models()).find(item=>item.id===model);
+      if(!available)throw fail(400,'This image model or its workflow dependencies are unavailable on the AI server.');
+      if(referenceId!==null&&!available.supports_reference)throw fail(400,'This model supports text prompts only. Choose Klein or Qwen for reference-photo editing.');
       const [[pending]] = await db.query("SELECT COUNT(*) AS count FROM image_generations WHERE user_id = ? AND state = 'queued' AND created_at > NOW() - INTERVAL 1 DAY", [req.user.id]);
       if (Number(pending.count) >= 4) throw fail(429, 'Wait for your current images to finish before generating more.');
       const id = crypto.randomUUID(), [width, height] = sizes[ratio];
       const settings = { prompt, negative_prompt, aspect_ratio: ratio, width, height, seed: crypto.randomInt(0, 2147483647), model, batch_id: batchId, batch_index: batchIndex };
-      if (model === 'qwen') settings.sampling_profile = referenceId === null ? 'qwen-balanced-20' : 'qwen-edit-lightning-4';
+      if (definition.family === 'qwen') settings.sampling_profile = referenceId === null ? (model==='qwen-quality'?'qwen-full-50':'qwen-balanced-20') : 'qwen-edit-lightning-4';
       let referenceImage;
       if (referenceId !== null) {
         const source = await ownedImages.get(req.user.id, referenceId, 'original');

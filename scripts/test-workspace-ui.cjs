@@ -22,7 +22,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
       const file=path.join(__dirname,'../public',url.pathname.slice(1));
       return fs.existsSync(file)&&fs.statSync(file).isFile()?route.fulfill({path:file}):route.fulfill({status:404,body:''});
     });
-    const expected=['/generate.html','/photo-tools.html','/video.html','/library.html','/slideshow.html','/audio.html','/shared-images.html','/admin.html'];
+    const expected=['/generate.html','/photo-tools.html','/audio.html','/remix.html#brief','/remix.html#karaoke','/video.html','/music-video.html','/slideshow.html','/library.html','/audio.html#collection','/shared-images.html','/admin.html'];
     for(const name of ['library','generate','photo-tools','video','slideshow','audio','shared-images','admin','login']){
       await page.goto(`http://studio.test/${name}.html`);
       await page.locator('.workspace-search').waitFor();

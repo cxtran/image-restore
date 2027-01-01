@@ -1,6 +1,6 @@
 /* Shared choices for the Cover UI, saved projects and generation jobs. */
 ((root,factory)=>{if(typeof module==='object'&&module.exports)module.exports=factory();else root.PhotokiaCoverVoices=factory();})(typeof window==='undefined'?globalThis:window,()=>{
-  const languages=Object.freeze({unknown:'Follow source (unspecified)',vi:'Vietnamese',en:'English',es:'Spanish',fr:'French',de:'German',it:'Italian',pt:'Portuguese',ja:'Japanese',ko:'Korean',zh:'Chinese',hi:'Hindi',ar:'Arabic'});
+  const languages=Object.freeze({unknown:'Follow source (unspecified)',vi:'Vietnamese',en:'English',es:'Spanish',fr:'French',de:'German',it:'Italian',pt:'Portuguese',ja:'Japanese',ko:'Korean',zh:'Mandarin Chinese',hi:'Hindi',ar:'Arabic'});
   function validateLanguage(value='unknown'){if(typeof value!=='string'||!Object.hasOwn(languages,value))throw Object.assign(new Error('Choose a supported original song language.'),{status:422});return value;}
   const presets=Object.freeze([
     {id:'warm-alto',name:'Warm alto',description:'Warm female alto, rounded tone, intimate and expressive singing'},

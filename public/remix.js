@@ -8,7 +8,16 @@
   let separation=null,separating=false,separationTimer,separationLoading=false,uncertainSeparation=null;
   let arrangement=null,arranging=false,arrangementTimer,arrangementLoading=false,uncertainArrangement=null;
   let previousTemplateBrief=null,lastTemplatePrompt=null;
+  let arrangementElapsedTimer,arrangementConfirmation=null;
+  const instruments=window.PhotokiaAudioInstruments,musical=window.PhotokiaMusicSettings;
+  const chosenInstruments=()=>[...document.querySelectorAll('#remixInstrumentChoices input:checked')].map(input=>input.value);
+  for(const group of instruments.groups){
+    const fieldset=document.createElement('fieldset');fieldset.className='remix-instrument-group';const legend=document.createElement('legend');legend.textContent=group.name;fieldset.append(legend);
+    for(const [value,name]of group.items){const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.name='remixInstrument';input.value=value;label.append(input,document.createTextNode(name));fieldset.append(label);}
+    el('remixInstrumentChoices').append(fieldset);
+  }
   let voiceSamples=[],voicesLoading=false,uploadingSlot=null,karaokeBusy=false,karaokeDirty=false;
+  let vocalReferenceContext=null,savingVocalReference=false;
   const trackMessages=new Map();
   const coverVoices=window.PhotokiaCoverVoices;
   let previousLyricsLanguage=null;
@@ -20,14 +29,14 @@
   }
   for(const [code,name]of Object.entries(coverVoices.languages))el('remixCoverLanguage').add(new Option(name,code));
   const arrangementTemplates=window.PhotokiaMusicTemplates.styles;
-  const templateDirection=template=>el('remixArrangementMode').value==='cover'?window.PhotokiaMusicTemplates.songPrompt(template)+" Follow the uploaded song's melody and structure.":window.PhotokiaMusicTemplates.arrangementPrompt(template);
+  const templateDirection=template=>template.prompt;
   const slots={source:['Original song','The full song. Upload now or come back later.'],vocals:['Original vocals · optional','An isolated vocal performance, if you already have it.'],melody:['Melody stem · optional','The existing instrumental melody you want to retain.'],backing:['Backing track · optional','An existing accompaniment or arrangement reference.']};
   const emitProject=()=>document.dispatchEvent(new CustomEvent('song-project-change',{detail:current}));
   document.addEventListener('song-project-request',emitProject);
   document.addEventListener('song-karaoke-state',event=>{if(event.detail.project_id!==current?.id)return;const changed=karaokeBusy!==event.detail.active||karaokeDirty!==event.detail.dirty;karaokeBusy=event.detail.active;karaokeDirty=event.detail.dirty;if(changed)sync();});
   const status=(message,error=false)=>{el('remixStatus').textContent=message;el('remixStatus').dataset.error=String(error);};
   async function api(url,options={}){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);try{const res=await fetch(url,{credentials:'include',cache:'no-store',...options,signal:controller.signal});const data=await res.json();if(!res.ok)throw Object.assign(new Error(data.message||'Workspace unavailable.'),{status:res.status});return data;}catch(error){if(controller.signal.aborted)throw new Error('The request timed out. Refresh the project list to check whether it finished.');throw error;}finally{clearTimeout(timer);}}
-  const payload=()=>({workspace:projectWorkspace,name:el('remixName').value.trim(),brief:el('remixBrief').value.trim(),lyrics:el('remixLyrics').value,preserve_lyrics:true,arrangement:arrangementSettings()});
+  const payload=()=>({workspace:projectWorkspace,name:el('remixName').value.trim(),brief:musical.compose(el('remixStylePrompt').value,el('remixBrief').value,el('remixInstrumentMode').value,chosenInstruments()),style_prompt:el('remixStylePrompt').value.trim(),content:el('remixBrief').value.trim(),style_id:el('remixArrangementTemplate').value,instrument_mode:el('remixInstrumentMode').value,instruments:chosenInstruments(),lyrics:el('remixLyrics').value,preserve_lyrics:true,arrangement:arrangementSettings()});
   const json=(url,method,body)=>api(url,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   function sync(){
     window.PhotokiaActivity?.set('song-save',{active:busy,label:uploadingSlot?'Uploading '+uploadingSlot+' audio':'Saving song project',percent:null});
@@ -43,6 +52,15 @@
     const stemsReady=current?.tracks?.vocals&&current?.tracks?.backing||separation?.state==='done'&&separation.source_matches_current;
     el('remixArrange').disabled=busy||!ready||arranging||!current?.tracks?.source||(el('remixArrangementMode').value!=='cover'&&!stemsReady);el('remixArrange').textContent=arranging?'Creating your version…':el('remixArrangementMode').value==='cover'?'Create cover':'Create arrangement';
     for(const id of ['remixArrangementModel','remixCoverLanguage','remixVoiceChoice','remixArrangementMode','remixArrangementChange','remixArrangementCleanup','remixArrangementVocalDb','remixArrangementBackingDb'])el(id).disabled=busy||!ready||arranging;
+    const customInstruments=el('remixInstrumentMode').value==='custom',instrumentCount=chosenInstruments().length;
+    const invalidInstruments=customInstruments&&(instrumentCount===0||instrumentCount>8);
+    el('remixInstrumentMode').setCustomValidity(invalidInstruments?'Choose 1–8 instruments or Follow style.':'');
+    el('remixInstrumentMode').disabled=busy||!ready||arranging;el('remixStylePrompt').disabled=busy||!ready||arranging;el('remixInstrumentChoices').hidden=!customInstruments;
+    el('remixInstrumentSummary').textContent=customInstruments?`${instrumentCount} selected`:'Follow style';
+    for(const input of el('remixInstrumentChoices').querySelectorAll('input'))input.disabled=busy||!ready||arranging||!customInstruments||(instrumentCount>=8&&!input.checked);
+    if(invalidInstruments)el('remixArrange').disabled=true;
+    const sourceSeconds=Number(current?.tracks?.source?.seconds);
+    el('remixSourceSettings').textContent=Number.isFinite(sourceSeconds)&&sourceSeconds>0?`Source length: ${Math.floor(Math.round(sourceSeconds)/60)}:${String(Math.round(sourceSeconds)%60).padStart(2,'0')} · Tempo: follow source · Key: follow source`:'Upload a song to use its duration, tempo and key.';
     const selectedEngine=el('remixArrangementModel').value,engine=arrangementModels?.find(model=>model.id===selectedEngine);
     el('remixArrangementModelRefresh').disabled=busy||!ready||arranging||arrangementModelsLoading;
     el('remixArrangementModelHelp').textContent=arrangementModelsLoading?'Checking installed cover engines…':arrangementModelsError?'Could not refresh cover engines. Try Refresh engines before selecting an XL model.':engine?engine.description:arrangementModels?'This saved engine is unavailable. Choose an installed engine or refresh after installation.':'Checking installed cover engines…';
@@ -65,8 +83,10 @@
     el('remixArrangementVocalDb').closest('details').hidden=cover;
     const template=arrangementTemplates.find(item=>item.id===el('remixArrangementTemplate').value);
     el('remixArrangementTemplate').disabled=busy||!ready||arranging;
-    el('remixTemplatePreview').textContent=template?(template.hint+(template.id==='bolero'?' For a clearer style change, choose Bold; chord and phrasing drift are more likely.':'')):'';el('remixTemplatePreview').hidden=!template;
+    el('remixTemplatePreview').textContent=template?(template.hint.replace('Suggests 70 BPM in Automatic mode; manual tempo overrides are preserved.','Source tempo is retained for covers and arrangements.')+(template.id==='bolero'?' For a clearer style change, choose Bold; chord and phrasing drift are more likely.':'')):'';el('remixTemplatePreview').hidden=!template;
     el('remixUndoTemplate').hidden=previousTemplateBrief===null;el('remixUndoTemplate').disabled=busy||!ready||arranging;
+    el('remixSaveVocalReference').disabled=busy||!ready||voicesLoading||arranging||separating||separation?.state!=='done'||!separation?.source_matches_current||Number(current?.tracks?.source?.seconds)<3;
+    el('remixSaveVocalReference').title=Number(current?.tracks?.source?.seconds)<3?'Voice references need at least 3 seconds of audio.':'Save a 3–60 second excerpt to your voice library.';
     el('remixSeparate').disabled=busy||!ready||separating||!current?.tracks?.source;
     el('remixSeparate').textContent=separating?'Separating audio...':'Separate vocals';
     for(const id of ['remixUseVocals','remixUseInstrumental'])el(id).disabled=busy||transcribing||separating||arranging||karaokeBusy||separation?.state!=='done'||!separation?.source_matches_current;
@@ -100,7 +120,7 @@
     el('remixReadiness').textContent=!current?.tracks?.source?(current?'Project saved. Upload a song to use these tools.':'Name and save your project to get started.'):`Source ready${count?` · ${count} saved stem${count===1?'':'s'}`:''}. Choose a tool to continue.`;
   }
   function resetTranscription(){transcriptionContext++;transcriptionRequest++;transcriptionLoading=false;clearTimeout(transcriptionTimer);transcription=null;transcribing=false;uncertainExtraction=null;previousLyrics=null;previousLyricsLanguage=null;}
-  function select(project){resetTranscription();el('remixTranscriptionSource').value='auto';const language=project?.arrangement?.language;el('remixTranscriptionLanguage').value=el('remixTranscriptionModel').value==='vietlyrics-large-v2'?'vi':Array.from(el('remixTranscriptionLanguage').options).some(option=>option.value===language)?language:'auto';el('remixArrangementModel').value=project?.arrangement?.model||'ace-step-1.5';karaokeBusy=false;karaokeDirty=false;previousLyricsLanguage=null;el('remixCoverLanguage').value=project?.arrangement?.language||'unknown';trackMessages.clear();renderVoiceChoices(project?.arrangement?.voice_choice||'auto');el('remixArrangementMode').value=project?.arrangement?.mode||(project?'accompaniment':'cover');previousTemplateBrief=null;lastTemplatePrompt=null;el('remixArrangementTemplate').value=arrangementTemplates.find(item=>templateDirection(item)===project?.brief)?.id||'';clearTimeout(arrangementTimer);arrangement=null;arranging=false;el('remixArrangementChange').value=project?.arrangement?.change||'balanced';const resetCleanup=project?.arrangement?.cleanup==='remove-vocals'&&project?.arrangement?.cleanup_version!==2;el('remixClarityNotice').hidden=!resetCleanup;el('remixArrangementCleanup').checked=!resetCleanup&&project?.arrangement?.cleanup==='remove-vocals';el('remixArrangementVocalDb').value=project?.arrangement?.vocal_db??0;el('remixArrangementBackingDb').value=project?.arrangement?.mix_version!==2&&project?.arrangement?.backing_db===-6?0:project?.arrangement?.backing_db??0;clearTimeout(separationTimer);separation=null;separating=false;clearTimeout(transcriptionTimer);transcription=null;transcribing=false;previousLyrics=null;current=project;el('remixName').value=project?.name||'';el('remixBrief').value=project?.brief||'';el('remixLyrics').value=project?.lyrics||'';el('remixConsent').checked=false;dirty=false;renderList();renderTracks();sync();renderTranscription();renderSeparation();renderArrangement();if(current){void loadTranscription();void loadSeparation();void loadArrangement();}emitProject();}
+  function select(project){el('remixVocalReferenceStatus').textContent='';resetTranscription();el('remixTranscriptionSource').value='auto';const language=project?.arrangement?.language;el('remixTranscriptionLanguage').value=el('remixTranscriptionModel').value==='vietlyrics-large-v2'?'vi':Array.from(el('remixTranscriptionLanguage').options).some(option=>option.value===language)?language:'auto';el('remixArrangementModel').value=project?.arrangement?.model||'ace-step-1.5';karaokeBusy=false;karaokeDirty=false;previousLyricsLanguage=null;el('remixCoverLanguage').value=project?.arrangement?.language||'unknown';trackMessages.clear();renderVoiceChoices(project?.arrangement?.voice_choice||'auto');el('remixArrangementMode').value=project?.arrangement?.mode||(project?'accompaniment':'cover');previousTemplateBrief=null;lastTemplatePrompt=null;const legacyTemplate=arrangementTemplates.find(item=>[templateDirection(item),window.PhotokiaMusicTemplates.arrangementPrompt(item),window.PhotokiaMusicTemplates.songPrompt(item)+" Follow the uploaded song's melody and structure."].includes(project?.brief));el('remixArrangementTemplate').value=project?.style_id??legacyTemplate?.id??'';el('remixStylePrompt').value=project?.style_prompt??(legacyTemplate?templateDirection(legacyTemplate):'');el('remixInstrumentMode').value=project?.instrument_mode==='custom'?'custom':'style';for(const input of el('remixInstrumentChoices').querySelectorAll('input'))input.checked=Array.isArray(project?.instruments)&&project.instruments.includes(input.value);clearInterval(arrangementElapsedTimer);arrangementConfirmation=null;clearTimeout(arrangementTimer);arrangement=null;arranging=false;el('remixArrangementChange').value=project?.arrangement?.change||'balanced';const resetCleanup=project?.arrangement?.cleanup==='remove-vocals'&&project?.arrangement?.cleanup_version!==2;el('remixClarityNotice').hidden=!resetCleanup;el('remixArrangementCleanup').checked=!resetCleanup&&project?.arrangement?.cleanup==='remove-vocals';el('remixArrangementVocalDb').value=project?.arrangement?.vocal_db??0;el('remixArrangementBackingDb').value=project?.arrangement?.mix_version!==2&&project?.arrangement?.backing_db===-6?0:project?.arrangement?.backing_db??0;clearTimeout(separationTimer);separation=null;separating=false;clearTimeout(transcriptionTimer);transcription=null;transcribing=false;previousLyrics=null;current=project;el('remixName').value=project?.name||'';el('remixBrief').value=project?.content??(legacyTemplate?'':project?.brief||'');el('remixLegacyBriefNotice').hidden=project?.content!==undefined||!!legacyTemplate||!project?.brief;el('remixLyrics').value=project?.lyrics||'';el('remixConsent').checked=false;dirty=false;renderList();renderTracks();sync();renderTranscription();renderSeparation();renderArrangement();if(current){void loadTranscription();void loadSeparation();void loadArrangement();}emitProject();}
   function update(project){const changed=current?.id===project.id&&['source','vocals'].some(slot=>current?.tracks?.[slot]?.file!==project.tracks?.[slot]?.file);projects=[project,...projects.filter(p=>p.id!==project.id)];current=project;if(changed){resetTranscription();renderTranscription();}renderList();emitProject();}
   async function save(){if(!el('remixForm').reportValidity())throw new Error('Enter a project name first.');const project=await json('/api/audio/remixes'+(current?'/'+current.id:''),current?'PUT':'POST',payload());update(project);dirty=false;return project;}
   async function upload(slot,input){
@@ -109,7 +129,7 @@
     if(!el('remixForm').reportValidity()){trackStatus(slot,'Enter a project name in the song tools before uploading.',true);el('remixName').focus();return;}busy=true;uploadingSlot=slot;sync();trackStatus(slot,'Uploading '+file.name+'…');
     try{if(!current||dirty)await save();const form=new FormData();form.append('audio',file);form.append('consent','true');const project=await api(`/api/audio/remixes/${current.id}/tracks/${slot}`,{method:'POST',body:form});update(project);renderTracks();void loadTranscription();void loadSeparation();void loadArrangement();trackStatus(slot,'Track saved: '+file.name+'. Your original file outside this workspace is unchanged.');}catch(error){trackStatus(slot,error.message,true);}finally{busy=false;uploadingSlot=null;sync();}
   }
-  el('remixForm').addEventListener('input',event=>{if(!['remixName','remixBrief','remixLyrics','remixArrangementModel','remixCoverLanguage','remixVoiceChoice','remixArrangementMode','remixArrangementChange','remixArrangementCleanup','remixArrangementVocalDb','remixArrangementBackingDb'].includes(event.target.id))return;dirty=true;if(event.target.id==='remixArrangementMode')renderArrangement();else sync();status('Unsaved brief changes.');});
+  el('remixForm').addEventListener('input',event=>{if(!event.target.closest('#remixInstrumentChoices')&&!['remixStylePrompt','remixInstrumentMode','remixName','remixBrief','remixLyrics','remixArrangementModel','remixCoverLanguage','remixVoiceChoice','remixArrangementMode','remixArrangementChange','remixArrangementCleanup','remixArrangementVocalDb','remixArrangementBackingDb'].includes(event.target.id))return;if(event.target.id==='remixStylePrompt')el('remixArrangementTemplate').value='custom';dirty=true;if(event.target.id==='remixArrangementMode')renderArrangement();else sync();status('Unsaved brief changes.');});
   el('remixForm').onsubmit=async event=>{event.preventDefault();if(busy)return;busy=true;sync();try{await save();status('Project saved. You can return and upload the song later.');}catch(error){status(error.message,true);}finally{busy=false;sync();}};
   let confirming=false;
   function confirmAction(title,message,action){
@@ -124,17 +144,22 @@
     });
   }
   for(const template of arrangementTemplates)el('remixArrangementTemplate').add(new Option(template.name,template.id));
-  el('remixArrangementTemplate').onchange=async()=>{
-    sync();
-    if(busy||!ready||arranging)return;const template=arrangementTemplates.find(item=>item.id===el('remixArrangementTemplate').value);if(!template)return;
-    const old=el('remixBrief').value,prompt=templateDirection(template);if(old===prompt)return;
-    if(old.trim()&&!arrangementTemplates.some(item=>templateDirection(item)===old)&&!await confirmAction('Replace arrangement direction?','Use the '+template.name+' starting prompt instead of your current text. You can undo this replacement.','Replace direction')){el('remixArrangementTemplate').value='';sync();return;}
-    previousTemplateBrief=old;lastTemplatePrompt=prompt;el('remixBrief').value=prompt;el('remixBrief').dispatchEvent(new Event('input',{bubbles:true}));sync();status(template.id==='bolero'?'Vietnamese bolero template applied. Choose Bold for a stronger style change; chords and phrasing may drift.':template.name+' template applied. Edit the direction if you like, then create your arrangement.');
+  el('remixArrangementTemplate').add(new Option('Custom style…','custom'));
+  el('remixArrangementTemplate').onchange=()=>{
+    if(busy||!ready||arranging)return;
+    const template=arrangementTemplates.find(item=>item.id===el('remixArrangementTemplate').value);
+    if(template){
+      const old=el('remixStylePrompt').value;
+      previousTemplateBrief={text:old,id:arrangementTemplates.find(item=>templateDirection(item)===old)?.id||(old?'custom':'')};
+      el('remixStylePrompt').value=templateDirection(template);
+    }
+    dirty=true;sync();status('Musical style updated. Your content, direction and lyrics are unchanged. Save the project to keep it.');
+    if(el('remixArrangementTemplate').value==='custom')el('remixStylePrompt').focus();
   };
-  el('remixUndoTemplate').onclick=async()=>{
-    if(previousTemplateBrief===null||busy||arranging)return;
-    if(el('remixBrief').value!==lastTemplatePrompt&&!await confirmAction('Restore previous direction?','Restore the text from before the template. Edits made after applying the template will be discarded.','Restore direction'))return;
-    el('remixBrief').value=previousTemplateBrief;previousTemplateBrief=null;lastTemplatePrompt=null;el('remixArrangementTemplate').value=arrangementTemplates.find(item=>templateDirection(item)===el('remixBrief').value)?.id||'';el('remixBrief').dispatchEvent(new Event('input',{bubbles:true}));sync();status('Previous arrangement direction restored. Save the project to keep it.');
+  el('remixUndoTemplate').onclick=()=>{
+    if(!previousTemplateBrief||busy||arranging)return;
+    el('remixStylePrompt').value=previousTemplateBrief.text;el('remixArrangementTemplate').value=previousTemplateBrief.id;previousTemplateBrief=null;
+    dirty=true;sync();status('Previous style restored. Your content, direction and lyrics are unchanged.');
   };
   const mayLeave=async()=>!dirty&&!karaokeDirty||await confirmAction('Discard unsaved changes?','Your saved project stays unchanged. Unsaved edits to the name, lyrics, arrangement brief and karaoke lines will be discarded.','Discard changes');
   // Switching workspaces loads its own project list and clears all shared form state.
@@ -221,10 +246,23 @@
   }
   el('remixUseVocals').onclick=()=>useStem('vocals');el('remixUseInstrumental').onclick=()=>useStem('instrumental');
   function arrangementSettings(){return {model:el('remixArrangementModel').value,language:el('remixCoverLanguage').value,voice_choice:el('remixVoiceChoice').value,mode:el('remixArrangementMode').value,mix_version:2,cleanup_version:2,change:el('remixArrangementChange').value,cleanup:el('remixArrangementCleanup').checked?'remove-vocals':'preserve',vocal_db:Number(el('remixArrangementVocalDb').value),backing_db:Number(el('remixArrangementBackingDb').value)};}
+  function arrangementClock(seconds){const n=Math.max(0,Math.floor(seconds)),h=Math.floor(n/3600),m=Math.floor(n/60)%60;return (h?`${h}:${String(m).padStart(2,'0')}`:String(m))+':'+String(n%60).padStart(2,'0');}
+  function updateArrangementElapsed(){
+    const active=arranging&&arrangement;el('remixArrangementElapsed').hidden=!active;el('remixArrangementHeartbeat').hidden=!active;if(!active)return;
+    const start=new Date(arrangement.submitted_at||arrangement.created_at).getTime(),elapsed=Number.isFinite(start)?Math.max(0,(Date.now()-start)/1000):null;
+    el('remixArrangementElapsed').textContent=elapsed===null?'Elapsed time unavailable':`Elapsed ${arrangementClock(elapsed)} since submission`;
+    const age=arrangementConfirmation?Math.max(0,(Date.now()-arrangementConfirmation.time)/1000):null,heartbeat=el('remixArrangementHeartbeat');
+    heartbeat.textContent=age===null?'Waiting for AI server confirmation. The timer alone does not confirm progress.':age>=30?`Last AI confirmation ${arrangementClock(age)} ago. Status updates are delayed; use Refresh status to reconnect. The timer does not confirm progress.`:`AI server confirmed ${arrangementConfirmation.phase==='running'?'processing':'queued'} · ${arrangementClock(age)} ago`;
+    heartbeat.dataset.delayed=String(age!==null&&age>=30);
+  }
+  function scheduleArrangementElapsed(){clearInterval(arrangementElapsedTimer);updateArrangementElapsed();if(arranging&&!document.hidden)arrangementElapsedTimer=setInterval(updateArrangementElapsed,1000);}
   function renderArrangement(){
     const job=arrangement,stale=job&&!job.source_matches_current;
+    const checked=job?.checked_at?Date.parse(job.checked_at):NaN;if(Number.isFinite(checked)&&['queued','running'].includes(job.phase))arrangementConfirmation={time:checked,phase:job.phase};
+    if(!arranging)arrangementConfirmation=null;scheduleArrangementElapsed();
     el('remixArrangementStatus').textContent=job?(stale?'The source song changed. This version uses the previous source.':job.state==='failed'?job.error:job.state==='done'?'Your new arrangement is ready. Listen before downloading.':job.status):!current?.tracks?.source?'Upload a song first.':el('remixArrangementMode').value==='cover'?'Ready to create a cover from your uploaded song. Review lyrics for clearer wording.':!(current.tracks.vocals&&current.tracks.backing)&&!(separation?.state==='done'&&separation.source_matches_current)?'Separate vocals first. The original vocal recording and instrumental are needed.':'Ready to create your arrangement on the AI server.';
     const progress=el('remixArrangementProgress');progress.hidden=!arranging;if(job?.progress>0)progress.value=job.progress;else progress.removeAttribute('value');
+    el('remixArrangementRefreshStatus').hidden=!arranging;
     el('remixArrangementResults').hidden=!job?.result;
     for(const [kind,prefix]of [['song','remixArrangementSong'],['backing','remixArrangementBacking']]){
       const lossless=job?.result?.[kind+'_flac']?.url,download=el(prefix+'Lossless');download.hidden=!lossless;if(lossless)download.href=lossless+'?download=1';else download.removeAttribute('href');
@@ -259,6 +297,46 @@
     catch(error){el('remixVoiceStatus').textContent=error.message;}
     finally{voicesLoading=false;sync();}
   }
+  function updateVocalReferenceRange(){
+    const sourceSeconds=Number(current?.tracks?.source?.seconds),start=Number(el('remixVocalReferenceStart').value);
+    if(Number.isFinite(sourceSeconds)){
+      el('remixVocalReferenceStart').max=String(Math.max(0,Math.min(597,sourceSeconds-3)));
+      el('remixVocalReferenceSeconds').max=String(Math.min(60,Math.max(0,sourceSeconds-start)));
+    }
+    const preview=el('remixVocalReferencePreview');preview.pause();try{preview.currentTime=start;}catch(_){}
+  }
+  el('remixSaveVocalReference').onclick=()=>{
+    if(el('remixSaveVocalReference').disabled||!current||!separation?.result?.vocals)return;
+    vocalReferenceContext={project:current.id,job:separation.id};
+    el('remixVocalReferenceName').value=(current.name+' · vocal reference').slice(0,80);
+    el('remixVocalReferenceStart').value='0';el('remixVocalReferenceSeconds').value=String(Math.min(30,Math.floor(Number(current.tracks.source.seconds)*10)/10));
+    el('remixVocalReferenceConsent').checked=false;el('remixVocalReferenceError').textContent='';
+    el('remixVocalReferencePreview').src=separation.result.vocals.url;updateVocalReferenceRange();el('remixVocalReferenceDialog').showModal();el('remixVocalReferenceName').focus();
+  };
+  for(const id of ['remixVocalReferenceStart','remixVocalReferenceSeconds'])el(id).oninput=updateVocalReferenceRange;
+  el('remixVocalReferencePreview').onplay=()=>{const preview=el('remixVocalReferencePreview'),start=Number(el('remixVocalReferenceStart').value),end=start+Number(el('remixVocalReferenceSeconds').value);if(preview.currentTime<start||preview.currentTime>=end)preview.currentTime=start;};
+  el('remixVocalReferencePreview').ontimeupdate=()=>{if(el('remixVocalReferencePreview').currentTime>=Number(el('remixVocalReferenceStart').value)+Number(el('remixVocalReferenceSeconds').value))el('remixVocalReferencePreview').pause();};
+  el('remixVocalReferenceCancel').onclick=()=>{if(!savingVocalReference)el('remixVocalReferenceDialog').close();};
+  el('remixVocalReferenceDialog').addEventListener('cancel',event=>{if(savingVocalReference)event.preventDefault();});
+  el('remixVocalReferenceDialog').addEventListener('close',()=>{el('remixVocalReferencePreview').pause();el('remixVocalReferencePreview').removeAttribute('src');vocalReferenceContext=null;});
+  el('remixVocalReferenceSave').onclick=async()=>{
+    if(savingVocalReference||!vocalReferenceContext)return;
+    if(current?.id!==vocalReferenceContext.project||separation?.id!==vocalReferenceContext.job||!separation.source_matches_current){el('remixVocalReferenceError').textContent='The source song changed. Close this dialog and separate the current song.';return;}
+    for(const id of ['remixVocalReferenceName','remixVocalReferenceStart','remixVocalReferenceSeconds'])if(!el(id).reportValidity())return;
+    if(!el('remixVocalReferenceConsent').checked){el('remixVocalReferenceError').textContent='Confirm that this is your voice or you have permission to use it as a reference.';return;}
+    const context={...vocalReferenceContext},body={name:el('remixVocalReferenceName').value.trim(),start:Number(el('remixVocalReferenceStart').value),seconds:Number(el('remixVocalReferenceSeconds').value),consent:true};
+    savingVocalReference=true;busy=true;sync();
+    const controls=[...el('remixVocalReferenceDialog').querySelectorAll('input,button')];for(const control of controls)control.disabled=true;
+    el('remixVocalReferenceError').textContent='Saving your vocal excerpt…';
+    try{
+      const sample=await json(`/api/audio/remixes/${context.project}/separation/${context.job}/voice-reference`,'POST',body);
+      voiceSamples=[sample,...voiceSamples.filter(item=>item.id!==sample.id)];renderVoiceChoices('reference:'+sample.id);dirty=true;
+      el('remixVocalReferenceStatus').textContent='Voice reference saved and selected for future covers. It is also available in Create Audio.';
+      el('remixVoiceStatus').textContent='Separated vocal reference selected. Save the project to retain this choice.';
+      el('remixVocalReferenceDialog').close();status('Voice reference saved. Your source and separated tracks are unchanged. Save the project to retain this voice selection.');
+    }catch(error){el('remixVocalReferenceError').textContent=error.message;}
+    finally{savingVocalReference=false;busy=false;for(const control of controls)control.disabled=false;sync();}
+  };
   el('remixVoiceChoice').onchange=()=>{renderVoicePreview();sync();};
   el('remixVoiceRefresh').onclick=loadVoices;
   el('remixVoiceUpload').onclick=async()=>{
@@ -277,6 +355,7 @@
     finally{busy=false;sync();}
   };
   el('remixArrangementModelRefresh').onclick=loadArrangementModels;
+  el('remixArrangementRefreshStatus').onclick=loadArrangement;
   el('remixArrangeSeparate').onclick=()=>document.querySelector('[data-music-tab="separate"]').click();
   el('remixArrange').onclick=async()=>{
     if(!current||busy||arranging)return;if(!el('remixBrief').value.trim()){status('Describe the style for your new version first.',true);el('remixBrief').focus();return;}if(!el('remixForm').reportValidity())return;
@@ -285,7 +364,7 @@
     catch(error){if(current?.id===projectId){arranging=false;status(error.message,true);el('remixArrangementStatus').textContent=error.message;}if(error.status&&error.status<500)uncertainArrangement=null;}
     finally{busy=false;sync();clearTimeout(arrangementTimer);if(current?.id===projectId)arrangementTimer=setTimeout(loadArrangement,1000);}
   };
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&current){void loadTranscription();void loadSeparation();void loadArrangement();}});
+  document.addEventListener('visibilitychange',()=>{scheduleArrangementElapsed();if(!document.hidden&&current){void loadTranscription();void loadSeparation();void loadArrangement();}});
   el('heroLogout').onclick=async()=>{await api('/api/auth/logout',{method:'POST'});location.href='/login.html';};
   el('languageToggle').onchange=event=>{document.documentElement.lang=event.target.value;try{localStorage.setItem('ui_language',event.target.value);}catch(_){}};
   (async()=>{try{const user=await api('/api/auth/me');transcriptionModelKey='photokiaCreative.transcriptionModel.'+user.id;try{const saved=localStorage.getItem(transcriptionModelKey);if(Object.hasOwn(transcriptionNames,saved))el('remixTranscriptionModel').value=saved;}catch(_){}if(el('remixTranscriptionModel').value==='vietlyrics-large-v2')el('remixTranscriptionLanguage').value='vi';el('heroLogout').hidden=false;document.querySelector('a[href="/admin.html"]').hidden=user.role!=='admin';projects=await api('/api/audio/remixes?workspace='+projectWorkspace);ready=true;select(projects[0]||null);void loadVoices();void loadArrangementModels();}catch(error){if([401,403].includes(error.status))location.href='/login.html?next=%2Fremix.html';else status(error.message,true);}})();

@@ -61,7 +61,7 @@ test('Auto animation prefers measured fast models and respects installed weights
  const graphs=['wan22-fast','wan22-5b','hunyuan15-photo'].map(model=>buildVideoWorkflow({model,prompt:'Inventory',referenceImage:'fixture.png',width:512,height:288,frames:17,seed:1},'check'));
  graphs.push(buildVideoWorkflow({model:'wan22-fast',prompt:'Inventory',width:512,height:288,frames:17,seed:1},'check'));
  graphs.push(buildGenerationWorkflow({model:'klein',prompt:'Inventory',width:512,height:288,seed:1},'check'));
- for(const graph of graphs)for(const node of Object.values(graph)){nodes[node.class_type]||={input:{required:{}}};for(const field of ['unet_name','ckpt_name','clip_name','clip_name1','clip_name2','vae_name','lora_name'])if(field in node.inputs){nodes[node.class_type].input.required[field]||=[[]];const values=nodes[node.class_type].input.required[field][0];if(!values.includes(node.inputs[field]))values.push(node.inputs[field]);}}
+ for(const graph of graphs)for(const node of Object.values(graph)){nodes[node.class_type]||={input:{required:{}}};for(const field of ['unet_name','ckpt_name','clip_name','clip_name1','clip_name2','vae_name','lora_name','weight_dtype'])if(field in node.inputs){nodes[node.class_type].input.required[field]||=[[]];const values=nodes[node.class_type].input.required[field][0];if(!values.includes(node.inputs[field]))values.push(node.inputs[field]);}}
  const body={video_style:'dynamic',scene_motion:'animated',scene_model:'auto',scene_video_model:'auto',scene_style:'auto'};
  assert.equal(resolveAutomaticOptions(body,nodes).scene_video_model,'wan22-comfy-i2v');
  const decoder=nodes.VAEDecode;delete nodes.VAEDecode;

@@ -4,6 +4,11 @@ const controller = require('../controllers/videoController').createVideoControll
 router.use(verifyToken);
 router.get('/models', controller.models);
 router.get('/', controller.list);
+const uploadGuide=require('multer')({storage:require('multer').memoryStorage(),limits:{fileSize:50*1024*1024,files:1,fields:0}}).single('video');
+router.get('/control-references',controller.listControls);
+router.post('/control-references',(req,res,next)=>uploadGuide(req,res,error=>error?res.status(400).json({message:'Choose one motion-guide video up to 50 MB.'}):next()),controller.uploadControl);
+router.get('/control-references/:id',controller.controlInfo);
+router.delete('/control-references/:id',controller.removeControl);
 router.post('/', controller.start);
 router.post('/:id/cancel',controller.cancel);
 router.post('/:id/retry', controller.retry);

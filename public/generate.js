@@ -2,7 +2,14 @@
   'use strict';
   const el = id => document.getElementById(id);
   const modelDefinitions = window.GenerationModels || [];
+  let availableDefinitions=modelDefinitions.filter(model=>!model.retired);
   const groupCache = new Map(), cardCache = new Map();
+  const historyOriginals=new Map();
+  const historyImageObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+    for(const entry of entries)if(entry.isIntersecting){const load=historyOriginals.get(entry.target);historyImageObserver.unobserve(entry.target);historyOriginals.delete(entry.target);load?.();}
+  },{rootMargin:'240px 0px'}):null;
+  function releaseHistoryImages(card){for(const image of card.querySelectorAll('.generation-result-preview img')){historyImageObserver?.unobserve(image);historyOriginals.delete(image);}}
+
   // Give each batch only the rows it needs, allowing the next batch to fill
   // the space below a shorter neighbour. Observe prompt and preview resizing.
   const batchLayout = new ResizeObserver(entries => {
@@ -75,7 +82,7 @@
     window.PhotokiaActivity?.set('image-submit',{active:submitting,label:'Submitting image generation',percent:null});
     window.PhotokiaActivity?.set('image-prompt',{active:rewritingPrompt,label:'Improving image prompt',percent:null});
     const count = Number(el('generationCount').value), prompt = el('generationPrompt').value;
-    const model = modelDefinitions.find(model => model.id === el('generationModel').value);
+    const model = availableDefinitions.find(model => model.id === el('generationModel').value);
     el('generationPromptCount').textContent = `${prompt.length.toLocaleString('en-US')} / 2,000`;
     el('generationNegativeCount').textContent = `${el('generationNegativePrompt').value.length.toLocaleString('en-US')} / 2,000`;
     el('generationNegativeIndicator').hidden = !el('generationNegativePrompt').value.trim();
@@ -88,13 +95,15 @@
     el('generationRevertNegative').disabled = submitting || rewritingPrompt;
     el('generationStarters').hidden = !!prompt.trim();
     el('generationSubmitLabel').textContent = submitting ? 'Starting…' : `Generate ${count > 1 ? `${count} images` : 'image'}`;
-    el('generationSubmit').disabled = initializing || submitting || refreshing || bulkDeleting || rewritingPrompt || !el('generationModel').value;
+    el('generationSubmit').disabled = initializing || submitting || refreshing || bulkDeleting || rewritingPrompt || !el('generationModel').value || !!(reference&&model?.supports_reference===false);
     el('generationHistoryRefresh').disabled = initializing || submitting || refreshing || bulkDeleting;
     el('generationForm').setAttribute('aria-busy', String(submitting));
     el('generationModel').title = model?.description || '';
-    el('generationModelHint').textContent = reference && model?.id === 'qwen' ? 'Qwen uses Image Edit to guide your new image with this reference.' : model?.description || 'Choose an available model to start creating.';
+    el('generationModelHint').textContent = reference&&model?.supports_reference===false?'This is a text-to-image model. Remove the reference photo, or choose Klein or Qwen for instruction-based editing.':reference && model?.id === 'qwen' ? 'Qwen uses Image Edit to guide your new image with this reference.' : model?.description || 'Choose an available model to start creating.';
     el('generationReferenceHint').hidden = !reference || model?.id !== 'qwen';
     for (const id of ['generationReference', 'generationReferenceRemove', 'generationReferencePick']) el(id).disabled = submitting;
+    el('generationModelEvidence').textContent=model?.evidence||'';
+    syncModelSamples(model);
     syncSelection();
   }
   function saveDraft() {
@@ -131,6 +140,7 @@
     } catch (_) { /* Ignore an unavailable or outdated draft. */ }
   }
   function populateModels(models) {
+    availableDefinitions=models.filter(model=>!model.retired);models=availableDefinitions;
     const select = el('generationModel'), selected = select.value, groups = new Map();
     select.replaceChildren();
     for (const model of models) {
@@ -142,7 +152,14 @@
     if (!models.length) select.add(new Option('No models available', ''));
     syncComposer();
   }
-  populateModels(modelDefinitions);
+  function syncModelSamples(model){
+    const audit=model?.audit||modelDefinitions.find(m=>m.id===model?.id)?.audit;
+    el('generationAuditSamples').hidden=!audit;
+    if(!audit)return;
+    el('generationAuditCaption').textContent=`Local audit · ${audit.date} · 1024 × 1024 test renders · same two prompts and seed. Portrait ${audit.portrait_seconds}s; design ${audit.design_seconds}s. Individual runs, not a speed or quality guarantee.`;
+    for(const task of ['portrait','design']){const image=el(task==='portrait'?'generationPortraitSample':'generationDesignSample'),link=image.parentElement;const next=`/model-samples/${model.id}-${task}.webp`;if(image.getAttribute('src')!==next)image.src=next;link.href=next;}
+  }
+  populateModels(availableDefinitions);
   function setReference(next) {
     if (referenceObjectUrl) URL.revokeObjectURL(referenceObjectUrl);
     referenceObjectUrl = next?.file ? URL.createObjectURL(next.file) : null;
@@ -230,7 +247,7 @@
     el('generationRatio').value = first.aspect_ratio;
     el('generationCount').value = String(Math.min(4, count));
     const available = [...el('generationModel').options].some(option => option.value === (first.model || 'klein'));
-    if (available) el('generationModel').value = first.model || 'klein';
+    el('generationModel').value = available ? first.model || 'klein' : '';
     setReference(first.reference_image_id ? { imageId: first.reference_image_id, path: first.reference_path, name: 'Saved reference photo' } : null);
     syncComposer(); saveDraft();
     status(available ? '' : 'The original model is unavailable. Choose an available model before generating.', available ? 'info' : 'error');
@@ -394,14 +411,25 @@
   function resultCard(result) {
     const signature = JSON.stringify(result), cached = cardCache.get(result.id);
     if (cached?.signature === signature) return cached.node;
+    if(cached)releaseHistoryImages(cached.node);
     const card = document.createElement('article'); card.className = 'generation-result'; card.dataset.id = result.id; card.dataset.state = result.state; card.dataset.ratio = result.aspect_ratio;
     const preview = document.createElement('div'); preview.className = 'generation-result-preview';
     if (result.state !== 'queued') preview.style.aspectRatio = `${result.width} / ${result.height}`;
     if (result.path) {
       const open = document.createElement('button'); open.type = 'button'; open.setAttribute('aria-label', `Open image: ${result.prompt}`);
       const image = document.createElement('img'); image.alt = result.prompt; image.loading = 'lazy'; image.decoding = 'async';
-      // Keep history lightweight; the viewer loads the original on demand.
-      loadSlideshowImage(image, result); open.append(image); open.onclick = () => showImage(result); preview.append(open);
+      // A large card must not stretch the 400px thumbnail indefinitely.
+      // Promote visible cards to the original; leave distant history lightweight.
+      const quality=document.createElement('span');quality.className='generation-resolution-status';quality.setAttribute('role','status');quality.textContent='Preview · full resolution loads when visible';
+      loadSlideshowImage(image,result);open.append(image,quality);open.onclick=()=>showImage(result);preview.append(open);
+      const loadOriginal=()=>{
+        quality.textContent='Loading full resolution…';
+        loadSlideshowImage(image,result,true,{previewFirst:false}).then(()=>{
+          quality.hidden=image.dataset.preview!=='true';
+          quality.textContent='Preview only · original could not be loaded. Open or download to retry.';
+        });
+      };
+      if(historyImageObserver){historyOriginals.set(image,loadOriginal);historyImageObserver.observe(image);}else loadOriginal();
     } else {
       const pending = document.createElement('div'); pending.className = 'generation-pending';
       if (result.state === 'queued') {
@@ -491,7 +519,7 @@
     reconcile(grid, sections);
     syncSelection();
     for (const key of groupCache.keys()) if (!groups.has(key)) { batchLayout.unobserve(groupCache.get(key)); groupCache.delete(key); }
-    const ids = new Set(results.map(result => result.id)); for (const id of cardCache.keys()) if (!ids.has(id)) cardCache.delete(id);
+    const ids = new Set(results.map(result => result.id)); for (const id of cardCache.keys()) if (!ids.has(id)){releaseHistoryImages(cardCache.get(id).node);cardCache.delete(id);}
     const finished = results.filter(result => result.state !== 'queued');
     const saved = finished.filter(result => result.path).length, failed = finished.filter(result => result.state === 'failed').length;
     el('generationHistoryCount').textContent = finished.length ? `${visible.length}${visible.length !== finished.length ? ' / ' + finished.length : ''}` : '';
@@ -568,7 +596,7 @@
     try {
       const installed = await api('/api/generations/models');
       if (Array.isArray(installed)) { populateModels(installed); if (!installed.length) status('No image models are currently available. Refresh the page after a model is connected.', 'error'); }
-    } catch (_) { status('Model availability could not be checked. You can still try the selected model.', 'error'); }
+    } catch (_) { status('Model availability could not be checked. The server will validate the selected workflow before submitting.', 'error'); }
     await refreshHistory(); initializing = false; syncComposer();
     if (new URLSearchParams(location.search).get('reusePrompt') === '1') {
       try {

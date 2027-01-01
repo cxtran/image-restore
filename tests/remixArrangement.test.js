@@ -130,8 +130,12 @@ test('arrangement jobs are private, durable, idempotent, snapshot the brief and 
   const lines=['Tiếng Việt có dấu.','Đọc rõ từng âm.','Giữ nguyên chữ viết.','Không thêm từ mới.','Dòng cuối để kiểm tra.'];project.config_json.lyrics=lines.join('\n');
   const timedResult={language:'vi',timing:'chunk',segments:lines.map((text,i)=>({text,start:i*30,end:Math.min(130,(i+1)*30)}))};
   transcriptRows=[{id:referenceId,source_slot:'source',source_file:'not-the-current-source.audio',result_json:timedResult},{id:referenceId,source_slot:'source',source_file:source,result_json:timedResult}];
+  Object.assign(project.config_json,{content:'Keep all reviewed words and the source timeline.',style_prompt:'Gentle Vietnamese bolero',style_id:'bolero',instrument_mode:'custom',instruments:['piano','nylon-guitar']});
   const timed=await invoke('start',{...coverRequest,language:'vi',request_key:'ffffffff-ffff-4fff-afff-ffffffffffff'});assert.equal(timed.code,202);assert.equal(timed.body.arrangement.settings.lyrics_timing,'transcript-windows');assert.equal(timed.body.arrangement.settings.lyrics_segments.length,5);
   assert.deepEqual(Object.values(submitted.at(-1).prompt).filter(n=>n.class_type==='PhotoStudioCoverText').map(n=>n.inputs.lyrics),[lines.slice(0,2).join('\n'),lines.slice(2,4).join('\n'),lines[4]]);
+  assert.deepEqual(timed.body.arrangement.settings.instruments,['nylon-guitar','piano']);assert.equal(timed.body.arrangement.settings.content,project.config_json.content);assert.equal(timed.body.arrangement.settings.seconds,130);
+  assert.ok(Object.values(submitted.at(-1).prompt).filter(n=>n.class_type==='PhotoStudioCoverText').every(n=>n.inputs.description.includes('Main instrument selection:')));
+  const confirmed=(await invoke('status')).body.arrangement;assert.equal(confirmed.phase,'running');assert.ok(confirmed.checked_at);assert.ok(confirmed.submitted_at);
   transcriptRows=[];assert.equal((await invoke('start',{...coverRequest,language:'vi',request_key:'ffffffff-ffff-4fff-afff-ffffffffffff'})).code,200);
 
 });

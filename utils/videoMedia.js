@@ -44,11 +44,23 @@ function createVideoMedia(options = {}) {
   async function lastFrame(file, known) {
     const info = known || await inspect(file);
     if (!Number.isSafeInteger(info.frames) || info.frames < 1) throw new Error('Unable to locate the final video frame');
-    return run(ffmpeg, ['-v', 'error', '-nostdin', '-i', file, '-vf', `select=eq(n\\,${info.frames - 1})`, '-frames:v', '1', '-f', 'image2pipe', '-vcodec', 'png', 'pipe:1']);
+    return frameAt(file,info.frames-1,info);
+  }
+  async function frameAt(file, index, known) {
+    const info=known||await inspect(file);
+    if(!Number.isSafeInteger(index)||index<0||!Number.isSafeInteger(info.frames)||index>=info.frames)throw new Error('Unable to locate the video continuation frame');
+    return run(ffmpeg, ['-v', 'error', '-nostdin', '-i', file, '-vf', `select=eq(n\\,${index})`, '-frames:v', '1', '-f', 'image2pipe', '-vcodec', 'png', 'pipe:1']);
+  }
+  async function prepareControl(input,output,settings,control={}) {
+    const {width,height,fps,frames}=settings;
+    if(![width,height,fps,frames].every(Number.isSafeInteger)||width<16||height<16||width>1280||height>1280||fps<1||fps>30||frames<1||frames>151)throw new Error('Invalid motion-guide dimensions or length');
+    await run(ffmpeg,['-v','error','-nostdin','-y','-i',input,'-map','0:v:0','-t','6','-vf',`scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,fps=${fps},tpad=stop_mode=clone:stop_duration=6`,'-frames:v',String(frames),'-an','-c:v','libx264','-preset','veryfast','-crf','18','-pix_fmt','yuv420p','-map_metadata','-1','-movflags','+faststart',output],{timeout:120000,signal:control.signal});
   }
   async function assemble(files, settings, output,control={}) {
     if (!files.length) throw new Error('No video sections to assemble');
     const { width, height, fps, target_frames: targetFrames, transition_frames: overlap } = settings;
+    const canvasWidth=settings.assembly_width||width,canvasHeight=settings.assembly_height||height;
+    const outputFps=settings.output_fps||fps,outputFrames=Math.round(targetFrames/fps*outputFps);
     const args = ['-v', 'error', '-nostdin', '-y']; files.forEach(file => args.push('-i', file));
     const filters = [];
     files.forEach((_file, index) => {
@@ -56,8 +68,8 @@ function createVideoMedia(options = {}) {
       // a portrait rotation tag. The tiny native/export aspect difference is
       // filled with a blurred background rather than stretching the image.
       filters.push(`[${index}:v]split=2[b${index}][f${index}]`);
-      filters.push(`[b${index}]scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},gblur=sigma=24[bg${index}]`);
-      filters.push(`[f${index}]scale=${width}:${height}:force_original_aspect_ratio=decrease[fg${index}]`);
+      filters.push(`[b${index}]scale=${canvasWidth}:${canvasHeight}:force_original_aspect_ratio=increase,crop=${canvasWidth}:${canvasHeight},gblur=sigma=24[bg${index}]`);
+      filters.push(`[f${index}]scale=${canvasWidth}:${canvasHeight}:force_original_aspect_ratio=decrease[fg${index}]`);
       filters.push(`[bg${index}][fg${index}]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p,fps=${fps},trim=start_frame=${index ? 1 : 0}:end_frame=${settings.segments[index].frames},settb=1/${fps},setpts=PTS-STARTPTS[v${index}]`);
     });
     let current = 'v0', frames = settings.segments[0].frames;
@@ -66,15 +78,16 @@ function createVideoMedia(options = {}) {
       filters.push(`[${current}][v${index}]xfade=transition=fade:duration=${overlap / fps}:offset=${offset}[${next}]`);
       frames += settings.segments[index].frames - 1 - overlap; current = next;
     }
-    args.push('-filter_complex_threads', '1', '-filter_complex', filters.join(';'), '-map', `[${current}]`, '-an', '-frames:v', String(targetFrames), '-r', String(fps),
+    filters.push(`[${current}]trim=end_frame=${targetFrames},setpts=PTS-STARTPTS,scale=${width}:${height}:flags=lanczos,fps=${outputFps}[export]`);current='export';
+    args.push('-filter_complex_threads', '1', '-filter_complex', filters.join(';'), '-map', `[${current}]`, '-an', '-frames:v', String(outputFrames), '-r', String(outputFps),
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-map_metadata', '-1', '-metadata:s:v:0', 'rotate=0', output);
     await run(ffmpeg, args, { timeout: 600000,signal:control.signal });
     const actual = await inspect(output);
-    if (actual.width !== width || actual.height !== height || actual.frames !== targetFrames || Math.abs(actual.fps - fps) > 0.01) throw new Error('Video export did not match the requested frame or length');
+    if (actual.width !== width || actual.height !== height || actual.frames !== outputFrames || Math.abs(actual.fps - outputFps) > 0.01) throw new Error('Video export did not match the requested frame or length');
     if ((await fs.stat(output)).size > 512 * 1024 * 1024) throw new Error('Video exceeds storage limit');
     return actual;
   }
-  return { ensureAvailable, inspect, lastFrame, assemble };
+  return { ensureAvailable, inspect, lastFrame, frameAt, assemble, prepareControl };
 }
 
 module.exports = { createVideoMedia, prepareVideoReference, run };

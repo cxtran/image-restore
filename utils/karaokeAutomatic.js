@@ -30,7 +30,7 @@ function resolveAutomaticOptions(body,nodes,context=''){
     result.scene_model||='klein';
     resolved.scene_model=result.scene_model;
   }else if(!scenes.includes(body.scene_model)&&body.video_style==='dynamic')throw fail('The selected scene image model is not installed. Choose Auto or another installed model.');
-  const available=installedVideoModels(nodes).filter(model=>model.mode==='image'||model.mode==='both');
+  const available=installedVideoModels(nodes).filter(model=>!model.requires_control_video&&(model.mode==='image'||model.mode==='both'));
   if(!body.scene_video_model||body.scene_video_model==='auto'){
     result.scene_video_model=['wan22-comfy-i2v','wan22-fast','wan22-5b','wan21-photo'].find(id=>available.some(model=>model.id===id));
     if(!result.scene_video_model&&body.scene_motion==='animated'&&body.video_style==='dynamic')throw fail('No recommended animation model is installed. Choose Simple background or install Wan2.2 Fast.');

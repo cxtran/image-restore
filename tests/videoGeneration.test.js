@@ -6,16 +6,16 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const sharp = require('sharp');
 const express = require('express');
-const { videoModels, buildVideoWorkflow, installedVideoModels, videoDimensions,workflowVersion,planVideoSegments } = require('../utils/videoWorkflow');
+const { videoModels, buildVideoWorkflow, installedVideoModels, videoDimensions,workflowVersion,planVideoSegments,videoWorkflowVariants } = require('../utils/videoWorkflow');
 const { createVideoController } = require('../controllers/videoController');
 const response = () => ({ code: 200, status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; } });
 const schemas = () => {
   const info = {};
-  for (const model of videoModels) for (const referenceImage of model.mode === 'both' ? [undefined, 'reference.png'] : [model.mode === 'image' ? 'reference.png' : undefined]) {
-    const graph = buildVideoWorkflow({ model: model.id, prompt: 'Test', width: 512, height: 288, frames: 33, seed: 1, referenceImage }, 'test');
+  for (const model of videoModels) for (const variant of videoWorkflowVariants(model)) {
+    const graph = buildVideoWorkflow({ model: model.id, prompt: 'Test', width: 512, height: 288, frames: 33, seed: 1, ...variant }, 'test');
     for (const node of Object.values(graph)) {
       info[node.class_type] ||= { input: { required: {} } };
-      for (const key of ['unet_name','clip_name','clip_name1','clip_name2','vae_name','ckpt_name','text_encoder','lora_name']) if (key in node.inputs) {
+      for (const key of ['unet_name','clip_name','clip_name1','clip_name2','vae_name','ckpt_name','text_encoder','lora_name','weight_dtype']) if (key in node.inputs) {
         info[node.class_type].input.required[key] ||= [[]];
         info[node.class_type].input.required[key][0].push(node.inputs[key]);
       }
@@ -27,7 +27,8 @@ const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), 
 async function fixture(t) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'video-generation-'));
   t.after(() => fs.rm(directory, { recursive: true, force: true }));
-  const jobs = new Map(), prompts = [], referenceUploads = [], extractedFrames = [], failedChildren = new Set(),cancelledPrompts=[], schemasByType = schemas();
+  const jobs = new Map(), prompts = [], referenceUploads = [], extractedFrames = [], extractedIndices = [], failedChildren = new Set(),cancelledPrompts=[], schemasByType = schemas();
+  let decodedExtraFrames=0,assemblyFailure=false;
   let completed = false, broken = false, downloadFailure = false, uploadFailure = false, ambiguous = false, rejection = false;
   let waiting = Promise.resolve();
   function select(sql, args) {
@@ -83,32 +84,35 @@ async function fixture(t) {
       return { data: {} };
     }
   };
+  const guidePreparations=[];
   const media = {
+    prepareControl:async(input,output,settings)=>{guidePreparations.push(settings);await fs.writeFile(output,mp4);},
     ensureAvailable: async () => {},
     inspect: async file => {
       const row = [...jobs.values()].find(row => file.includes(row.id)), settings = JSON.parse(row.config_json);
       const index = Number(path.basename(file, '.mp4'));
-      return { width: settings.render_width, height: settings.render_height, fps: settings.fps, frames: settings.segments[index].frames };
+      return { width: settings.render_width, height: settings.render_height, fps: settings.fps, frames: settings.segments[index].frames+decodedExtraFrames };
     },
-    lastFrame: async file => { extractedFrames.push(file); return bytes; },
-    assemble: async (files, _settings, destination) => { await fs.copyFile(files[0], destination); }
+    lastFrame: async file => { extractedFrames.push(file); extractedIndices.push(null); return bytes; },
+    frameAt: async (file,index) => { extractedFrames.push(file); extractedIndices.push(index); return bytes; },
+    assemble: async (files, _settings, destination) => { if(assemblyFailure)throw new Error('Export failed');await fs.copyFile(files[0], destination); }
   };
-  const dependencies = { db, client, directory, media, ownedImages: { get: async (userId, imageId, version) => {
+  const dependencies = { db, client, directory, media, controlReferences:{get:async(user,id)=>{if(user!==9||id!=='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa')throw Object.assign(new Error('Guide not found'),{status:404});return {file:path.join(directory,'private-guide.mp4')};}},ownedImages: { get: async (userId, imageId, version) => {
     assert.equal(version, 'original'); if (userId !== 9 || imageId !== 7) throw Object.assign(new Error('Photo not found'), { status: 404 });
     return { bytes, name: 'owned-original.png' };
   } } };
   const controller = createVideoController(dependencies);
   const request = body => ({ user: { id: 9 }, body: { prompt: 'A calm lake with slow camera movement', negative_prompt: 'flicker, blur', model: 'wan21-small', aspect_ratio: '16:9', seconds: 2, request_key: crypto.randomUUID(), ...body } });
   async function start(req = request()) { const res = response(); await controller.start(req, res); return res; }
-  return { controller, jobs, prompts,cancelledPrompts, referenceUploads, extractedFrames, failedChildren, directory, request, start, restart: () => createVideoController(dependencies), setCompleted: value => { completed = value; }, setBroken: value => { broken = value; }, setDownloadFailure: value => { downloadFailure = value; }, setUploadFailure: value => { uploadFailure = value; }, setAmbiguous: value => { ambiguous = value; }, setRejection: value => { rejection = value; } };
+  return { controller, jobs, prompts,guidePreparations,cancelledPrompts, referenceUploads, extractedFrames, extractedIndices, failedChildren, directory, request, start, restart: () => createVideoController(dependencies), setAssemblyFailure: value=>{assemblyFailure=value;},setDecodedExtraFrames: value => { decodedExtraFrames=value; }, setCompleted: value => { completed = value; }, setBroken: value => { broken = value; }, setDownloadFailure: value => { downloadFailure = value; }, setUploadFailure: value => { uploadFailure = value; }, setAmbiguous: value => { ambiguous = value; }, setRejection: value => { rejection = value; } };
 }
 
 test('video workflows wire installed Wan models, reference modes, prompts and H.264 export', () => {
   for (const model of videoModels) for (const referenceImage of model.mode === 'both' ? [undefined, 'reference.png'] : [model.mode === 'image' ? 'reference.png' : undefined]) {
     const graph = buildVideoWorkflow({ model: model.id, prompt: 'A calm lake', negative_prompt: 'flicker', width: 512, height: 288, frames: 49, seed: 123, referenceImage }, 'job');
-    assert.equal(graph['6'].inputs.text, 'A calm lake'); assert.equal(graph['7'].inputs.text, 'flicker');
+    assert.equal(graph['6'].inputs.text??graph['6'].inputs.qwen25_7b, 'A calm lake'); assert.equal(graph['7'].inputs.text??graph['7'].inputs.qwen25_7b, 'flicker');
     assert.equal(graph['19'].inputs.format, 'mp4'); assert.equal(graph['19'].inputs['format.codec'], 'h264');
-    assert.equal(graph['20'].inputs.fps, model.fps); assert.equal(graph['12'].inputs.length, 49); assert.equal(graph['17'].inputs.seed??graph['17'].inputs.noise_seed, 123);
+    assert.equal(graph['20'].inputs.fps, model.fps); assert.equal(graph['12'].inputs.length, 49); assert.equal(graph['17'].inputs.seed??graph['17'].inputs.noise_seed??graph['24']?.inputs.noise_seed, 123);
     assert.equal(!!graph['1'], !!referenceImage);
     for (const node of Object.values(graph)) for (const value of Object.values(node.inputs)) if (Array.isArray(value)) assert.ok(graph[value[0]], `${model.id}: linked node exists`);
   }
@@ -117,7 +121,7 @@ test('video workflows wire installed Wan models, reference modes, prompts and H.
 });
 
 test('video inventory excludes incomplete files and missing video-export or reference nodes', () => {
-  const info = schemas(); assert.equal(installedVideoModels(info).length, videoModels.length);
+  const info = schemas(); assert.equal(installedVideoModels(info).length, videoModels.filter(m=>!m.retired).length);
   info.VAELoader.input.required.vae_name[0] = ['wan_2.1_vae.safetensors']; assert.equal(installedVideoModels(info).some(model => model.id === 'wan22-5b'), false);
   delete info.CLIPVisionEncode; assert.equal(installedVideoModels(info).some(model => model.id === 'wan21-photo'), false);
   delete info.SaveVideo; assert.deepEqual(installedVideoModels(info), []);
@@ -167,6 +171,21 @@ test('a temporary progress/download failure does not prevent history from recove
   const anotherUser = response(); await f.controller.list({ user: { id: 10 } }, anotherUser);
   assert.deepEqual(anotherUser.body, []);
   assert.equal((await f.start()).code, 202);
+});
+
+test('video parameter defaults persist while prompt overrides control export and native generation stays bounded',async t=>{
+  const f=await fixture(t),prompt='A quiet garden. Aspect ratio: 9:16; Lens: 85mm; Aperture: f/2.8; Resolution: 1080p; FPS: 30; Duration: 8 seconds';
+  const started=await f.start(f.request({model:'wan22-5b',seconds:2,prompt,parameters:{lens:'50mm',aperture:'f/4',resolution:'720p',frame_rate:'16',palette:'Ivory and gold'}}));
+  assert.equal(started.code,202);assert.equal(started.body.width,1080);assert.equal(started.body.height,1920);assert.equal(started.body.fps,30);assert.equal(started.body.native_fps,24);assert.equal(started.body.frames,240);assert.equal(started.body.seconds,8);
+  assert.equal(started.body.prompt,prompt);assert.equal(started.body.parameter_defaults.lens,'50mm');assert.equal(started.body.parameters.lens,'85mm');
+  const settings=JSON.parse(f.jobs.get(started.body.id).config_json);assert.equal(settings.fps,24);assert.equal(settings.target_frames,192);assert.equal(settings.render_width,704);assert.equal(settings.render_height,1280);
+  const graph=f.prompts[0].prompt;assert.equal(graph['20'].inputs.fps,24);assert.match(graph['6'].inputs.text,/Ivory and gold/);assert.ok(!graph['6'].inputs.text.includes('50mm'));assert.ok(!graph['6'].inputs.text.includes('f/4'));
+});
+
+test('export failures stop automatic retry loops and can retry retained sections without another AI submission',async t=>{
+  const f=await fixture(t),started=await f.start();f.setCompleted(true);f.setAssemblyFailure(true);
+  const req={user:{id:9},params:{id:started.body.id}},res=response();await f.controller.status(req,res);assert.equal(res.body.state,'failed');assert.match(res.body.error,/could not be exported/);
+  f.setAssemblyFailure(false);const retry=response();await f.controller.retry(req,retry);assert.equal(retry.body.state,'saved');assert.equal(f.prompts.length,1);
 });
 
 test('reference-video generation checks photo ownership and reuses original without changing it', async t => {
@@ -249,7 +268,7 @@ test('videos stream with byte ranges, download privately, and are removed withou
   assert.equal((await fetch(base + '/file')).status, 404); assert.deepEqual(await fs.readdir(f.directory), []);
 });
 
-test('8-second jobs continue from the preceding final frame and keep one public job until joined', async t => {
+test('8-second jobs continue from the overlap boundary and keep one public job until joined', async t => {
   const f = await fixture(t), started = await f.start(f.request({ model: 'wan22-5b', seconds: 8 }));
   assert.equal(started.code, 202); assert.equal(started.body.segment_count, 2); assert.equal(started.body.frames, 192);
   assert.equal(started.body.width, 1280); assert.equal(started.body.height, 720);
@@ -261,12 +280,29 @@ test('8-second jobs continue from the preceding final frame and keep one public 
   assert.equal(section.body.path, null); assert.ok(section.body.progress < 100);
   assert.equal(f.prompts.length, 2); assert.equal(f.extractedFrames.length, 1);
   assert.equal(path.basename(f.extractedFrames[0]), '0.mp4');
+  const configuration=JSON.parse(f.jobs.get(started.body.id).config_json);
+  assert.equal(f.extractedIndices[0],configuration.segments[0].frames-configuration.transition_frames-1);
   assert.equal(f.prompts[1].prompt['1'].inputs.image, 'reference.png');
   assert.match(f.prompts[1].prompt['6'].inputs.text, /Continue the same unbroken shot/);
   assert.equal(f.prompts[1].prompt['17'].inputs.seed, f.prompts[0].prompt['17'].inputs.seed);
   const finished = response(); await f.controller.status(req, finished);
   assert.equal(finished.body.state, 'saved'); assert.equal(finished.body.completed_segments, 2);
   assert.equal((await fs.readdir(f.directory)).length, 1, 'Intermediate sections are removed after export');
+});
+
+test('new continuations use the planned overlap boundary even if the model returns extra frames',async t=>{
+  const f=await fixture(t);f.setDecodedExtraFrames(8);
+  const started=await f.start(f.request({model:'wan22-5b',seconds:8}));f.setCompleted(true);
+  const res=response();await f.controller.status({user:{id:9},params:{id:started.body.id}},res);
+  const settings=JSON.parse(f.jobs.get(started.body.id).config_json),prior=settings.segments[0];
+  assert.equal(prior.actual.frames,prior.frames+8);assert.equal(f.extractedIndices[0],prior.frames-settings.transition_frames-1);
+});
+
+test('existing version-four jobs retain their original continuation contract',async t=>{
+  const f=await fixture(t),started=await f.start(f.request({model:'wan22-5b',seconds:8}));
+  const row=f.jobs.get(started.body.id),settings=JSON.parse(row.config_json);settings.workflow_version=4;row.config_json=JSON.stringify(settings);
+  f.setCompleted(true);await f.controller.status({user:{id:9},params:{id:started.body.id}},response());
+  assert.deepEqual(f.extractedIndices,[null]);assert.match(f.prompts[1].prompt['6'].inputs.text,/supplied final frame/);
 });
 
 test('text-only long jobs pin an installed image-to-video model for later sections', async t => {
@@ -372,4 +408,59 @@ test('video cancellation is owner-scoped, stops only its unfinished prompt and c
  res=response();await f.controller.cancel({params:{id},user:{id:9}},res);assert.equal(res.body.state,'cancelled');assert.equal(f.cancelledPrompts.length,1);
  const count=f.prompts.length;res=response();await f.controller.retry({params:{id},user:{id:9}},res);assert.equal(res.body.state,'queued');assert.equal(res.body.completed_segments,1);assert.equal(f.prompts.length,count+1);assert.notEqual(f.prompts.at(-1).prompt_id,unfinished.id);
  f.setCompleted(true);res=response();await f.controller.status({params:{id},user:{id:9}},res);assert.equal(res.body.state,'saved');const cancellations=f.cancelledPrompts.length;res=response();await f.controller.cancel({params:{id},user:{id:9}},res);assert.equal(res.body.state,'saved');assert.equal(f.cancelledPrompts.length,cancellations);
+});
+
+
+test('LTX correction preserves old jobs and keeps new dev sampling video-only',()=>{
+ const settings={model:'ltx23',prompt:'A person walking slowly',width:1280,height:704,frames:49,seed:42,referenceImage:'reference.png'};
+ const old=buildVideoWorkflow({...settings,workflow_version:5},'old');
+ assert.equal(old['10'].class_type,'ModelSamplingLTXV');assert.equal(old['12'].inputs.strength,0.75);assert.equal(old['17'].inputs.steps,30);
+ const current=buildVideoWorkflow({...settings,workflow_version:6},'new');
+ assert.equal(current['10'],undefined);assert.equal(current['12'].inputs.strength,1);
+ assert.equal(current['22'].class_type,'LTXVScheduler');assert.equal(current['22'].inputs.steps,20);
+ assert.equal(current['23'].inputs.cfg,4);assert.deepEqual(current['23'].inputs.model,['3',0]);
+ assert.deepEqual(current['17'].inputs.sigmas,['22',0]);assert.deepEqual(current['22'].inputs.latent,['12',2]);
+ assert.equal(current['25'].inputs.sampler_name,'euler_ancestral');
+ assert.equal(Object.values(current).some(n=>/audio/i.test(n.class_type)),false);
+});
+
+test('Hunyuan FP8 is explicit, retains native resolution and continues with matching precision',()=>{
+ for(const mode of ['photo','text']){
+  const id=`hunyuan15-${mode}-fp8`,settings={model:id,prompt:'A landscape',width:1280,height:720,frames:49,seed:42,...(mode==='photo'?{referenceImage:'ref.png'}:{})};
+  const graph=buildVideoWorkflow(settings,'new');assert.equal(graph['3'].inputs.weight_dtype,'fp8_e4m3fn');assert.equal(graph['17'].inputs.steps,20);
+  assert.deepEqual(videoDimensions('16:9',null,id),[1280,720]);
+  assert.equal(planVideoSegments(id,10).segments[1].model,'hunyuan15-photo-fp8');
+  assert.equal(buildVideoWorkflow({...settings,model:`hunyuan15-${mode}`},'old')['3'].inputs.weight_dtype,'default');
+ }
+ const info=schemas();info.UNETLoader.input.required.weight_dtype[0]=['default'];
+ assert.equal(installedVideoModels(info).some(m=>m.id.endsWith('-fp8')),false);
+});
+
+
+test('new first/last-frame jobs validate ending-photo ownership and persist uploaded anchors',async t=>{
+ const f=await fixture(t);
+ for(const body of [{model:'wan22-first-last',reference_image_id:7,end_image_id:8},{model:'wan22-fast',reference_image_id:7,end_image_id:7},{model:'wan22-first-last',reference_image_id:7,end_image_id:7,seconds:8}])assert.ok((await f.start(f.request(body))).code>=400);
+ assert.equal(f.jobs.size,0);assert.equal(f.prompts.length,0);
+ const started=await f.start(f.request({model:'wan22-first-last',reference_image_id:7,end_image_id:7}));assert.equal(started.code,202);assert.equal(started.body.end_image_id,7);assert.equal(f.referenceUploads.length,2);
+ const graph=f.prompts[0].prompt;assert.equal(graph['12'].class_type,'WanFirstLastFrameToVideo');assert.deepEqual(graph['12'].inputs.end_image,['2',0]);assert.equal(graph['17'].inputs.steps,4);
+ const cfg=JSON.parse(f.jobs.get(started.body.id).config_json);assert.ok(cfg.segments[0].end_input);
+});
+
+test('controlled generation validates guide ownership and persists a silent bounded guide for retry',async t=>{
+ const f=await fixture(t),guide='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
+ for(const body of [{model:'wan22-fun-control',reference_image_id:7},{model:'wan22-fast',reference_image_id:7,control_reference_id:guide},{model:'wan22-fun-control',reference_image_id:7,control_reference_id:'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb'},{model:'wan22-fun-control',reference_image_id:7,control_reference_id:guide,control_mode:'invalid'}])assert.ok((await f.start(f.request(body))).code>=400);
+ assert.equal(f.jobs.size,0);
+ const started=await f.start(f.request({model:'wan22-fun-control',reference_image_id:7,control_reference_id:guide,control_mode:'edges'}));assert.equal(started.code,202);
+ assert.deepEqual(f.guidePreparations,[{width:832,height:480,fps:16,frames:33}]);
+ const graph=f.prompts[0].prompt;assert.equal(graph['3'].inputs.unet_name,'wan2.2_fun_control_high_noise_14B_fp8_scaled.safetensors');assert.equal(graph['12'].class_type,'Wan22FunControlToVideo');assert.deepEqual(graph['12'].inputs.control_video,['33',0]);assert.equal(graph['33'].class_type,'Canny');assert.equal(graph['30'].class_type,'LoadVideo');
+ assert.ok(JSON.parse(f.jobs.get(started.body.id).config_json).segments[0].control_input);
+});
+
+test('experimental paths retain their dedicated conditioning, normalization and sampling schedules',()=>{
+ const s={prompt:'Gentle motion',negative_prompt:'flicker',referenceImage:'ref.png',endImage:'end.png',width:832,height:480,frames:49,seed:12};
+ const inp=buildVideoWorkflow({...s,model:'wan22-fun-inpaint'},'test');assert.equal(inp['3'].inputs.unet_name,'wan2.2_fun_inpaint_high_noise_14B_fp8_scaled.safetensors');assert.equal(inp['12'].class_type,'WanFunInpaintToVideo');assert.equal(inp['10'].inputs.shift,8);
+ for(const model of ['wan21-vace-1.3b','wan21-vace-14b']){const graph=buildVideoWorkflow({...s,endImage:undefined,model},'test');assert.equal(graph['12'].class_type,'WanVaceToVideo');assert.deepEqual(graph['26'].inputs.trim_amount,['12',3]);assert.deepEqual(graph['18'].inputs.samples,['26',0]);assert.equal(graph['17'].inputs.cfg,1);}
+ const kand=buildVideoWorkflow({...s,endImage:undefined,model:'kandinsky5-photo'},'test');assert.equal(kand['17'].inputs.steps,50);assert.equal(kand['4'].inputs.type,'kandinsky5');assert.equal(kand['26'].class_type,'ReplaceVideoLatentFrames');assert.equal(kand['27'].class_type,'NormalizeVideoLatentStart');assert.deepEqual(kand['26'].inputs.source,['12',3]);assert.deepEqual(kand['18'].inputs.samples,['27',0]);
+ const control=buildVideoWorkflow({...s,endImage:undefined,model:'wan22-fun-control-5b',controlVideo:'guide.mp4',control_mode:'prepared'},'test');assert.equal(control['33'],undefined);assert.deepEqual(control['12'].inputs.control_video,['32',0]);assert.equal(control['17'].inputs.steps,20);
+ const models=installedVideoModels(schemas());assert.equal(models.some(m=>/ltx|hunyuan/.test(m.id)),false);assert.equal(models.filter(m=>m.experimental).length,8);assert.equal(models.find(m=>m.id==='wan22-fun-control').karaoke_compatible,false);assert.equal(models.find(m=>m.id==='wan22-fast').benchmark.wall_seconds,104.424);
 });

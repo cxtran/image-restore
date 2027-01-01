@@ -10,7 +10,7 @@ function karaokeSettings(body,seconds){
   if(body.cover_enabled!==undefined&&typeof body.cover_enabled!=='boolean')throw fail('Choose whether to include an opening cover.');
   const coverFields={};for(const key of ['cover_composer','cover_performer','cover_subtitle']){const value=body[key]??'';if(typeof value!=='string'||value.length>160)throw fail('Keep cover credits and subtitle within 160 characters.');coverFields[key]=normalizeLyrics(value).replace(/\s+/gu,' ');}
   if(body.protect_faces!==undefined&&typeof body.protect_faces!=='boolean')throw fail('Choose whether to protect human faces.');
-  const sceneVideoModel=body.scene_video_model||'wan22-5b';if(!karaokeVideoModels.some(m=>m.id===sceneVideoModel))throw fail('Choose a compatible AI video model.');
+  const sceneVideoModel=body.scene_video_model||'wan22-5b';if(!karaokeVideoModels.some(m=>!m.retired&&m.id===sceneVideoModel))throw fail('Choose a compatible AI video model.');
   const sceneMotion=body.scene_motion===undefined?'still':body.scene_motion;if(!['still','animated'].includes(sceneMotion))throw fail('Choose still-image scenes or AI animated scenes.');
   const sceneStyle=body.scene_style===undefined?'cinematic':body.scene_style,sceneDirection=body.scene_direction===undefined?'':body.scene_direction;
   if(typeof sceneStyle!=='string'||!sceneStyles.some(style=>style.id===sceneStyle)||typeof sceneDirection!=='string'||sceneDirection.length>800)throw fail('Choose a scene style and keep custom scene direction within 800 characters.');

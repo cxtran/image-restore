@@ -1,5 +1,5 @@
 const {videoModels}=require('./videoWorkflow');
-const karaokeVideoModels=videoModels.filter(m=>m.mode==='image'||m.mode==='both');
+const karaokeVideoModels=videoModels.filter(m=>!m.requires_control_video&&(m.mode==='image'||m.mode==='both'));
 function animationPlan(settings){
  const model=karaokeVideoModels.find(m=>m.id===(settings.scene_video_model||'wan22-5b'));if(!model)throw new Error('Choose a compatible animation model.');
  const outputFps=Number(settings.fps)||12,effectiveFps=Math.min(outputFps,model.fps),frames=Math.ceil(effectiveFps*(model.karaoke_seconds||4)/4)*4+1,playbackRate=effectiveFps/model.fps;

@@ -2,9 +2,14 @@
   'use strict';
   const el = id => document.getElementById(id);
   let models = [], videos = [], photos = [], reference = null, objectUrl = null, draftKey = null;
+  let photoLibraryError=false;
+  let endReference=null,endObjectUrl=null,guideReference=null,savedGuides=[];
   let ready = false, busy = false, loading = false, timer, deleting = null, deleteFocus = null, uncertain = null;
   let polling = false, historyRevision = 0;
   const cache = new Map(),cancellingIds=new Set(),activityIds=new Set();
+  const parameterTools=window.PhotokiaVideoParameters;
+  const parameterFields={lens:'videoLens',aperture:'videoAperture',lighting:'videoLighting',palette:'videoPalette',camera_movement:'videoCameraMovement',motion_strength:'videoMotionStrength',mood:'videoMood',resolution:'videoResolution',frame_rate:'videoFrameRate'};
+  const parameterInput=()=>Object.fromEntries(Object.entries(parameterFields).map(([key,id])=>[key,el(id).value]));
   const status = (message, tone = 'info') => { el('videoStatus').textContent = message; el('videoStatus').dataset.tone = tone; };
   async function api(url, options = {}) {
     const { timeoutMs = 30000, ...fetchOptions } = options;
@@ -36,30 +41,40 @@
     window.PhotokiaActivity?.set('video-submit',{active:busy,label:'Preparing video request',percent:null});
     el('videoRatio').querySelector('option[value="auto"]').disabled = !reference;
     const model = models.find(item => item.id === el('videoModel').value), queued = videos.some(video => ['queued','cancelling'].includes(video.state));
-    const incompatible = reference && model?.mode === 'text', missing = model?.mode === 'image' && !reference;
-    const seconds = Number(el('videoDuration').value), unsupportedDuration = seconds > (model?.max_seconds ?? 60);
+    const incompatible = reference && model?.mode === 'text', missing = model?.mode === 'image' && !reference,missingGuide=model?.requires_control_video&&!guideReference;
+    el('videoEndControls').hidden=!model?.supports_end_frame;el('videoGuideControls').hidden=!model?.supports_control_video;
+    let effective,parameterError='';
+    try{effective=parameterTools.resolve(el('videoPrompt').value,{...parameterInput(),aspect_ratio:el('videoRatio').value,seconds:Number(el('videoDuration').value)},model?.fps||16);}catch(error){parameterError=error.message;}
+    const selectedRatio=effective?.values.aspect_ratio||el('videoRatio').value;
+    const seconds = effective?.values.seconds||Number(el('videoDuration').value), unsupportedDuration = seconds > (model?.max_seconds ?? 60);
     [...el('videoDuration').options].forEach(option => { option.disabled = Number(option.value) > (model?.max_seconds ?? 60); });
-    el('videoSubmit').disabled = !ready || busy || loading || !model || incompatible || missing || unsupportedDuration;
+    el('videoSubmit').disabled = !ready || busy || loading || !model || incompatible || missing || unsupportedDuration || missingGuide || !!parameterError;
     el('videoSubmit').textContent = busy ? 'Starting video…' : queued ? 'Generate next video' : '✦ Generate video';
     el('videoSubmit').title = queued ? 'Checks whether the current video has finished before starting another.' : '';
     el('videoRefresh').disabled = !ready || busy || loading;
     el('videoPromptCount').textContent = `${el('videoPrompt').value.length.toLocaleString('en-US')} / 2,000`;
-    const frame = model?.frame_sizes?.[el('videoRatio').value];
-    const frameHint = el('videoRatio').value === 'auto' ? ' The frame follows your photo without cropping.' : frame ? ` Output: ${frame[0]} × ${frame[1]}.` : '';
+    const nativeFrame = model?.frame_sizes?.[selectedRatio],frame=nativeFrame&&effective?parameterTools.exportSize(nativeFrame[0],nativeFrame[1],effective.values.resolution):nativeFrame;
+    const frameHint = selectedRatio === 'auto' ? ' The frame follows your photo without cropping.' : frame ? ` Output: ${frame[0]} × ${frame[1]}.` : '';
     let lengthHint = '';
     if (model && seconds > (model.max_segment_seconds||5)) {
       let sections = 1; const maxFrames = model.fps * (model.max_segment_seconds||5) + 1;
       while (sections * maxFrames - (sections - 1) * 5 < seconds * model.fps) sections++;
       const continuation = models.find(item => item.id === model.continuation_model);
-      lengthHint = ` ${sections} connected sections, continuing from each final frame.` + (model.mode === 'text' && continuation ? ` Later sections use ${continuation.name}.` : '');
+      lengthHint = ` ${sections} connected sections, continuing from matching overlap frames.` + (model.mode === 'text' && continuation ? ` Later sections use ${continuation.name}.` : '');
     }
-    el('videoModelHint').textContent = incompatible ? 'Choose a photo-to-video model or remove the starting photo.' : missing ? 'Add a starting photo to use this model.' : unsupportedDuration ? 'This model needs an available photo-to-video model for longer clips. Choose another model or a shorter length.' : (model?.description || 'No compatible video models are currently available.') + frameHint + lengthHint;
-    for (const id of ['videoPhotoPick', 'videoPhotoFile', 'videoPhotoLibrary', 'videoPhotoRemove']) el(id).disabled = busy;
+    el('videoModelHint').textContent = parameterError?parameterError:incompatible ? 'Choose a photo-to-video model or remove the starting photo.' : missing ? 'Add a starting photo to use this model.' : missingGuide ? 'Upload or select a motion-guide video for this model.' : unsupportedDuration ? (model?.single_segment?'This experimental workflow supports samples up to 5 seconds.':'This model needs an available photo-to-video model for longer clips. Choose another model or a shorter length.') : (model?.description || 'No compatible video models are currently available.') + frameHint + lengthHint;
+    el('videoModelEvidence').textContent=model?.experimental?'Experimental · installed workflow checked · local quality and speed unmeasured · start with 2 seconds.':model?.benchmark?`Measured photo-animation sample: ${model.benchmark.seconds.toFixed(2)} seconds at ${model.benchmark.width} × ${model.benchmark.height} took ${Math.round(model.benchmark.wall_seconds)} seconds. One run, not a guarantee.`:model?'Workflow checked · full-size local quality and speed not benchmarked for this preset.':'';
+    const overrideNames={aspect_ratio:'aspect ratio',seconds:'duration',resolution:'resolution',frame_rate:'frame rate',...parameterTools.creative};
+    el('videoEffectiveSettings').textContent=parameterError?parameterError:effective?`Effective output: ${selectedRatio==='auto'?'match photo':selectedRatio} · ${effective.values.resolution==='native'?'native resolution':effective.values.resolution} · ${effective.output_fps} FPS · ${seconds} seconds.${effective.overrides.length?' Prompt overrides: '+effective.overrides.map(key=>`${overrideNames[key]||key}: ${String(effective.values[key]).slice(0,80)}`).join(' · ')+'.':''}`:'';
+    el('videoFrameRate').querySelector('option[value="native"]').textContent=`Native model rate${model?' · '+model.fps+' FPS':''}`;
+    for(const id of [...Object.values(parameterFields),'videoExampleSettings'])el(id).disabled=busy;
+    for (const id of ['videoPhotoPick', 'videoPhotoFile', 'videoPhotoLibrary','videoPhotoLibraryToggle', 'videoPhotoRemove','videoEndPick','videoEndFile','videoEndLibrary','videoEndRemove','videoGuideLibrary','videoGuideFile','videoGuideMode','videoGuideRemove']) el(id).disabled = busy;
+    if(busy)closePhotoPicker(false);
     el('videoForm').setAttribute('aria-busy', String(busy));
   }
   function saveDraft() {
     if (!draftKey) return;
-    try { localStorage.setItem(draftKey, JSON.stringify({ prompt: el('videoPrompt').value, negative_prompt: el('videoNegative').value, model: el('videoModel').value, aspect_ratio: el('videoRatio').value, seconds: el('videoDuration').value })); } catch (_) {}
+    try { localStorage.setItem(draftKey, JSON.stringify({ prompt: el('videoPrompt').value, negative_prompt: el('videoNegative').value, model: el('videoModel').value, aspect_ratio: el('videoRatio').value, seconds: el('videoDuration').value,reference_image_id:reference?.imageId,end_image_id:endReference?.imageId,control_reference_id:guideReference?.id,control_mode:el('videoGuideMode').value,parameters:parameterInput() })); } catch (_) {}
   }
   function readDraft() {
     try { return JSON.parse(localStorage.getItem(draftKey) || 'null'); } catch (_) { return null; }
@@ -67,7 +82,10 @@
   function applySettings(settings) {
     el('videoPrompt').value = (settings.prompt || '').slice(0, 2000); el('videoNegative').value = (settings.negative_prompt || '').slice(0, 2000);
     el('videoNegativeDetails').open = !!el('videoNegative').value;
-    for (const [id, value] of [['videoModel', settings.model], ['videoRatio', settings.aspect_ratio], ['videoDuration', settings.seconds]]) {
+    el('videoGuideMode').value=settings.control_mode==='prepared'?'prepared':'edges';
+    const defaults=settings.parameter_defaults||settings.parameters||{};
+    for(const [key,id]of Object.entries(parameterFields))el(id).value=defaults[key]||(['resolution','frame_rate'].includes(key)?'native':'');
+    for (const [id, value] of [['videoModel', settings.model], ['videoRatio', defaults.aspect_ratio??settings.aspect_ratio], ['videoDuration', defaults.seconds??settings.seconds]]) {
       if ([...el(id).options].some(option => option.value === String(value))) el(id).value = String(value);
     }
     if (el('videoRatio').value === 'auto' && !reference) el('videoRatio').value = '16:9';
@@ -76,9 +94,14 @@
   function setReference(next, switchModel = true) {
     if (objectUrl) URL.revokeObjectURL(objectUrl); objectUrl = next?.file ? URL.createObjectURL(next.file) : null; reference = next;
     el('videoPhotoPreview').hidden = !next;
+    el('videoPhotoEmpty').hidden=!!next;el('videoPhotoRemove').hidden=!next;el('videoPhotoName').hidden=!next;
+    el('videoReferenceCard').dataset.selected=String(!!next);
+    el('videoPhotoSelectionTitle').textContent=next?'Photo selected':'Add a photo to animate';
+    el('videoPhotoHelp').textContent=next?(next.fromLibrary?'From your Library':'From your device'):'JPG, PNG, WebP or TIFF · up to 25 MB';
     if (next) { el('videoPhotoImage').hidden = false; el('videoPhotoImage').src = objectUrl || next.path; } else el('videoPhotoImage').removeAttribute('src');
     el('videoPhotoName').textContent = next?.name || ''; el('videoPhotoName').title = next?.name || '';
     el('videoPhotoLibrary').value = next?.fromLibrary ? String(next.imageId) : '';
+    syncPhotoPicker();
     if (!next?.file) el('videoPhotoFile').value = '';
     if (!next && el('videoRatio').value === 'auto') el('videoRatio').value = '16:9';
     if (next && switchModel && models.find(model => model.id === el('videoModel').value)?.mode === 'text') {
@@ -96,11 +119,75 @@
     }
     setReference({ file, name: file.name }); status('');
   };
-  el('videoPhotoLibrary').onchange = event => {
-    const photo = photos.find(item => String(item.id) === event.target.value);
-    setReference(photo ? { imageId: photo.id, path: photo.original_path, name: photo.original_name, fromLibrary: true } : null);
+  function photoThumbnail(photo){
+    const icon=String(photo.icon_path||'');
+    if(icon.startsWith('/uploads/icons/')||(photo.original_path===photo.current_path&&icon.startsWith('/uploads/thumb-')))return icon;
+    const original=String(photo.original_path||'');return /^\/uploads\/[^/]+$/.test(original)?original.replace('/uploads/','/uploads/thumb-'):original;
+  }
+  function thumbnailImage(photo){
+    const image=document.createElement('img');image.src=photoThumbnail(photo);image.loading='lazy';image.decoding='async';image.alt=photo.original_name||`Photo ${photo.id}`;
+    image.onerror=()=>{if(image.getAttribute('src')!==photo.original_path){image.src=photo.original_path;}else{image.hidden=true;image.parentElement?.classList.add('photo-unavailable');image.onerror=null;}};
+    return image;
+  }
+  function syncPhotoPicker(){
+    el('videoPhotoLibraryToggle').setAttribute('aria-label','Choose starting photo from Library');
+    for(const button of el('videoPhotoChoices').querySelectorAll('button[data-photo-id]'))button.setAttribute('aria-pressed',String(Number(button.dataset.photoId)===Number(reference?.imageId)));
+  }
+  function renderPhotoChoices(){
+    const query=el('videoPhotoSearch').value.trim().toLocaleLowerCase(),matches=photos.filter(p=>!query||`${p.original_name||''} ${p.caption||''}`.toLocaleLowerCase().includes(query));
+    el('videoPhotoChoices').replaceChildren(...matches.map(photo=>{
+      const button=document.createElement('button');button.type='button';button.dataset.photoId=String(photo.id);button.title=photo.original_name||`Photo ${photo.id}`;button.setAttribute('aria-label',`Use starting photo: ${button.title}`);button.setAttribute('aria-pressed',String(Number(photo.id)===Number(reference?.imageId)));
+      button.append(thumbnailImage(photo));button.onclick=()=>{if(busy)return;setReference({imageId:photo.id,path:photo.original_path,name:photo.original_name,fromLibrary:true});closePhotoPicker();status('');};return button;
+    }));
+    el('videoPhotoPickerEmpty').hidden=matches.length>0;el('videoPhotoPickerEmpty').textContent=photoLibraryError?'Library could not be loaded. Upload a photo or refresh the page.':photos.length?'No matching photos.':'Your Library is empty. Upload a starting photo to begin.';
+  }
+  function positionPhotoPicker(){
+    const panel=el('videoPhotoPicker');if(panel.hidden)return;
+    const rect=el('videoPhotoLibraryToggle').getBoundingClientRect(),width=Math.min(560,innerWidth-24);panel.style.width=width+'px';panel.style.left=Math.max(12,Math.min(rect.left,innerWidth-width-12))+'px';panel.style.top=Math.max(12,Math.min(rect.bottom+6,innerHeight-panel.offsetHeight-12))+'px';
+  }
+  function closePhotoPicker(restoreFocus=true){
+    const panel=el('videoPhotoPicker');if(panel.hidden)return;panel.hidden=true;el('videoPhotoLibraryToggle').setAttribute('aria-expanded','false');if(restoreFocus)el('videoPhotoLibraryToggle').focus();
+  }
+  el('videoPhotoLibraryToggle').onclick=()=>{if(busy)return;if(!el('videoPhotoPicker').hidden){closePhotoPicker();return;}el('videoPhotoSearch').value='';renderPhotoChoices();el('videoPhotoPicker').hidden=false;el('videoPhotoLibraryToggle').setAttribute('aria-expanded','true');positionPhotoPicker();el('videoPhotoSearch').focus();};
+  el('videoPhotoPickerClose').onclick=()=>closePhotoPicker();
+  el('videoPhotoSearch').oninput=()=>{renderPhotoChoices();positionPhotoPicker();};
+  el('videoPhotoSearch').onkeydown=event=>{if(event.key==='Enter'||event.key==='ArrowDown'){event.preventDefault();el('videoPhotoChoices').querySelector('button')?.focus();}};
+  el('videoPhotoChoices').onkeydown=event=>{
+    const buttons=[...el('videoPhotoChoices').querySelectorAll('button')],index=buttons.indexOf(document.activeElement);if(index<0)return;
+    const columns=getComputedStyle(el('videoPhotoChoices')).gridTemplateColumns.split(' ').length,offset={ArrowLeft:-1,ArrowRight:1,ArrowUp:-columns,ArrowDown:columns}[event.key];
+    if(offset!==undefined||event.key==='Home'||event.key==='End'){event.preventDefault();buttons[Math.max(0,Math.min(buttons.length-1,event.key==='Home'?0:event.key==='End'?buttons.length-1:index+offset))]?.focus();}
   };
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!el('videoPhotoPicker').hidden){event.preventDefault();closePhotoPicker();}});
+  document.addEventListener('click',event=>{if(!el('videoPhotoPicker').hidden&&!el('videoPhotoPicker').contains(event.target)&&!el('videoPhotoLibraryToggle').contains(event.target))closePhotoPicker(false);});
+  document.addEventListener('focusin',event=>{if(!el('videoPhotoPicker').hidden&&!el('videoPhotoPicker').contains(event.target)&&!el('videoPhotoLibraryToggle').contains(event.target))closePhotoPicker(false);});
+  window.addEventListener('resize',positionPhotoPicker);window.addEventListener('scroll',positionPhotoPicker,{passive:true,capture:true});
+  function setEndReference(next){
+    if(endObjectUrl)URL.revokeObjectURL(endObjectUrl);endObjectUrl=next?.file?URL.createObjectURL(next.file):null;endReference=next;
+    el('videoEndPreview').hidden=!next;el('videoEndName').textContent=next?.name||'';
+    if(next)el('videoEndImage').src=endObjectUrl||next.path;else el('videoEndImage').removeAttribute('src');
+    el('videoEndLibrary').value=next?.fromLibrary?String(next.imageId):'';if(!next?.file)el('videoEndFile').value='';sync();saveDraft();
+  }
+  function setGuide(next){guideReference=next;el('videoGuideName').textContent=next?`Selected: ${next.name} · first 5 seconds · silent guide`:'';el('videoGuideRemove').hidden=!next;el('videoGuideLibrary').value=next?.id||'';sync();saveDraft();}
+  function renderGuides(){el('videoGuideLibrary').replaceChildren(new Option('No guide / choose a saved guide…',''),...savedGuides.map(g=>new Option(g.name,g.id)));if(guideReference)el('videoGuideLibrary').value=guideReference.id;}
+  el('videoEndPick').onclick=()=>el('videoEndFile').click();el('videoEndRemove').onclick=()=>setEndReference(null);
+  el('videoEndFile').onchange=event=>{const file=event.target.files?.[0];if(!file)return;if(file.size>25*1024*1024||!/\.(jpe?g|png|webp|tiff?)$/i.test(file.name)){status('Choose a JPEG, PNG, WebP or TIFF photo, up to 25 MB.','error');event.target.value='';return;}setEndReference({file,name:file.name});};
+  el('videoEndLibrary').onchange=event=>{const photo=photos.find(p=>String(p.id)===event.target.value);setEndReference(photo?{imageId:photo.id,path:photo.original_path,name:photo.original_name,fromLibrary:true}:null);};
+  el('videoGuideLibrary').onchange=()=>setGuide(savedGuides.find(g=>g.id===el('videoGuideLibrary').value)||null);
+  el('videoGuideMode').onchange=()=>{sync();saveDraft();};
+  el('videoGuideFile').onchange=async event=>{
+    const file=event.target.files?.[0];if(!file||busy)return;
+    if(file.size>50*1024*1024||!/\.(mp4|mov|webm)$/i.test(file.name)){status('Choose MP4, MOV or WebM footage up to 50 MB.','error');event.target.value='';return;}
+    busy=true;sync();status('Preparing your private motion guide…');
+    try{const form=new FormData();form.append('video',file);const guide=await api('/api/videos/control-references',{method:'POST',body:form,timeoutMs:180000});savedGuides.unshift(guide);renderGuides();setGuide(guide);status('Motion guide saved. Its sound has been removed.');}
+    catch(error){status(error.message,'error');}finally{busy=false;event.target.value='';sync();schedulePoll();}
+  };
+  el('videoGuideRemove').onclick=async()=>{if(!guideReference||busy)return;busy=true;sync();try{const id=guideReference.id;await api(`/api/videos/control-references/${id}`,{method:'DELETE'});savedGuides=savedGuides.filter(g=>g.id!==id);setGuide(null);renderGuides();status('Saved guide deleted.');}catch(error){status(error.message,'error');}finally{busy=false;sync();}};
   for (const id of ['videoPrompt', 'videoNegative', 'videoModel', 'videoRatio', 'videoDuration']) el(id).addEventListener(['videoPrompt', 'videoNegative'].includes(id) ? 'input' : 'change', () => { sync(); saveDraft(); });
+  for(const id of Object.values(parameterFields))el(id).addEventListener(el(id).tagName==='SELECT'?'change':'input',()=>{sync();saveDraft();});
+  el('videoExampleSettings').onclick=()=>{
+    const example={lens:'50mm',aperture:'f/4',lighting:'Warm afternoon sunlight',palette:'Blush pink, ivory, golden amber',camera_movement:'Slow backward tracking',motion_strength:'Low to medium',mood:'Romantic, nostalgic, peaceful',resolution:'1080p',frame_rate:'24'};
+    for(const [key,id]of Object.entries(parameterFields))el(id).value=example[key];el('videoRatio').value='16:9';el('videoDuration').value='10';sync();saveDraft();
+  };
   el('videoForm').addEventListener('keydown', event => {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing) { event.preventDefault(); if (!event.repeat && !el('videoSubmit').disabled) el('videoForm').requestSubmit(); }
   });
@@ -108,6 +195,7 @@
     if (busy) return;
     const photo = photos.find(item => Number(item.id) === Number(video.reference_image_id));
     setReference(photo ? { imageId: photo.id, path: photo.original_path, name: photo.original_name, fromLibrary: true } : null, false);
+    const end=photos.find(p=>Number(p.id)===Number(video.end_image_id));setEndReference(end?{imageId:end.id,path:end.original_path,name:end.original_name,fromLibrary:true}:null);setGuide(savedGuides.find(g=>g.id===video.control_reference_id)||null);
     applySettings(video); saveDraft();
     status(models.some(model => model.id === video.model) ? '' : 'The original model is unavailable. Choose another installed model.', models.some(model => model.id === video.model) ? 'info' : 'error');
     el('videoPrompt').focus();
@@ -142,11 +230,12 @@
     const metadata = document.createElement('div'); metadata.className = 'video-card-meta';
     const model = document.createElement('span'); model.textContent = models.find(model => model.id === video.model)?.name || video.model;
     const size = document.createElement('span'); size.textContent = `${video.width} × ${video.height} · ${video.workflow_version >= 3 ? '' : '~'}${video.seconds}s · ${video.fps} fps${video.segment_count > 1 ? ` · ${video.segment_count} sections` : ''}`; metadata.append(model, size);
-    const prompt = document.createElement('p'); prompt.className = 'video-card-prompt'; prompt.textContent = video.prompt; prompt.title = video.prompt;
+    const prompt = document.createElement('p'); prompt.className = 'video-card-prompt'; prompt.textContent = video.generation_prompt||video.prompt; prompt.title = video.prompt;
     const usedPrompt = document.createElement('details'); usedPrompt.className = 'used-prompt';
     const promptSummary = document.createElement('summary'); promptSummary.textContent = 'Used prompt';
     usedPrompt.append(promptSummary, prompt);
     copy.append(metadata, usedPrompt);
+    if(video.parameters){const details=document.createElement('details'),summary=document.createElement('summary'),values=document.createElement('p');summary.textContent='Video parameters used';values.textContent=Object.entries(parameterTools.creative).filter(([key])=>video.parameters[key]).map(([key,label])=>`${label}: ${video.parameters[key]}`).join(' · ');details.append(summary,values);const native=document.createElement('p');native.textContent=`Native generation: ${video.render_width||video.width} × ${video.render_height||video.height} · ${video.native_fps||video.fps} FPS. Export: ${video.width} × ${video.height} · ${video.fps} FPS.`;details.append(native);copy.append(details);}
     if (video.state === 'saved' && (!video.workflow_version || video.workflow_version < 2)) {
       const note = document.createElement('p'); note.className = 'video-legacy-note'; note.textContent = 'Created with older video settings. Use settings to regenerate with the color and framing fixes.'; copy.append(note);
     }
@@ -246,7 +335,7 @@
   el('videoForm').onsubmit = async event => {
     event.preventDefault(); if (el('videoSubmit').disabled) return;
     const prompt = el('videoPrompt').value.trim(); if (!prompt) { status('Describe the video you want to create.', 'error'); el('videoPrompt').focus(); return; }
-    const selectedReference = reference, selected = { prompt, negative_prompt: el('videoNegative').value.trim(), model: el('videoModel').value, aspect_ratio: el('videoRatio').value, seconds: Number(el('videoDuration').value) };
+    const selectedReference = reference,selectedEnd=endReference,selectedGuide=guideReference,selectedModel=models.find(m=>m.id===el('videoModel').value), selected = { prompt, negative_prompt: el('videoNegative').value.trim(), model: el('videoModel').value, aspect_ratio: el('videoRatio').value, seconds: Number(el('videoDuration').value),parameters:parameterInput() };
     busy = true; ++historyRevision; sync(); saveDraft();
     try {
       if (videos.some(video => ['queued','cancelling'].includes(video.state))) {
@@ -262,6 +351,12 @@
         const uploaded = await api('/api/images/upload', { method: 'POST', body: form, timeoutMs: 120000 }); selectedReference.imageId = uploaded.imageId; selectedReference.path = uploaded.path;
       }
       if (selectedReference) selected.reference_image_id = selectedReference.imageId;
+      if(selectedModel?.supports_end_frame&&selectedEnd){
+        if(selectedEnd.file&&!selectedEnd.imageId){status('Uploading the ending photo…');const form=new FormData();form.append('photo',selectedEnd.file);const uploaded=await api('/api/images/upload',{method:'POST',body:form,timeoutMs:120000});selectedEnd.imageId=uploaded.imageId;selectedEnd.path=uploaded.path;}
+        selected.end_image_id=selectedEnd.imageId;
+      }
+      if(selectedModel?.supports_control_video&&selectedGuide){selected.control_reference_id=selectedGuide.id;selected.control_mode=el('videoGuideMode').value;}
+      saveDraft();
       const signature = JSON.stringify(selected), key = uncertain?.signature === signature ? uncertain.key : requestKey(); uncertain = { signature, key };
       status('Starting your video…');
       const video = await api('/api/videos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...selected, request_key: key }), timeoutMs: 120000 });
@@ -295,9 +390,12 @@
     try {
       await loadModels();
       const draft = readDraft(); if (draft) applySettings(draft);
-      try { photos = await api('/api/images'); photos.forEach(photo => el('videoPhotoLibrary').add(new Option(photo.original_name || `Photo ${photo.id}`, String(photo.id)))); }
-      catch (_) { /* Uploading a new starting photo remains available. */ }
-      const photo = photos.find(item => Number(item.id) === Number(new URLSearchParams(location.search).get('photo')));
+      try { photos = await api('/api/images'); photos.forEach(photo=>el('videoEndLibrary').add(new Option(photo.original_name||`Photo ${photo.id}`,String(photo.id))));renderPhotoChoices(); }
+      catch (_) { photoLibraryError=true;renderPhotoChoices(); }
+      try{savedGuides=await api('/api/videos/control-references');renderGuides();}catch(_){}
+      const photo = photos.find(item => Number(item.id) === Number(new URLSearchParams(location.search).get('photo')||draft?.reference_image_id));
+      const end=photos.find(p=>Number(p.id)===Number(draft?.end_image_id));if(end)setEndReference({imageId:end.id,path:end.original_path,name:end.original_name,fromLibrary:true});
+      if(draft?.control_reference_id)setGuide(savedGuides.find(g=>g.id===draft.control_reference_id)||null);
       if (photo) setReference({ imageId: photo.id, path: photo.original_path, name: photo.original_name, fromLibrary: true });
       await loadHistory();
     } catch (error) { status(error.message, 'error'); el('videoHistorySummary').textContent = 'Unable to load video tools. Use refresh to try again.'; }
