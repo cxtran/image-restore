@@ -2,7 +2,7 @@
 
 Open **Music & Sound** in the workspace navigation (`/audio.html`). The user has selected these local models on the AI server:
 
-* **ACE-Step 1.5 Turbo**: songs with user-provided or AI-assisted original lyrics, and instrumental music. Duration 10–180 seconds, one track per request. Uses the official split-model workflow, Qwen 0.6B/1.7B audio text encoders, ACE audio VAE, 8 Euler/simple steps and CFG 1.
+* **ACE-Step 1.5 Turbo**: songs with user-provided or AI-assisted original lyrics, and instrumental music. Duration 10–600 seconds, one track per request. Uses the official split-model workflow, Qwen 0.6B/1.7B audio text encoders, ACE audio VAE, 8 Euler/simple steps and CFG 1.
 * **Stable Audio Open 1.0**: sound effects and ambience, 1–47 seconds. Uses its installed checkpoint and T5-base text encoder. It is not offered for songs or realistic vocals.
 
 The model selector is automatic based on the four creation modes. Live inventory checks require all graph nodes and checkpoint dependencies; missing models disable the corresponding creation mode. No models are downloaded or installed by this application.

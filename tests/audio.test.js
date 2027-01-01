@@ -21,7 +21,15 @@ test('audio requests select only installed supported models, isolate vocals, and
   // The exact node name, not similarly named API nodes, is required.
   nodes.TextEncodeAceStepAudio1_5 = {}; delete nodes['TextEncodeAceStepAudio1.5'];
   assert.deepEqual(installedAudioModels(nodes).map(model=>model.id),['stable-audio-open']);
-  for(const settings of [{...body(),seconds:181},{...body(),kind:'effect',seconds:48},{...body(),kind:'other'},{...body(),lyrics:''},{...body(),bpm:500},{...body(),language:'bad'},{...body(),request_key:'bad'}]) assert.throws(()=>validate(settings),{status:400});
+  for(const settings of [{...body(),seconds:601},{...body(),kind:'effect',seconds:48},{...body(),kind:'other'},{...body(),lyrics:''},{...body(),bpm:500},{...body(),language:'bad'},{...body(),request_key:'bad'}]) assert.throws(()=>validate(settings),{status:400});
+  for (const kind of ['song','instrumental']) {
+    for (const seconds of [181,240,600]) {
+      const settings=validate({...body(),kind,seconds});
+      const workflow=buildAudioWorkflow({...settings,seed:17},key());
+      assert.equal(workflow['4'].inputs.duration,seconds);
+      assert.equal(workflow['6'].inputs.seconds,seconds);
+    }
+  }
   const song=validate(body()),graph=buildAudioWorkflow({...song,seed:17},key());
   assert.equal(graph['4'].inputs.lyrics,song.lyrics);assert.equal(graph['4'].inputs.generate_audio_codes,true);assert.equal(graph['8'].inputs.cfg,1);assert.equal(graph['8'].inputs.steps,8);
   const instrumental=validate({...body(),kind:'instrumental'}),instrumentGraph=buildAudioWorkflow({...instrumental,seed:3},key());assert.equal(instrumental.lyrics,'');assert.equal(instrumentGraph['4'].inputs.lyrics,'[Instrumental]');

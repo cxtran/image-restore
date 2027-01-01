@@ -51,7 +51,7 @@
     el('audioTempoLabel').hidden = !musical; el('audioBpm').disabled = !musical || starting;
     el('audioAdvanced').hidden = !musical; el('audioLanguage').disabled = selected !== 'song' || starting;
     el('audioLanguageLabel').hidden = selected !== 'song';
-    const maximum = musical ? 180 : 47, minimum = musical ? 10 : 1;
+    const maximum = musical ? 600 : 47, minimum = musical ? 10 : 1;
     el('audioSeconds').min = String(minimum); el('audioSeconds').max = String(maximum); el('audioDurationLimit').textContent = `${minimum}–${maximum} sec`;
     el('audioModelName').textContent = model?.name || 'Model unavailable';
     el('audioSubmit').disabled = !ready || !model || starting || writing || voiceBusy || tracks.some(active);
@@ -74,7 +74,7 @@
   function modeChanged(clamp = true) {
     const value = kind(); el('audioPromptLabel').textContent = value==='song'?'Describe your song':value==='instrumental'?'Describe your music':value==='effect'?'Describe the sound':'Describe the atmosphere';
     el('audioPrompt').placeholder = ideas[value][0][1];
-    if (clamp) el('audioSeconds').value = String(Math.max(['song','instrumental'].includes(value)?10:1,Math.min(['song','instrumental'].includes(value)?180:47,Number(el('audioSeconds').value)||10)));
+    if (clamp) el('audioSeconds').value = String(Math.max(['song','instrumental'].includes(value)?10:1,Math.min(['song','instrumental'].includes(value)?600:47,Number(el('audioSeconds').value)||10)));
     el('audioExamples').replaceChildren();
     for (const [label,prompt] of ideas[value]) {
       const button=document.createElement('button');button.type='button';button.className='ghost';button.textContent=label;button.title='Use this starting idea';

@@ -18,7 +18,7 @@ function validate(body = {}) {
   const seconds = Number(body.seconds), bpm = musical ? Number(body.bpm ?? 120) : 120;
   const language = body.kind === 'song' ? body.language || 'en' : 'unknown', key = musical ? body.key || 'C major' : 'C major';
   if (!prompt || prompt.length > 2000 || title.length > 120 || lyrics.length > 6000 || !uuid(body.request_key)) throw fail(400, 'Enter a description (up to 2,000 characters), a title under 120 characters, and lyrics under 6,000 characters.');
-  if (!model || !Number.isInteger(seconds) || seconds < (model.id === 'ace-step-1.5' ? 10 : 1) || seconds > model.max_seconds) throw fail(400, 'Choose a valid audio type and duration: music 10–180 seconds; sound 1–47 seconds.');
+  if (!model || !Number.isInteger(seconds) || seconds < (model.id === 'ace-step-1.5' ? 10 : 1) || seconds > model.max_seconds) throw fail(400, 'Choose a valid audio type and duration: music 10–600 seconds; sound 1–47 seconds.');
   if (body.kind === 'song' && !lyrics) throw fail(400, 'Add your lyrics, or choose Instrumental.');
   if (!Number.isInteger(bpm) || bpm < 40 || bpm > 240 || !languages.includes(language) || !keys.includes(key)) throw fail(400, 'Choose a tempo from 40–240 BPM, a supported language, and a musical key.');
   if(body.voice_reference_id && (body.kind!=='song'||!uuid(body.voice_reference_id)))throw fail(400,'Choose a saved voice reference for Song mode.');

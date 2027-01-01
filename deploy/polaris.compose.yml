@@ -1,0 +1,40 @@
+name: image-restore-polaris
+services:
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.2
+    user: "0:0"
+    restart: unless-stopped
+    network_mode: host
+    command: tunnel --config /etc/cloudflared/config.yml run
+    volumes:
+      - ./tunnel.yml:/etc/cloudflared/config.yml:ro
+      - /var/services/homes/cxtran/.cloudflared/0b320d8d-505d-4211-9dd9-ac9a872af5cc.json:/etc/cloudflared/credentials.json:ro
+  app:
+    image: image-restore-polaris:long-audio-20261231
+    restart: unless-stopped
+    networks:
+      - database
+    ports:
+      - 127.0.0.1:4011:4011
+    environment:
+      PORT: 4011
+      NODE_ENV: production
+      JWT_SECRET: ${JWT_SECRET:?required}
+      DB_HOST: mariadb-server
+      DB_USER: studio
+      DB_PASSWORD: ${DB_PASSWORD:?required}
+      DB_NAME: studio
+      COMFYUI_URL: https://comfyui.photokia.com
+      ESRGAN_URL: https://restore.photokia.com
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:?required}
+      PYTHON_BIN: python3
+    volumes:
+      - uploads:/app/uploads
+      - data:/app/data
+volumes:
+  uploads:
+  data:
+networks:
+  database:
+    external: true
+    name: ${DB_NETWORK:-shared-net}

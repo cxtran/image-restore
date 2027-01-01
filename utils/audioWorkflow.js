@@ -1,7 +1,7 @@
 // These graphs invoke the user's explicitly selected, installed audio models.
 // Reference: Comfy-Org/workflow_templates audio_ace_step_1_5_split.json.
 const definitions = [
-  { id: 'ace-step-1.5', name: 'ACE-Step 1.5 Turbo', kinds: ['song', 'instrumental'], max_seconds: 180 },
+  { id: 'ace-step-1.5', name: 'ACE-Step 1.5 Turbo', kinds: ['song', 'instrumental'], max_seconds: 600 },
   { id: 'stable-audio-open', name: 'Stable Audio Open 1.0', kinds: ['effect', 'ambience'], max_seconds: 47 }
 ];
 const languages = ['en', 'vi', 'es', 'fr', 'de', 'it', 'pt', 'ja', 'ko', 'zh', 'hi', 'ar', 'unknown'];
