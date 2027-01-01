@@ -2,6 +2,18 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {buildArrangementWorkflow}=require('../utils/remixArrangementWorkflow');
 const {createRemixArrangementController}=require('../controllers/remixArrangementController');
 const id='11111111-1111-4111-a111-111111111111';
+
+test('voice-only mixes a newly performed vocal with the unchanged instrumental input',()=>{
+  const settings={mode:'voice-only',workflow_version:9,voice_choice:'ai:clear-tenor',language:'en',seconds:20,change:'subtle',cleanup:'preserve',brief:'Replace vocal tone; follow the supplied recording.',lyrics:'User supplied fixture',seed:51,vocal_db:0,backing_db:0,vocalsAudio:`studio-arrange-${id}-vocals.mp3`,backingAudio:`studio-arrange-${id}-backing.mp3`};
+  const graph=buildArrangementWorkflow(settings,id),nodes=Object.values(graph);
+  const mix=nodes.find(node=>node.class_type==='PhotoStudioArrangementMix');
+  assert.deepEqual(mix.inputs.backing,['5',0]);assert.equal(graph['5'].inputs.audio,settings.backingAudio);
+  assert.equal(graph[mix.inputs.vocals[0]].class_type,'PhotoStudioSeparateVocals');assert.equal(mix.inputs.vocals[1],0);
+  assert.deepEqual(graph['11'].inputs.audio,['5',0]);assert.deepEqual(graph['13'].inputs.audio,['5',0]);
+  assert.ok(nodes.filter(node=>node.class_type==='TrimAudioDuration').every(node=>node.inputs.audio[0]==='6'));
+  assert.throws(()=>buildArrangementWorkflow({...settings,voice_choice:'auto'},id),/explicit voice/);
+  assert.throws(()=>buildArrangementWorkflow({...settings,workflow_version:8},id),/version 9/);
+});
 test('arrangement uses ACE-Step on bounded source windows and mixes the original vocal timeline',()=>{
   const s={seconds:390,change:'balanced',brief:'Gentle acoustic instruments',seed:51,vocal_db:0,backing_db:-6,vocalsAudio:`studio-arrange-${id}-vocals.mp3`,backingAudio:`studio-arrange-${id}-backing.mp3`};
   const graph=buildArrangementWorkflow(s,id),nodes=Object.values(graph),trims=nodes.filter(n=>n.class_type==='TrimAudioDuration');
@@ -52,14 +64,15 @@ test('arrangement jobs are private, durable, idempotent, snapshot the brief and 
   const project={id,user_id:1,config_json:{brief:'Quiet piano and acoustic guitar',lyrics:'Reviewed original lyrics',tracks:{source:{file:source,seconds:20,name:'My song.mp3',extension:'mp3'}}}};
   const separated={result_json:{vocals:{file:stemId+'-vocals.mp3',extension:'mp3'},instrumental:{file:stemId+'-instrumental.mp3',extension:'mp3'}}};
   await fs.mkdir(path.join(directory,id));for(const file of [source,stemId+'-vocals.mp3',stemId+'-instrumental.mp3'])await fs.writeFile(path.join(directory,id,file),'original uploaded material');
-  const rows=new Map(),submitted=[];let mode='running',duration=20,haveStems=true,transcriptRows=[];
+  const rows=new Map(),submitted=[],viewed=[];let mode='running',duration=20,haveStems=true,transcriptRows=[],downloadGate=null;
   async function query(sql,args=[]){
     if(sql.includes('FROM audio_remix_transcriptions')){assert.equal(args[0],id);assert.equal(args[1],1);return [structuredClone(transcriptRows)];}
     if(sql.includes('FROM audio_remix_projects'))return [[...(args[0]===id&&args[1]===1?[structuredClone(project)]:[])]];
     if(sql.includes('FROM audio_remix_separations'))return [[...(haveStems?[separated]:[])]];
     if(sql.startsWith('SELECT id FROM users'))return [[{id:1}]];
+    if(sql.startsWith('SELECT * FROM audio_remix_arrangements WHERE user_id = ? AND state IN'))return [[...rows.values()].filter(row=>row.user_id===args[0]&&['pending','queued'].includes(row.state)).map(row=>({...row}))];
     if(sql.startsWith('SELECT COUNT'))return [[{count:[...rows.values()].filter(r=>r.user_id===args[0]&&['pending','queued'].includes(r.state)).length}]];
-    if(sql.startsWith('SELECT')){let result=[...rows.values()];if(sql.includes('request_key'))result=result.filter(r=>r.user_id===args[0]&&r.request_key===args[1]);else if(sql.includes('project_id ='))result=result.filter(r=>r.project_id===args[0]&&r.user_id===args[1]).reverse().slice(0,1);else result=result.filter(r=>r.id===args[0]&&r.user_id===args[1]);return [result.map(r=>({...r}))];}
+    if(sql.startsWith('SELECT')){let result=[...rows.values()];if(sql.includes('request_key'))result=result.filter(r=>r.user_id===args[0]&&r.request_key===args[1]);else if(sql.includes('project_id ='))result=result.filter(r=>r.project_id===args[0]&&r.user_id===args[1]).reverse().sort((a,b)=>sql.includes('ORDER BY state IN')?Number(['pending','queued'].includes(b.state))-Number(['pending','queued'].includes(a.state)):0).slice(0,1);else result=result.filter(r=>r.id===args[0]&&r.user_id===args[1]);return [result.map(r=>({...r}))];}
     if(sql.startsWith('INSERT')){rows.set(args[0],{id:args[0],user_id:args[1],project_id:args[2],request_key:args[3],state:'pending',source_slot:args[4],source_file:args[5],source_name:args[6],config_json:args[7],created_at:new Date()});return [{affectedRows:1}];}
     if(sql.startsWith('UPDATE')){const key=sql.includes("state = 'queued',")?args[0]:args[1],row=rows.get(key);if(sql.includes("state = 'queued',")){if(row.state!=='pending')return [{affectedRows:0}];row.state='queued';row.submitted_at=new Date();}else if(sql.includes("state = 'done'")){row.state='done';row.result_json=args[0];}else{row.state='failed';row.error=args[0];}return [{affectedRows:1}];}throw new Error(sql);
   }
@@ -69,8 +82,10 @@ test('arrangement jobs are private, durable, idempotent, snapshot the brief and 
   nodes.PhotoStudioCoverText={input:{optional:{language:[['unknown','en','vi']]}}};
   nodes.UNETLoader={input:{required:{unet_name:[['acestep_v1.5_turbo.safetensors']]}}};nodes.DualCLIPLoader={input:{required:{clip_name1:[['qwen_0.6b_ace15.safetensors','qwen_1.7b_ace15.safetensors']]}}};nodes.VAELoader={input:{required:{vae_name:[['ace_1.5_vae.safetensors']]}}};
   const client={get:async (url,options)=>{
+    if(url==='/view'){viewed.push(options?.params?.filename);if(downloadGate){options.onDownloadProgress?.({loaded:250,total:1000});await downloadGate;}}
     if(url==='/object_info')return {data:nodes};if(url==='/view')return {data:Buffer.concat([Buffer.from(options?.params?.filename?.endsWith('.flac')?'fLaC':'ID3'),Buffer.alloc(200)])};
     if(url==='/queue')return {data:{queue_running:submitted.map(r=>[0,r.prompt_id]),queue_pending:[]}};
+    if(mode==='offline'&&url.startsWith('/history/'))throw Error('History temporarily unavailable');
     const job=url.split('/').pop();return {data:mode==='running'?{}:{[job]:{status:{completed:true},outputs:{'10':{audio:[{filename:'song_00001.mp3',subfolder:mode==='invalid'?'../other':`studio-arrange-${job}`,type:'output'}]},'11':{audio:[{filename:'backing_00001.mp3',subfolder:`studio-arrange-${job}`,type:'output'}]},'12':{audio:[{filename:'song_lossless_00001.flac',subfolder:`studio-arrange-${job}`,type:'output'}]},'13':{audio:[{filename:'backing_lossless_00001.flac',subfolder:`studio-arrange-${job}`,type:'output'}]}}}}};
   },post:async(url,body)=>{if(url==='/upload/image')return {data:{name:body.getBuffer().toString().match(/filename="([^"]+)"/)[1],type:'input',subfolder:''}};if(url==='/history')return {data:{}};submitted.push(body);return {data:{prompt_id:body.prompt_id}};}};
   const referenceId='bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb',voiceUploads=[];
@@ -90,7 +105,7 @@ test('arrangement jobs are private, durable, idempotent, snapshot the brief and 
   assert.equal(JSON.parse([...rows.values()][0].config_json).cleanup,'preserve');assert.equal(JSON.parse([...rows.values()][0].config_json).workflow_version,8);assert.equal(JSON.parse([...rows.values()][0].config_json).backing_db,0);
   assert.equal((await invoke('start',{...request,cleanup:'remove-vocals'})).code,409);assert.equal((await invoke('start',{...request,backing_db:-6})).code,409);
   assert.equal((await invoke('start',{...request,model:'ace-step-1.5-xl-sft'})).code,409);
-  assert.equal((await invoke('start',{...request,request_key:'55555555-5555-4555-a555-555555555555'})).code,429);
+  const activeResponse=await invoke('start',{...request,request_key:'55555555-5555-4555-a555-555555555555'});assert.equal(activeResponse.code,409);assert.equal(activeResponse.body.active_project.id,id);assert.equal(activeResponse.body.active_arrangement.id,[...rows.keys()][0]);assert.equal(submitted.length,1);
   project.config_json.brief='A newer unsaved direction';assert.equal((await invoke('start',request)).code,409);
   controller=createRemixArrangementController(deps);mode='done';const result=(await invoke('status')).body.arrangement;assert.equal(result.state,'done');assert.equal(result.settings.brief,'Quiet piano and acoustic guitar');assert.equal(result.settings.inputs,undefined);assert.ok(result.result.song.url.endsWith('/song'));assert.ok(result.result.backing.url.endsWith('/backing'));assert.equal(submitted.length,1);assert.ok(result.result.backing_flac.url.endsWith('/backing_flac'));assert.ok((await invoke('file',{},1,'backing_flac')).file.endsWith('-backing_flac.flac'));assert.equal((await invoke('file',{},2,'backing_flac')).code,404);
   assert.equal((await invoke('file',{},2)).code,404);assert.ok((await invoke('file')).file.endsWith('-song.mp3'));assert.ok((await invoke('file',{},1,'backing')).file.endsWith('-backing.mp3'));assert.equal((await fs.readFile(path.join(directory,id,source))).toString(),'original uploaded material');assert.equal(project.config_json.lyrics,'Reviewed original lyrics');assert.deepEqual(Object.keys(project.config_json.tracks),['source']);
@@ -137,6 +152,61 @@ test('arrangement jobs are private, durable, idempotent, snapshot the brief and 
   assert.ok(Object.values(submitted.at(-1).prompt).filter(n=>n.class_type==='PhotoStudioCoverText').every(n=>n.inputs.description.includes('Main instrument selection:')));
   const confirmed=(await invoke('status')).body.arrangement;assert.equal(confirmed.phase,'running');assert.ok(confirmed.checked_at);assert.ok(confirmed.submitted_at);
   transcriptRows=[];assert.equal((await invoke('start',{...coverRequest,language:'vi',request_key:'ffffffff-ffff-4fff-afff-ffffffffffff'})).code,200);
+  mode='done';await invoke('status');mode='running';duration=20;project.config_json.tracks.source.seconds=20;
+  project.config_json.lyrics='Reviewed supplied words';project.config_json.brief='';haveStems=false;
+  const voiceOnlyRequest={...coverRequest,mode:'voice-only',voice_choice:'ai:clear-tenor',change:'bold',cleanup:'remove-vocals',request_key:'abababab-abab-4bab-abab-abababababab'};
+  const priorSubmissions=submitted.length;
+  assert.equal((await invoke('start',{...voiceOnlyRequest,voice_choice:'auto'})).code,422);
+  assert.equal((await invoke('start',voiceOnlyRequest)).code,422,'Voice only needs the matching instrumental');
+  assert.equal(submitted.length,priorSubmissions);
+  project.config_json.tracks.backing={file:stemId+'-instrumental.mp3',seconds:20,source_file:'older-source.audio',extension:'mp3'};
+  assert.equal((await invoke('start',voiceOnlyRequest)).code,422,'A stale instrumental must never be retained');
+  delete project.config_json.tracks.backing;haveStems=true;
+  const onlyVoice=await invoke('start',voiceOnlyRequest);assert.equal(onlyVoice.code,202);
+  const onlySnapshot=JSON.parse([...rows.values()].at(-1).config_json),onlyGraph=submitted.at(-1).prompt;
+  assert.equal(onlySnapshot.mode,'voice-only');assert.equal(onlySnapshot.workflow_version,9);
+  assert.equal(onlySnapshot.inputs.vocals.file,source);assert.equal(onlySnapshot.inputs.backing.file,stemId+'-instrumental.mp3');
+  assert.equal(onlySnapshot.change,'subtle');assert.equal(onlySnapshot.cleanup,'preserve');
+  assert.deepEqual(onlyGraph['13'].inputs.audio,['5',0]);
+  assert.deepEqual(Object.values(onlyGraph).find(node=>node.class_type==='PhotoStudioArrangementMix').inputs.backing,['5',0]);
+  assert.ok(Object.values(onlyGraph).filter(node=>node.class_type==='PhotoStudioCoverText').every(node=>!node.inputs.description.includes('Main instrument selection:')));
+  assert.equal((await invoke('start',voiceOnlyRequest)).code,200);assert.equal(submitted.length,priorSubmissions+1);
+  assert.equal((await invoke('start',{...voiceOnlyRequest,mode:'cover'})).code,409);
+  mode='done';assert.equal((await invoke('status')).body.arrangement.state,'done');
+  assert.equal((await fs.readFile(path.join(directory,id,stemId+'-instrumental.mp3'))).toString(),'original uploaded material');
+  const ghostId='edededed-eded-4ded-aded-edededededed';
+  const priorRow=[...rows.values()].at(-1);
+  rows.set(ghostId,{...priorRow,id:ghostId,state:'queued',created_at:new Date(Date.now()-180000),submitted_at:new Date(Date.now()-180000),request_key:'dededede-dede-4ede-adde-dededededede',result_json:null});
+  const freshRequest={...voiceOnlyRequest,request_key:'acacacac-acac-4cac-acac-acacacacacac'};
+  mode='offline';
+  rows.set('aabbccdd-aabb-4ccd-abcd-aabbccddeeff',{...priorRow,id:'aabbccdd-aabb-4ccd-abcd-aabbccddeeff',state:'done',created_at:new Date()});
+  assert.equal((await invoke('status')).body.arrangement.id,ghostId,'An older active job stays visible ahead of newer terminal jobs');
+  const uncertain=await invoke('start',freshRequest);assert.equal(uncertain.code,409);assert.equal(rows.get(ghostId).state,'queued','An outage must not clear a possibly running job');
+  const beforeRecovery=submitted.length;mode='running';
+  const recovered=await invoke('start',freshRequest);assert.equal(recovered.code,202);
+  assert.equal(rows.get(ghostId).state,'failed');assert.match(rows.get(ghostId).error,/no longer has this request/);
+  assert.equal(submitted.length,beforeRecovery+1,'Only the new request is submitted; the stale request is never repeated');
+  mode='done';await invoke('status');
+  const finishedId='bcbcbcbc-bcbc-4cbc-acbc-bcbcbcbcbcbc';
+  rows.set(finishedId,{...priorRow,id:finishedId,state:'queued',created_at:new Date(Date.now()-180000),submitted_at:new Date(Date.now()-180000),request_key:'cdcdcdcd-cdcd-4dcd-adcd-cdcdcdcdcdcd',result_json:null});
+  const completedRecovery=await invoke('start',{...voiceOnlyRequest,request_key:'dcdcdcdc-dcdc-4cdc-acdc-dcdcdcdcdcdc'});
+  assert.equal(completedRecovery.code,202);assert.equal(rows.get(finishedId).state,'done','Finished output is recovered before checking the account limit');
+  let releaseDownloads;downloadGate=new Promise(resolve=>{releaseDownloads=resolve;});
+  const saving=await invoke('status');assert.equal(saving.body.arrangement.phase,'saving');assert.match(saving.body.arrangement.status,/Downloading MP3 song/);assert.equal(saving.body.arrangement.progress,25);assert.equal(saving.body.arrangement.progress_scope,'transfer');assert.equal(saving.body.arrangement.transfer.loaded_bytes,250);
+  const savingConflict=await invoke('start',{...voiceOnlyRequest,request_key:'efefefef-efef-4fef-afef-efefefefefef'});
+  assert.equal(savingConflict.code,409);assert.equal(savingConflict.body.active_arrangement.phase,'saving');
+  downloadGate=null;releaseDownloads();assert.equal((await invoke('status')).body.arrangement.state,'done');
+  const partialId='cacacaca-caca-4aca-aaca-cacacacacaca';
+  rows.set(partialId,{...priorRow,id:partialId,state:'queued',request_key:'babababa-baba-4aba-aaba-babababababa',result_json:null});
+  await fs.writeFile(path.join(directory,id,partialId+'-song.mp3'),Buffer.concat([Buffer.from('ID3'),Buffer.alloc(200)]));
+  await fs.writeFile(path.join(directory,id,partialId+'-backing.mp3'),Buffer.alloc(200));
+  const beforeResume=viewed.length;
+  assert.equal((await invoke('status')).body.arrangement.state,'done');
+  assert.deepEqual(viewed.slice(beforeResume),['backing_00001.mp3','song_lossless_00001.flac','backing_lossless_00001.flac'],'Validated saved files are reused; corrupt or missing files are downloaded');
+
+
+
+
 
 });
 

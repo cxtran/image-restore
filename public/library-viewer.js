@@ -66,7 +66,7 @@
     const anchorY = clientY == null ? viewport.clientHeight / 2 : clientY - rect.top;
     const x = (viewport.scrollLeft + anchorX) / oldWidth;
     const y = (viewport.scrollTop + anchorY) / oldHeight;
-    zoom = value; size();
+    zoom = value; if (value !== 'fit') requireFullImage(); size(); if (comparing) updateComparison();
     viewport.scrollLeft = x * canvas.offsetWidth - anchorX;
     viewport.scrollTop = y * canvas.offsetHeight - anchorY;
   }
@@ -77,9 +77,9 @@
     el('comparison-control').hidden = !comparing;
     el('comparison-line').hidden = !comparing;
     if (!comparing) { beforeImage.hidden = true; return; }
-    const url = new URL(original(), location.href).href;
+    const url = new URL(zoom === 'fit' ? previewPath(original()) : original(), location.href).href;
     if (beforeImage.src !== url) {
-      beforeImage.hidden = true;
+      beforeImage.hidden = !(beforeImage.complete && beforeImage.naturalWidth);
       beforeImage.onload = () => { beforeImage.hidden = !comparing; };
       beforeImage.onerror = () => { comparing = false; updateComparison(); el('info').textContent = text('Original photo is unavailable for comparison.','Không tải được ảnh gốc để so sánh.'); };
       beforeImage.src = url;
@@ -90,9 +90,26 @@
     el('comparison-slider').setAttribute('aria-valuetext', `${value}% original`);
   }
   el('comparison-slider').oninput = updateComparison;
+  function previewPath(path) {
+    const version = (row.versions || []).find(v => v.file_path === path);
+    if (row.id && (path === original() || version || path === row.current_path)) {
+      return `/api/images/${row.id}/preview?version=${path === original() ? 'original' : version ? version.version_num : 'current'}&rev=${encodeURIComponent(path)}`;
+    }
+    return path.replace('/uploads/', '/uploads/thumb-');
+  }
+  function requireFullImage() {
+    if (!selected || image.dataset.full === selected) return;
+    const token = generation, path = selected, resource = new Image();
+    resource.onload = () => {
+      if (token !== generation || !dialog.open) return;
+      dimensions = {width:resource.naturalWidth,height:resource.naturalHeight};
+      image.src = path; image.dataset.full = path; size();
+    };
+    resource.src = path;
+  }
   function load() {
     const token = ++generation;
-    dimensions = null; image.hidden = true;
+    dimensions = null; image.hidden = true; image.dataset.full = '';
     el('loading').hidden = false;
     el('loading').textContent = text('Loading photo…', 'Đang tải ảnh…');
     updateComparison();
@@ -104,9 +121,9 @@
     resource.onload = () => {
       if (token !== generation || !dialog.open) return;
       dimensions = { width:resource.naturalWidth, height:resource.naturalHeight };
-      image.src = path; image.alt = row.caption || row.original_name || text('Photo', 'Ảnh');
+      image.src = previewPath(path); image.alt = row.caption || row.original_name || text('Photo', 'Ảnh');
       image.hidden = false; el('loading').hidden = true;
-      el('info').textContent = `${dimensions.width} × ${dimensions.height} px · ${path === original() ? text('Uploaded original', 'Ảnh gốc') : version ? `${text('Version', 'Phiên bản')} ${version.version_num}` : text('Preview', 'Xem trước')}`;
+      el('info').textContent = `${text('Preview', 'Xem trước')} ${dimensions.width} × ${dimensions.height} px · ${path === original() ? text('Uploaded original', 'Ảnh gốc') : version ? `${text('Version', 'Phiên bản')} ${version.version_num}` : text('Preview', 'Xem trước')}`;
       size(); viewport.scrollTo(0,0);
     };
     resource.onerror = () => {
@@ -114,7 +131,7 @@
       el('loading').textContent = text('Unable to load photo. Select another version or reopen the viewer.', 'Không thể tải ảnh. Hãy chọn phiên bản khác hoặc mở lại.');
       el('info').textContent = text('Photo unavailable', 'Ảnh không khả dụng');
     };
-    resource.src = path;
+    resource.src = previewPath(path);
   }
   function show(item, path) {
     row = item; selected = path || latest(row); comparing = false; zoom = 'fit';
@@ -141,7 +158,7 @@
       button.setAttribute('aria-label', version.name);
       const thumb = document.createElement('img'); thumb.alt = ''; thumb.loading = 'lazy';
       if (typeof loadSlideshowImage === 'function') {
-        const originalIcon = photoThumbnailPath(row, version.path);
+        const originalIcon = previewPath(version.path);
         loadSlideshowImage(thumb, { path: version.path, thumbnail_path: originalIcon });
       } else thumb.src = version.path;
       const label = document.createElement('span'); label.textContent = version.name;

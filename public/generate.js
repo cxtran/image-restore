@@ -4,11 +4,6 @@
   const modelDefinitions = window.GenerationModels || [];
   let availableDefinitions=modelDefinitions.filter(model=>!model.retired);
   const groupCache = new Map(), cardCache = new Map();
-  const historyOriginals=new Map();
-  const historyImageObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
-    for(const entry of entries)if(entry.isIntersecting){const load=historyOriginals.get(entry.target);historyImageObserver.unobserve(entry.target);historyOriginals.delete(entry.target);load?.();}
-  },{rootMargin:'240px 0px'}):null;
-  function releaseHistoryImages(card){for(const image of card.querySelectorAll('.generation-result-preview img')){historyImageObserver?.unobserve(image);historyOriginals.delete(image);}}
 
   // Give each batch only the rows it needs, allowing the next batch to fill
   // the space below a shorter neighbour. Observe prompt and preview resizing.
@@ -166,7 +161,7 @@
     reference = next;
     el('generationReferencePreview').hidden = !next;
     const image = el('generationReferenceImage');
-    if (next) { image.hidden = false; image.src = referenceObjectUrl || next.path; } else image.removeAttribute('src');
+    if (next) { image.hidden = false; image.src = referenceObjectUrl || next.path.replace('/uploads/', '/uploads/thumb-'); } else image.removeAttribute('src');
     el('generationReferenceName').textContent = next?.name || 'Saved reference photo';
     el('generationReferenceName').title = el('generationReferenceName').textContent;
     if (!next?.file) el('generationReference').value = '';
@@ -291,7 +286,9 @@
     const anchorX = x == null ? rect.width / 2 : x - rect.left, anchorY = y == null ? rect.height / 2 : y - rect.top;
     const fractionX = (viewerViewport.scrollLeft + anchorX) / viewerCanvas.offsetWidth;
     const fractionY = (viewerViewport.scrollTop + anchorY) / viewerCanvas.offsetHeight;
-    viewerScale = Math.max(1, Math.min(8, viewerScale * factor)); drawViewer();
+    viewerScale = Math.max(1, Math.min(8, viewerScale * factor));
+    if (viewerScale > 1) { const result = results.find(item => item.id === viewedId); if (result) loadSlideshowImage(viewerImage, result, true); }
+    drawViewer();
     viewerViewport.scrollLeft = fractionX * viewerCanvas.offsetWidth - anchorX;
     viewerViewport.scrollTop = fractionY * viewerCanvas.offsetHeight - anchorY;
   }
@@ -309,7 +306,7 @@
   function showImage(result) {
     viewedId = result.id;
     const available = results.filter(item => item.path), index = available.findIndex(item => item.id === result.id);
-    el('generationViewerImage').src = result.path; el('generationViewerImage').alt = result.prompt;
+    loadSlideshowImage(el('generationViewerImage'), result); el('generationViewerImage').alt = result.prompt;
     el('generationViewerMeta').textContent = `${modelName(result)} · ${result.width} × ${result.height} · ${index + 1} of ${available.length}`;
     el('generationViewerPrompt').textContent = result.prompt;
     el('generationViewerPrompt').parentElement.open = false;
@@ -411,25 +408,13 @@
   function resultCard(result) {
     const signature = JSON.stringify(result), cached = cardCache.get(result.id);
     if (cached?.signature === signature) return cached.node;
-    if(cached)releaseHistoryImages(cached.node);
     const card = document.createElement('article'); card.className = 'generation-result'; card.dataset.id = result.id; card.dataset.state = result.state; card.dataset.ratio = result.aspect_ratio;
     const preview = document.createElement('div'); preview.className = 'generation-result-preview';
     if (result.state !== 'queued') preview.style.aspectRatio = `${result.width} / ${result.height}`;
     if (result.path) {
       const open = document.createElement('button'); open.type = 'button'; open.setAttribute('aria-label', `Open image: ${result.prompt}`);
       const image = document.createElement('img'); image.alt = result.prompt; image.loading = 'lazy'; image.decoding = 'async';
-      // A large card must not stretch the 400px thumbnail indefinitely.
-      // Promote visible cards to the original; leave distant history lightweight.
-      const quality=document.createElement('span');quality.className='generation-resolution-status';quality.setAttribute('role','status');quality.textContent='Preview · full resolution loads when visible';
-      loadSlideshowImage(image,result);open.append(image,quality);open.onclick=()=>showImage(result);preview.append(open);
-      const loadOriginal=()=>{
-        quality.textContent='Loading full resolution…';
-        loadSlideshowImage(image,result,true,{previewFirst:false}).then(()=>{
-          quality.hidden=image.dataset.preview!=='true';
-          quality.textContent='Preview only · original could not be loaded. Open or download to retry.';
-        });
-      };
-      if(historyImageObserver){historyOriginals.set(image,loadOriginal);historyImageObserver.observe(image);}else loadOriginal();
+      loadSlideshowImage(image,result);open.append(image);open.onclick=()=>showImage(result);preview.append(open);
     } else {
       const pending = document.createElement('div'); pending.className = 'generation-pending';
       if (result.state === 'queued') {
@@ -519,7 +504,7 @@
     reconcile(grid, sections);
     syncSelection();
     for (const key of groupCache.keys()) if (!groups.has(key)) { batchLayout.unobserve(groupCache.get(key)); groupCache.delete(key); }
-    const ids = new Set(results.map(result => result.id)); for (const id of cardCache.keys()) if (!ids.has(id)){releaseHistoryImages(cardCache.get(id).node);cardCache.delete(id);}
+    const ids = new Set(results.map(result => result.id)); for (const id of cardCache.keys()) if (!ids.has(id)){cardCache.delete(id);}
     const finished = results.filter(result => result.state !== 'queued');
     const saved = finished.filter(result => result.path).length, failed = finished.filter(result => result.state === 'failed').length;
     el('generationHistoryCount').textContent = finished.length ? `${visible.length}${visible.length !== finished.length ? ' / ' + finished.length : ''}` : '';

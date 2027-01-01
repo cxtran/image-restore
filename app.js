@@ -56,6 +56,8 @@ app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
   }
 }));
 
+app.get('/uploads/thumb-:file', require('./controllers/photoThumbnailController').createPhotoThumbnailController());
+
 function getAssetVersion() {
   const files = [
     'index.html',
@@ -329,13 +331,15 @@ async function bootstrap() {
       id CHAR(36) PRIMARY KEY, user_id INT NOT NULL, project_id CHAR(36) NOT NULL,
       request_key CHAR(36) NOT NULL, state VARCHAR(20) NOT NULL DEFAULT 'pending',
       source_slot VARCHAR(16) NOT NULL, source_file VARCHAR(80) NOT NULL, source_name VARCHAR(160) NOT NULL,
-      result_json JSON NULL, error TEXT NULL,
+      model VARCHAR(40) NOT NULL DEFAULT 'demucs', result_json JSON NULL, error TEXT NULL,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, submitted_at TIMESTAMP NULL,
       UNIQUE KEY uq_separation_request (user_id,request_key), INDEX idx_separation_state (state),
       INDEX idx_separation_project (project_id,created_at),
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
       FOREIGN KEY (project_id) REFERENCES audio_remix_projects(id) ON DELETE CASCADE
     )`);
+    const [separationColumns]=await db.query("SHOW COLUMNS FROM audio_remix_separations LIKE 'model'");
+    if(!separationColumns.length)await db.query("ALTER TABLE audio_remix_separations ADD COLUMN model VARCHAR(40) NOT NULL DEFAULT 'demucs' AFTER source_name");
     await db.query(`CREATE TABLE IF NOT EXISTS audio_remix_arrangements (
       id CHAR(36) PRIMARY KEY, user_id INT NOT NULL, project_id CHAR(36) NOT NULL,
       request_key CHAR(36) NOT NULL, state VARCHAR(20) NOT NULL DEFAULT 'pending',

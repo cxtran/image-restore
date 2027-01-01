@@ -70,7 +70,10 @@ function createVideoMedia(options = {}) {
       filters.push(`[${index}:v]split=2[b${index}][f${index}]`);
       filters.push(`[b${index}]scale=${canvasWidth}:${canvasHeight}:force_original_aspect_ratio=increase,crop=${canvasWidth}:${canvasHeight},gblur=sigma=24[bg${index}]`);
       filters.push(`[f${index}]scale=${canvasWidth}:${canvasHeight}:force_original_aspect_ratio=decrease[fg${index}]`);
-      filters.push(`[bg${index}][fg${index}]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p,fps=${fps},trim=start_frame=${index ? 1 : 0}:end_frame=${settings.segments[index].frames},settb=1/${fps},setpts=PTS-STARTPTS[v${index}]`);
+      // Normalize decoded frame timestamps from the planned frame index. A
+      // slightly short MP4 final-packet duration must not make fps discard a
+      // valid terminal frame before a join (observed on FFmpeg 5.1).
+      filters.push(`[bg${index}][fg${index}]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p,trim=start_frame=${index ? 1 : 0}:end_frame=${settings.segments[index].frames},settb=1/${fps},setpts=N[v${index}]`);
     });
     let current = 'v0', frames = settings.segments[0].frames;
     for (let index = 1; index < files.length; index++) {
@@ -83,7 +86,7 @@ function createVideoMedia(options = {}) {
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-map_metadata', '-1', '-metadata:s:v:0', 'rotate=0', output);
     await run(ffmpeg, args, { timeout: 600000,signal:control.signal });
     const actual = await inspect(output);
-    if (actual.width !== width || actual.height !== height || actual.frames !== outputFrames || Math.abs(actual.fps - outputFps) > 0.01) throw new Error('Video export did not match the requested frame or length');
+    if (actual.width !== width || actual.height !== height || actual.frames !== outputFrames || Math.abs(actual.fps - outputFps) > 0.01) throw Object.assign(new Error(`Video export mismatch: expected ${width}x${height}, ${outputFrames} frames at ${outputFps} FPS; received ${actual.width}x${actual.height}, ${actual.frames} frames at ${actual.fps} FPS`),{code:'VIDEO_EXPORT_MISMATCH'});
     if ((await fs.stat(output)).size > 512 * 1024 * 1024) throw new Error('Video exceeds storage limit');
     return actual;
   }

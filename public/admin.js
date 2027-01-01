@@ -319,7 +319,7 @@ function renderImages() {
       <td>${img.id}</td>
       <td>
         <span class="admin-image-icon">
-          <img src="${img.original_path || ''}" alt="${img.original_name || t('original')}" loading="lazy" />
+          <img alt="${img.original_name || t('original')}" loading="lazy" decoding="async" />
         </span>
       </td>
       <td></td>
@@ -330,6 +330,10 @@ function renderImages() {
     `;
     tr.children[2].textContent=img.user_email;
     const iconImg = tr.querySelector('.admin-image-icon img');
+    const originalPath = String(img.original_path || '');
+    if (iconImg && /^\/uploads\/[^/]+$/.test(originalPath)) {
+      iconImg.src = originalPath.replace('/uploads/', '/uploads/thumb-');
+    }
     if (iconImg) {
       iconImg.addEventListener('error', () => {
         const iconWrap = tr.querySelector('.admin-image-icon');

@@ -184,7 +184,7 @@ test('video parameter defaults persist while prompt overrides control export and
 
 test('export failures stop automatic retry loops and can retry retained sections without another AI submission',async t=>{
   const f=await fixture(t),started=await f.start();f.setCompleted(true);f.setAssemblyFailure(true);
-  const req={user:{id:9},params:{id:started.body.id}},res=response();await f.controller.status(req,res);assert.equal(res.body.state,'failed');assert.match(res.body.error,/could not be exported/);
+  const req={user:{id:9},params:{id:started.body.id}},res=response();await f.controller.status(req,res);assert.equal(res.body.state,'failed');assert.match(res.body.error,/final export failed/);assert.equal(res.body.can_retry_export,true);
   f.setAssemblyFailure(false);const retry=response();await f.controller.retry(req,retry);assert.equal(retry.body.state,'saved');assert.equal(f.prompts.length,1);
 });
 

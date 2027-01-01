@@ -4,6 +4,7 @@ const { verifyToken } = require('../middlewares/authMiddleware');
 
 const router = express.Router();
 const library = require('../controllers/libraryActionsController').createLibraryActionsController();
+router.get('/trash-count', verifyToken, library.trashCount);
 router.post('/bulk', verifyToken, library.bulk);
 router.post('/bulk-download', verifyToken, library.download);
 router.delete('/trash/:id', verifyToken, library.permanent);

@@ -4,7 +4,26 @@
   const names = { song: 'Song', instrumental: 'Instrumental', effect: 'Sound effect', ambience: 'Ambience' };
   const icons = { song: '🎙️', instrumental: '🎹', effect: '🔊', ambience: '🌿' };
   const ideas = {
-    song: [['Homecoming', 'A hopeful story about returning home after many years and reconnecting with loved ones.'], ['After the rain', 'A quiet reflection on loss, finding courage and beginning again after a difficult time.']],
+    song: [
+      ['Homecoming', 'A hopeful story about returning home after many years and reconnecting with loved ones.'],
+      ['After the rain', 'A quiet reflection on loss, finding courage and beginning again after a difficult time.'],
+      ['First love', 'Remembering the shy excitement of a first love, small shared moments and feelings that remain years later.'],
+      ['Unspoken feelings', 'Two people care deeply for each other but struggle to say it, until a small act of kindness reveals what words cannot.'],
+      ['Long-distance love', 'Two lovers in different places stay connected through messages, familiar memories and the promise of meeting again.'],
+      ['Old photographs', 'Looking through old photographs brings back the people, places and ordinary moments that shaped a life.'],
+      ['Mother’s love', 'An adult child remembers a mother’s quiet sacrifices, everyday care and the comfort of her voice.'],
+      ['A father’s hands', 'A tribute to a father whose hardworking hands and simple acts of care taught patience, courage and love.'],
+      ['Lifelong friends', 'Friends grow older and follow different paths, yet their shared laughter and loyalty bring them back together.'],
+      ['Wedding day', 'Two people celebrate choosing a life together, promising companionship through everyday joys and difficult seasons.'],
+      ['City at midnight', 'Someone walks through a city late at night, reflecting on loneliness, passing strangers and the possibility of connection.'],
+      ['Childhood memories', 'Remembering a childhood neighborhood, familiar games, family meals and the bittersweet feeling of growing up.'],
+      ['Chasing a dream', 'A person keeps pursuing a meaningful dream despite setbacks, learning to value small steps and the people who believe in them.'],
+      ['A fresh start', 'After a difficult chapter, someone makes a small brave decision and discovers hope in an unfamiliar beginning.'],
+      ['Letting go', 'Saying goodbye to a relationship with tenderness, accepting what cannot be changed and finding peace without blame.'],
+      ['Thank you', 'Expressing gratitude to someone whose kindness made a difference, especially through small moments they may never have noticed.'],
+      ['Birthday wish', 'A warm birthday message celebrating a loved one’s journey, shared memories and hopes for the year ahead.'],
+      ['Passing seasons', 'The changing seasons mirror a relationship growing from excitement through uncertainty into a deeper, steadier connection.']
+    ],
     instrumental: [['Quiet piano', 'Warm acoustic piano with a gentle, reflective mood and spacious natural reverb, instrumental.'], ['Cinematic', 'A slowly building cinematic instrumental, warm strings, delicate piano and a sense of wonder.']],
     effect: [['Camera shutter', 'One crisp mechanical camera shutter click, close up, clean recording, no music or speech.'], ['Soft chime', 'One soft resonant glass chime fading gently into silence, clean recording, no music or speech.']],
     ambience: [['Rainy window', 'Steady gentle rain against a window, soft outdoor wind, calm atmosphere, no music or voices.'], ['Forest morning', 'A quiet forest at dawn, light birdsong, leaves rustling in a gentle breeze, no music or voices.']]
@@ -111,6 +130,7 @@
     el('audioPrompt').placeholder = ['song','instrumental'].includes(value)?'Describe the story, theme, feelings or message. Switching styles keeps this content.':ideas[value][0][1];
     if (clamp) el('audioSeconds').value = String(Math.max(['song','instrumental'].includes(value)?10:1,Math.min(['song','instrumental'].includes(value)?600:47,Number(el('audioSeconds').value)||10)));
     el('audioExamples').replaceChildren();
+    const ideasLabel=document.createElement('span');ideasLabel.className='audio-examples-label';ideasLabel.textContent=value==='song'?'Try a song topic:':'Try an idea:';el('audioExamples').append(ideasLabel);
     for (const [label,prompt] of ideas[value]) {
       const button=document.createElement('button');button.type='button';button.className='ghost';button.textContent=label;button.title='Use this starting idea';
       button.onclick=()=>{el('audioPrompt').value=prompt;el('audioPrompt').focus();sync();saveDraft();};el('audioExamples').append(button);

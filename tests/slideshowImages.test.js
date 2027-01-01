@@ -24,13 +24,13 @@ test('photo previews use only the thumbnail belonging to the selected version', 
   assert.equal(context.photoThumbnailPath(photo, photo.current_path), '');
 });
 
-test('builder uses only the thumbnail and falls back when missing', () => {
+test('builder never downloads the original when a thumbnail fails', () => {
   const { load, downloads, image } = setup();
   load(image, { path: '/uploads/photo.png' });
   assert.equal(image.src, '/uploads/thumb-photo.png');
   assert.equal(downloads.length, 0);
   image.onerror();
-  assert.equal(image.src, '/uploads/photo.png');
+  assert.equal(image.src, '/uploads/thumb-photo.png');
   assert.equal(image.onerror, null);
 });
 

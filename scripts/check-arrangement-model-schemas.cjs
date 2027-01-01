@@ -8,8 +8,8 @@ const {buildArrangementWorkflow}=require('../utils/remixArrangementWorkflow');
   const info=await response.json(),installed=installedModels(info),errors=[];
   const id='11111111-1111-4111-a111-111111111111';
   if(process.argv.includes('--require-xl'))for(const model of models)if(!installed.some(item=>item.id===model.id))errors.push('Missing engine: '+model.id);
-  for(const model of installed)for(const mode of ['cover','accompaniment']){
-    const graph=buildArrangementWorkflow({model:model.id,mode,workflow_version:8,language:'vi',voice_choice:'auto',cleanup:'preserve',seconds:20,change:'balanced',brief:'Schema validation only',lyrics:'User-supplied text placeholder',seed:1,vocal_db:0,backing_db:0,vocalsAudio:`studio-arrange-${id}-vocals.wav`,backingAudio:`studio-arrange-${id}-backing.wav`},id);
+  for(const model of installed)for(const mode of ['cover','accompaniment','voice-only']){
+    const graph=buildArrangementWorkflow({model:model.id,mode,workflow_version:mode==='voice-only'?9:8,language:'vi',voice_choice:mode==='voice-only'?'ai:clear-tenor':'auto',cleanup:'preserve',seconds:20,change:'balanced',brief:'Schema validation only',lyrics:'User-supplied text placeholder',seed:1,vocal_db:0,backing_db:0,vocalsAudio:`studio-arrange-${id}-vocals.wav`,backingAudio:`studio-arrange-${id}-backing.wav`},id);
     for(const [nodeId,node]of Object.entries(graph)){
       const label=model.id+'/'+mode+'/'+nodeId+' '+node.class_type,schema=info[node.class_type];
       if(!schema){errors.push(label+': missing node');continue;}

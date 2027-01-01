@@ -98,7 +98,7 @@
     el('videoReferenceCard').dataset.selected=String(!!next);
     el('videoPhotoSelectionTitle').textContent=next?'Photo selected':'Add a photo to animate';
     el('videoPhotoHelp').textContent=next?(next.fromLibrary?'From your Library':'From your device'):'JPG, PNG, WebP or TIFF · up to 25 MB';
-    if (next) { el('videoPhotoImage').hidden = false; el('videoPhotoImage').src = objectUrl || next.path; } else el('videoPhotoImage').removeAttribute('src');
+    if (next) { el('videoPhotoImage').hidden = false; el('videoPhotoImage').src = objectUrl || next.path.replace('/uploads/', '/uploads/thumb-'); } else el('videoPhotoImage').removeAttribute('src');
     el('videoPhotoName').textContent = next?.name || ''; el('videoPhotoName').title = next?.name || '';
     el('videoPhotoLibrary').value = next?.fromLibrary ? String(next.imageId) : '';
     syncPhotoPicker();
@@ -126,7 +126,7 @@
   }
   function thumbnailImage(photo){
     const image=document.createElement('img');image.src=photoThumbnail(photo);image.loading='lazy';image.decoding='async';image.alt=photo.original_name||`Photo ${photo.id}`;
-    image.onerror=()=>{if(image.getAttribute('src')!==photo.original_path){image.src=photo.original_path;}else{image.hidden=true;image.parentElement?.classList.add('photo-unavailable');image.onerror=null;}};
+    image.onerror=()=>{const fallback=photo.original_path.replace('/uploads/','/uploads/thumb-');image.onerror=null;if(image.getAttribute('src')!==fallback)image.src=fallback;else{image.hidden=true;image.parentElement?.classList.add('photo-unavailable');}};
     return image;
   }
   function syncPhotoPicker(){
@@ -164,7 +164,7 @@
   function setEndReference(next){
     if(endObjectUrl)URL.revokeObjectURL(endObjectUrl);endObjectUrl=next?.file?URL.createObjectURL(next.file):null;endReference=next;
     el('videoEndPreview').hidden=!next;el('videoEndName').textContent=next?.name||'';
-    if(next)el('videoEndImage').src=endObjectUrl||next.path;else el('videoEndImage').removeAttribute('src');
+    if(next)el('videoEndImage').src=endObjectUrl||next.path.replace('/uploads/','/uploads/thumb-');else el('videoEndImage').removeAttribute('src');
     el('videoEndLibrary').value=next?.fromLibrary?String(next.imageId):'';if(!next?.file)el('videoEndFile').value='';sync();saveDraft();
   }
   function setGuide(next){guideReference=next;el('videoGuideName').textContent=next?`Selected: ${next.name} · first 5 seconds · silent guide`:'';el('videoGuideRemove').hidden=!next;el('videoGuideLibrary').value=next?.id||'';sync();saveDraft();}
@@ -245,12 +245,12 @@
     if (video.path) { const download = document.createElement('a'); download.href = video.download; download.textContent = '↓ Download MP4'; actions.append(download); }
     if(['queued','cancelling'].includes(video.state)){const cancel=document.createElement('button');cancel.type='button';cancel.className='video-cancel';cancel.textContent=video.state==='cancelling'||cancellingIds.has(video.id)?'Cancelling…':'Cancel generation';cancel.disabled=video.state==='cancelling'||cancellingIds.has(video.id);cancel.onclick=()=>cancelVideo(video);actions.append(cancel);}
     if (video.can_resume) {
-      const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = 'Retry unfinished section';
+      const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = video.can_retry_export?'Retry export':'Retry unfinished section';
       retry.onclick = async () => {
         if (busy) return; busy = true; ++historyRevision; sync(); retry.disabled = true;
         try {
           const resumed = await api(`/api/videos/${video.id}/retry`, { method: 'POST', timeoutMs: 120000 });
-          videos = videos.map(item => item.id === resumed.id ? resumed : item); render(); status('Resuming from the last completed section.');
+          videos = videos.map(item => item.id === resumed.id ? resumed : item); render(); status(video.can_retry_export?'Retrying export from the saved sections.':'Resuming from the last completed section.');
         } catch (error) { status(error.message, 'error'); }
         finally { busy = false; retry.disabled = false; sync(); schedulePoll(); }
       };

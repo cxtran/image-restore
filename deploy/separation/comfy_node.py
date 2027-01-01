@@ -11,6 +11,10 @@ import comfy.model_management
 
 class PhotoStudioSeparateVocals:
     @classmethod
+    def runtime(cls):
+        return os.environ.get('PHOTO_STUDIO_SEPARATION_ROOT', r'C:\PhotoStudio-Separation'), 'worker.py'
+
+    @classmethod
     def INPUT_TYPES(cls):
         return {'required': {'audio': ('AUDIO',)}}
 
@@ -24,9 +28,9 @@ class PhotoStudioSeparateVocals:
         rate = int(audio['sample_rate'])
         if not 0 < waveform.shape[-1] / rate <= 605:
             raise ValueError('Separation supports recordings up to 10 minutes.')
-        runtime = os.environ.get('PHOTO_STUDIO_SEPARATION_ROOT', r'C:\PhotoStudio-Separation')
+        runtime, worker_name = self.runtime()
         python = os.path.join(runtime, '.venv', 'Scripts', 'python.exe')
-        worker = os.path.join(runtime, 'worker.py')
+        worker = os.path.join(runtime, worker_name)
         if not os.path.isfile(python) or not os.path.isfile(worker):
             raise RuntimeError('Install the isolated Demucs runtime first.')
         comfy.model_management.unload_all_models()
@@ -64,3 +68,20 @@ class PhotoStudioSeparateVocals:
 
 NODE_CLASS_MAPPINGS = {'PhotoStudioSeparateVocals': PhotoStudioSeparateVocals}
 NODE_DISPLAY_NAME_MAPPINGS = {'PhotoStudioSeparateVocals': 'Separate vocals + instrumental (Demucs)'}
+
+
+class PhotoStudioSeparateVocalsBSRoformer(PhotoStudioSeparateVocals):
+    @classmethod
+    def runtime(cls):
+        return os.environ.get('PHOTO_STUDIO_BS_ROFORMER_ROOT', r'C:\PhotoStudio-BSRoFormer'), 'bs_roformer_worker.py'
+
+
+# Advertise high quality only after the isolated runtime and checkpoint validate.
+_bs_root, _bs_worker = PhotoStudioSeparateVocalsBSRoformer.runtime()
+if all(os.path.isfile(os.path.join(_bs_root, name)) for name in (
+    '.venv/Scripts/python.exe', _bs_worker, 'ready.json',
+    'models/model_bs_roformer_ep_317_sdr_12.9755.ckpt',
+    'models/model_bs_roformer_ep_317_sdr_12.9755.yaml'
+)):
+    NODE_CLASS_MAPPINGS['PhotoStudioSeparateVocalsBSRoformer'] = PhotoStudioSeparateVocalsBSRoformer
+    NODE_DISPLAY_NAME_MAPPINGS['PhotoStudioSeparateVocalsBSRoformer'] = 'Separate vocals + instrumental (BS-RoFormer ViperX)'

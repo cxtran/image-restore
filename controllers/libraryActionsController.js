@@ -46,6 +46,10 @@ function createLibraryActionsController(deps = {}) {
     finally { connection.release(); }
   });
   return {
+    trashCount: wrap(async (req, res) => {
+      const [[row]] = await db.query('SELECT COUNT(*) AS count FROM images WHERE user_id = ? AND deleted_at IS NOT NULL', [req.user.id]);
+      return res.json({ count: Number(row.count) });
+    }),
     bulk,
     trash: (req, res) => bulk({ user:req.user, params:req.params, body:{ ids:[Number(req.params.id)], action:'trash' } }, res),
     download: wrap(async (req, res) => {

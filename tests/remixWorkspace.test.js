@@ -23,6 +23,8 @@ test('remix projects save without audio and enforce upload consent, ownership, s
   assert.equal((await invoke('update',{name:project.name,arrangement:{change:'balanced',cleanup:'unknown',vocal_db:0,backing_db:-6}},{id:project.id})).code,422);
   const cleanupSaved=await invoke('update',{name:project.name,arrangement:{change:'subtle',cleanup:'remove-vocals',vocal_db:0,backing_db:-6}},{id:project.id});assert.equal(cleanupSaved.body.arrangement.cleanup,'remove-vocals');
   assert.equal((await invoke('update',{name:'Not mine'},{id:project.id},2)).code,404);
+  const voiceOnlySaved=await invoke('update',{name:project.name,arrangement:{mode:'voice-only',voice_choice:'ai:clear-tenor',change:'balanced',vocal_db:0,backing_db:0}},{id:project.id});
+  assert.equal(voiceOnlySaved.code,200);assert.equal(voiceOnlySaved.body.arrangement.mode,'voice-only');assert.equal(voiceOnlySaved.body.arrangement.voice_choice,'ai:clear-tenor');
   const presetSaved=await invoke('update',{name:project.name,arrangement:{mode:'cover',voice_choice:'ai:warm-alto',change:'subtle',vocal_db:0,backing_db:0}},{id:project.id});assert.equal(presetSaved.body.arrangement.voice_choice,'ai:warm-alto');
   assert.equal((await invoke('update',{name:project.name,arrangement:{mode:'cover',voice_choice:'ai:unknown',change:'subtle',vocal_db:0,backing_db:0}},{id:project.id})).code,422);
   const file={buffer:Buffer.from('RIFF0000WAVEfixture'),originalname:'My song.wav'},params={id:project.id,slot:'source'};

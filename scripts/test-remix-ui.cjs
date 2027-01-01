@@ -1,6 +1,7 @@
 const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),assert=require('node:assert/strict');
 (async()=>{let browser;try{browser=await chromium.launch({headless:true});}catch(_){browser=await chromium.launch({channel:'chrome',headless:true});}
 try{
+  let bsReady=false;
   const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',async dialog=>{errors.push('Unexpected native browser dialog: '+dialog.type());await dialog.dismiss();});let projects=[],uploads=0,transcription=null,transcriptionReads=0;
   const id='11111111-1111-4111-a111-111111111111';let separation=null,separationReads=0,arrangement=null,arrangementReads=0,arrangementStarts=0,includeSft=true,arrangementHold=false,savedVoices=[],voiceSaves=0,voiceSaveFails=true;
   await page.addInitScript(()=>localStorage.setItem('imageRestore.studioTheme.v1','charcoal'));
@@ -8,6 +9,7 @@ try{
     const req=route.request(),url=new URL(req.url()),method=req.method(),json=value=>route.fulfill({json:value});
     if(url.pathname==='/api/auth/me')return json({id:1,email:'test@example.invalid',role:'user'});
     if(url.pathname==='/api/audio/remixes/arrangement-models')return json({models:require('../utils/aceStepModels').models.filter(model=>includeSft||model.id!=='ace-step-1.5-xl-sft')});
+    if(url.pathname==='/api/audio/remixes/separation-models')return json({models:[{id:'demucs',label:'Demucs — Fast',available:true},{id:'bs-roformer',label:'BS-RoFormer — High quality',available:bsReady}]});
     if(url.pathname==='/api/audio/voices')return json(savedVoices);
     if(url.pathname===`/api/audio/remixes/${id}/separation/55555555-5555-4555-a555-555555555555/voice-reference`){
       const input=req.postDataJSON();voiceSaves++;assert.equal(input.consent,true);assert.equal(input.start,4);assert.equal(input.seconds,10);assert.equal(input.name,'Separated solo voice');
@@ -25,7 +27,7 @@ try{
       return json({arrangement});
     }
     if(url.pathname===`/api/audio/remixes/${id}/separation`){
-      if(method==='POST'){separation={id:'55555555-5555-4555-a555-555555555555',state:'queued',status:'Separating vocals',source_matches_current:true};return json({separation});}
+      if(method==='POST'){assert.equal(req.postDataJSON().model,'bs-roformer');separation={model:'bs-roformer',model_label:'BS-RoFormer — High quality',id:'55555555-5555-4555-a555-555555555555',state:'queued',status:'Separating vocals',source_matches_current:true};return json({separation});}
       if(separation?.state==='queued'&&separationReads++>0)separation={...separation,state:'done',result:{vocals:{url:'/api/stems/vocals'},instrumental:{url:'/api/stems/instrumental'}}};
       return json({separation});
     }
@@ -67,7 +69,7 @@ try{
   await page.getByLabel('Choose Original song',{exact:true}).setInputFiles({name:'source.wav',mimeType:'audio/wav',buffer:Buffer.from('mock upload fixture')});
   await page.locator('.remix-track').first().getByRole('button',{name:'Upload track',exact:true}).click();await page.locator('#remixStatus').filter({hasText:'Confirm ownership'}).waitFor();assert.equal(uploads,0);
   await page.locator('#remixConsent').check();await page.locator('.remix-track').first().getByRole('button',{name:'Upload track',exact:true}).click();await page.locator('#remixStatus').filter({hasText:'Track saved'}).waitFor();assert.equal(uploads,1);assert.equal(await page.locator('#remixTracks audio').getAttribute('preload'),'none');
-  await page.locator('[data-music-tab=separate]').click();await page.locator('#remixSeparate').click();await page.locator('#remixSeparationResults').waitFor({state:'visible'});
+  await page.locator('[data-music-tab=separate]').click();assert.equal(await page.locator('#remixSeparationModel option[value=bs-roformer]').isDisabled(),true);bsReady=true;await page.locator('#remixSeparationModelsRefresh').click();await page.waitForFunction(()=>!document.querySelector('#remixSeparationModel option[value=bs-roformer]').disabled);await page.locator('#remixSeparationModel').selectOption('bs-roformer');await page.locator('#remixSeparate').click();await page.locator('#remixSeparationResults').waitFor({state:'visible'});
   await page.locator('#remixSaveVocalReference').click();await page.locator('#remixVocalReferenceDialog').waitFor({state:'visible'});
   await page.locator('#remixVocalReferenceName').fill('Separated solo voice');await page.locator('#remixVocalReferenceStart').fill('4');await page.locator('#remixVocalReferenceSeconds').fill('10');
   await page.locator('#remixVocalReferenceSave').click();assert.match(await page.locator('#remixVocalReferenceError').innerText(),/permission/);assert.equal(voiceSaves,0);

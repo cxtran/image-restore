@@ -19,13 +19,13 @@ function createRemixController(deps={}){
     const model=require('../utils/aceStepModels').modelFor(arrangement.model).id;
     const voice_choice=coverVoices.validate(arrangement.voice_choice),language=coverVoices.validateLanguage(arrangement.language);
     const mode=arrangement.mode||'accompaniment';
-    if(!['cover','accompaniment'].includes(mode))throw fail(422,'Choose cover or accompaniment mode.');
+    if(!['cover','accompaniment','voice-only'].includes(mode))throw fail(422,'Choose voice only, arrangement only, or voice and arrangement.');
     const cleanup=arrangement.cleanup??'preserve';
     if(!['preserve','remove-vocals'].includes(cleanup))throw fail(422,'Choose a supported backing cleanup option.');
     if(!['subtle','balanced','bold'].includes(arrangement.change)||!Number.isFinite(arrangement.vocal_db)||arrangement.vocal_db< -18||arrangement.vocal_db>6||!Number.isFinite(arrangement.backing_db)||arrangement.backing_db< -24||arrangement.backing_db>6)throw fail(422,'Choose supported arrangement settings.');
     return {name,brief,...direction.fields,lyrics,preserve_melody:true,preserve_lyrics:true,arrangement:{model,mode,voice_choice,language,change:arrangement.change,cleanup,cleanup_version:2,mix_version:2,vocal_db:arrangement.vocal_db,backing_db:arrangement.backing_db}};
   }
-  async function validateReference(s,user){const id=coverVoices.referenceId(s.arrangement.voice_choice);if(s.arrangement.mode==='cover'&&id)await voices.owned(id,user);}
+  async function validateReference(s,user){const id=coverVoices.referenceId(s.arrangement.voice_choice);if(s.arrangement.mode!=='accompaniment'&&id)await voices.owned(id,user);}
   return {
     uploadMiddleware:multer({storage:multer.memoryStorage(),limits:{fileSize:100*1024*1024,files:1}}).single('audio'),
     list:wrap(async(req,res)=>{const scope=workspace(req.query?.workspace);const [rows]=await db.query("SELECT * FROM audio_remix_projects WHERE user_id = ? AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(config_json, '$.workspace')), 'covers') = ? ORDER BY updated_at DESC LIMIT 50",[req.user.id,scope]);return res.json(rows.map(output));}),

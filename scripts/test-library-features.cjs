@@ -9,6 +9,7 @@ async function main() {
   catch (_) { browser = await chromium.launch({channel:'chrome',headless:true}); }
   try {
     const page = await browser.newPage({viewport:{width:1440,height:1000},acceptDownloads:true});
+    const toggleDeleted = async () => { await page.locator(await page.locator('#libraryTrash').getAttribute('aria-selected') === 'true' ? '#libraryAll' : '#libraryTrash').click(); };
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     let records = [
       {id:1,original_name:'Mountain',caption:'A mountain scene',original_path:'/uploads/original.png',current_path:'/uploads/restored.png',created_at:'2026-12-01T12:00:00',is_favorite:false,versions:[{version_num:1,file_path:'/uploads/original.png',kind:'uploaded'},{version_num:2,file_path:'/uploads/restored.png',kind:'restored',model:'klein',prompt:'A mountain with silver clouds'}]},
@@ -16,7 +17,7 @@ async function main() {
       {id:3,original_name:'Forest',caption:'Green forest',original_path:'/uploads/forest.png',current_path:'/uploads/forest.png',created_at:'2026-12-10T12:00:00',is_favorite:false,versions:[{version_num:1,file_path:'/uploads/forest.png',kind:'uploaded'}]}
     ];
     let jobs = [{id:'waiting',state:'queued',prompt:'A lake',model:'klein',width:512,height:512,aspect_ratio:'1:1',queue_position:1},{id:'failed',state:'failed',error:'Test failure',prompt:'A forest',model:'klein',width:512,height:512,aspect_ratio:'1:1'},{id:'saved',state:'saved',prompt:'A cup',model:'qwen',width:512,height:512,aspect_ratio:'1:1',image_id:2,path:'/uploads/generated-cup.png',thumbnail_path:'/uploads/thumb-generated-cup.png'}];
-    let rewriteFails = false, generationStarts = 0, albumCover=null, albumCoverMode='auto';
+    let restoreFails = false, rewriteFails = false, generationStarts = 0, albumCover=null, albumCoverMode='auto';
     const calls = [];
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="700"><rect width="1000" height="700" fill="#637d88"/><circle cx="750" cy="180" r="90" fill="#dfcb9d"/></svg>';
     await page.route('http://studio.test/**', async route => {
@@ -27,6 +28,7 @@ async function main() {
       if (/^\/api\/images\/\d+\/preview$/.test(url.pathname))return route.fulfill({contentType:'image/svg+xml',body:`<svg xmlns="http://www.w3.org/2000/svg" width="${url.pathname.includes('/1/')?600:1200}" height="${url.pathname.includes('/1/')?1200:600}"><rect width="100%" height="100%" fill="#678"/></svg>`});
       if (url.pathname === '/api/images/albums') return json([{id:8,name:'Travel',cover_image_id:albumCover,cover_mode:albumCoverMode}]);
       if (url.pathname === '/api/images/albums/8/cover') { albumCover=body.image_id;albumCoverMode=body.cover_mode||'auto';return json({id:8,cover_image_id:albumCover,cover_mode:albumCoverMode}); }
+      if (url.pathname === '/api/images/trash-count') return json({count:records.filter(record=>record.deleted_at).length});
       if (url.pathname === '/api/images') return json(records.filter(record => !!record.deleted_at === (url.searchParams.get('trash') === '1')));
       if (request.method() === 'DELETE' && /^\/api\/images\/\d+\/versions$/.test(url.pathname)) {
         const record = records.find(item=>item.id===Number(url.pathname.split('/')[3]));
@@ -35,6 +37,7 @@ async function main() {
         return json({deleted_versions:body.versions,current_path:record.current_path});
       }
       if (url.pathname === '/api/images/bulk') {
+        if (body.action === 'restore' && restoreFails) return route.fulfill({status:503,json:{message:'Recovery unavailable. Try again.'}});
         for (const record of records.filter(record => body.ids.includes(record.id))) {
           if (body.action === 'trash') record.deleted_at = new Date().toISOString();
           if (body.action === 'restore') record.deleted_at = null;
@@ -93,14 +96,48 @@ async function main() {
     await page.locator('#photoLibraryClearFilters').click();
     const generatedCard=page.locator('.photo-library-card').filter({has:page.locator('h3',{hasText:'Cup'})});
     await generatedCard.locator('.photo-library-more > summary').click();
-    await generatedCard.getByRole('button',{name:'Move to Recently deleted',exact:true}).click();
+    await generatedCard.getByRole('button',{name:'Move photo to Recently deleted',exact:true}).click();
+    assert.match(await page.locator('#photoLibraryDialogContent').innerText(),/all their versions/);
+    await page.locator('#photoLibraryDialogSave').click();
     await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 2);
     assert.equal(await page.locator('#photoLibraryDialog').evaluate(dialog=>dialog.open),false);
-    await page.locator('#libraryTrash').click();
-    await page.getByRole('button',{name:'Recover photo',exact:true}).click();
-    await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 0);
-    await page.locator('#libraryTrash').click();
+    assert.equal(await page.locator('#libraryTrash').getAttribute('aria-label'),'Recently deleted (1)');
+    assert.match(await page.locator('#libraryNoticeMessage').innerText(),/Photo moved to Recently deleted/);
+    restoreFails=true;
+    await page.getByRole('button',{name:'Undo',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('#photoLibraryStatus').textContent.includes('Recovery unavailable'));
+    assert.equal(records.filter(record=>record.deleted_at).length,1,'Failed Undo must keep the photo deleted');
+    assert.equal(await page.locator('#libraryNoticeAction').innerText(),'Undo');
+    restoreFails=false;
+    await page.getByRole('button',{name:'Undo',exact:true}).click();
     await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 3);
+    assert.equal(await page.locator('#libraryTrash').getAttribute('aria-label'),'Recently deleted (0)');
+    assert.match(await page.locator('#libraryNoticeMessage').innerText(),/Photo restored/);
+    await page.getByRole('button',{name:'View in library',exact:true}).click();
+    assert.equal(await page.locator('#libraryAll').getAttribute('aria-selected'),'true');
+    await generatedCard.locator('.photo-library-more > summary').click();
+    await generatedCard.getByRole('button',{name:'Move photo to Recently deleted',exact:true}).click();
+    await page.locator('#photoLibraryDialogSave').click();
+    await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 2);
+    await toggleDeleted();
+    assert.equal(await page.locator('#libraryTrash').getAttribute('aria-selected'),'true');
+    assert.match(await page.locator('#libraryTrashHelp').innerText(),/hidden from your library/);
+    assert.equal(await page.locator('#libraryAlbums').isVisible(),false);
+    assert.equal(await page.locator('.photo-library-card-actions > .danger').count(),0);
+    await page.setViewportSize({width:390,height:1000});
+    await page.waitForFunction(()=>document.querySelectorAll('.library-restore-primary').length===1);
+    await fs.promises.mkdir(path.join(__dirname,'../data/ui-audit'),{recursive:true});
+    await page.screenshot({path:path.join(__dirname,'../data/ui-audit/library-recovery-filled-mobile.png'),fullPage:true});
+    await page.locator('.photo-library-more > summary:visible').click();
+    await page.locator('.photo-library-more[open]').getByRole('button',{name:'Delete permanently',exact:true}).click();
+    await page.locator('#photoLibraryDialogCancel').click();
+    assert.equal(records.filter(record=>record.deleted_at).length,1);
+    await page.setViewportSize({width:1440,height:1000});
+    await page.getByRole('button',{name:'Restore to library',exact:true}).click();
+    await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 0);
+    await page.getByRole('button',{name:'View in library',exact:true}).click();
+    await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 3);
+    assert.equal(await page.locator('#libraryAll').getAttribute('aria-selected'),'true');
     await page.locator('.library-search-options > summary').click();
     await page.locator('#libraryModelFilter').selectOption('qwen');
     assert.equal(await page.locator('.photo-library-card').count(),1);
@@ -127,16 +164,16 @@ async function main() {
     const download = page.waitForEvent('download'); await page.locator('[data-library-action=download]').click(); await download;
     await page.locator('[data-library-action=trash]').click(); await page.locator('#photoLibraryDialogSave').click();
     await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 0);
-    await page.locator('#libraryTrash').click();
+    await toggleDeleted();
     await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 3);
     await page.locator('#librarySelectVisible').check(); await page.locator('[data-library-action=restore]').click();
     await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 0);
-    await page.locator('#libraryTrash').click();
+    await toggleDeleted();
     await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 3);
     await page.locator('.library-photo-select input[value="3"]').check();
     await page.locator('[data-library-action=trash]').click(); await page.locator('#photoLibraryDialogSave').click();
     await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 2);
-    await page.locator('#libraryTrash').click();
+    await toggleDeleted();
     await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 1);
     await page.locator('#librarySelectVisible').check(); await page.locator('[data-library-action=permanent]').click();
     assert.match(await page.locator('#photoLibraryDialogTitle').textContent(),/Permanently/);
@@ -145,7 +182,7 @@ async function main() {
     await page.locator('[data-library-action=permanent]').click(); await page.locator('#photoLibraryDialogSave').click();
     await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 0);
     assert.equal(records.length,2);
-    await page.locator('#libraryTrash').click();
+    await toggleDeleted();
     await page.waitForFunction(() => document.querySelectorAll('.photo-library-card').length === 2);
     await page.evaluate(record => window.LibraryPhotoViewer.open({row:record,filePath:record.current_path,download:()=>{}}),records[0]);
     await page.locator('.lv-image').waitFor({state:'visible'});
@@ -179,6 +216,14 @@ async function main() {
       })), 'Library selection must not cover photos');
     }
     await page.setViewportSize({width:390,height:1000});
+    await page.locator('#libraryAll').focus(); await page.keyboard.press('End');
+    await page.waitForFunction(()=>document.querySelector('#libraryTrash').getAttribute('aria-selected')==='true');
+    assert.match(await page.locator('#libraryTrashHelp').innerText(),/Restore them here/);
+    await fs.promises.mkdir(path.join(__dirname,'../data/ui-audit'),{recursive:true});
+    await page.screenshot({path:path.join(__dirname,'../data/ui-audit/library-recovery-mobile.png'),fullPage:true});
+    await page.keyboard.press('Home');
+    await page.waitForFunction(()=>document.querySelector('#libraryAll').getAttribute('aria-selected')==='true');
+    await page.waitForFunction(()=>!document.querySelector('#photoLibraryRefresh').disabled && document.querySelectorAll('.photo-library-card').length>=2);
     const mobileRows=await page.locator('.photo-library-card').evaluateAll(cards=>cards.map(card=>card.getBoundingClientRect().y));assert.ok(mobileRows[1]>mobileRows[0],'List must stack on mobile');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),false);
     await page.goto('http://studio.test/generate.html');
@@ -239,18 +284,45 @@ async function main() {
     await page.waitForFunction(()=>document.querySelectorAll('.photo-library-card').length===3);
     for(const id of[4,5])await page.locator(`.library-photo-select input[value="${id}"]`).check();
     await page.locator('[data-library-action=trash]').click();
+    await page.locator('#photoLibraryDialogSave').click();
     await page.waitForFunction(()=>document.querySelectorAll('.photo-library-card').length===1);
     assert.equal(await page.locator('dialog[open]').count(),0);
-    await page.locator('#libraryTrash').click();
+    await toggleDeleted();
     await page.waitForFunction(()=>document.querySelectorAll('.photo-library-card').length===3);
     await page.locator('#librarySelectVisible').check(); await page.locator('[data-library-action=permanent]').click();
+    assert.match(await page.locator('#photoLibraryDialogContent').innerText(),/cannot be recovered/);
+    await page.locator('#photoLibraryDialogCancel').click();
+    assert.equal(records.length,4);
+    await page.locator('[data-library-action=permanent]').click(); await page.locator('#photoLibraryDialogSave').click();
     await page.waitForFunction(()=>document.querySelectorAll('.photo-library-card').length===0);
     assert.equal(await page.locator('dialog[open]').count(),0);
     assert.equal(records.length,1); assert.equal(records[0].id,1);
     records = [{id:88,original_name:'Version deletion check',original_path:'/uploads/original.png',current_path:'/uploads/enhanced.png',versions:[{version_num:1,file_path:'/uploads/original.png',kind:'uploaded'},{version_num:2,file_path:'/uploads/enhanced.png',kind:'restored'}]}];
     await page.goto('http://studio.test/library.html');
-    await page.getByRole('button',{name:'Delete version 2',exact:true}).first().click();
-    await page.waitForFunction(()=>!document.querySelector('button[aria-label="Delete version 2"]'));
+    assert.equal(await page.locator('.photo-library-card-actions > .library-delete-version').count(),0);
+    await page.locator('.photo-library-more > summary:visible').first().click();
+    const menuBox = await page.locator('.photo-library-more[open] .photo-library-menu').boundingBox();
+    assert.ok(menuBox.x >= 0 && menuBox.y >= 0 && menuBox.x + menuBox.width <= 391 && menuBox.y + menuBox.height <= 1001,'Mobile action menu must stay inside the viewport');
+    await fs.promises.mkdir(path.join(__dirname,'../data/ui-audit'),{recursive:true});
+    await page.screenshot({path:path.join(__dirname,'../data/ui-audit/library-actions-mobile.png')});
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.photo-library-more[open]').count(),0);
+    assert.equal(await page.locator('.photo-library-more > summary:visible').first().evaluate(node=>node===document.activeElement),true);
+    await page.setViewportSize({width:1440,height:1000});
+    await page.locator('.photo-library-more > summary:visible').first().click();
+    await page.screenshot({path:path.join(__dirname,'../data/ui-audit/library-actions-desktop.png')});
+    assert.equal(await page.locator('.photo-library-menu:visible .library-photo-trash').innerText(),'🗑️\nMove photo to Recently deleted');
+    assert.equal(await page.locator('.photo-library-card-actions > .library-delete-version').count(),0);
+    const deleteVersion = page.getByRole('button',{name:'Delete version 2',exact:true}).first();
+    assert.equal(await deleteVersion.innerText(),'×\nDelete version 2');
+    await deleteVersion.click();
+    assert.match(await page.locator('#photoLibraryDialogContent').innerText(),/original and other versions stay/);
+    assert.match(await page.locator('#photoLibraryDialogContent').innerText(),/cannot be recovered/);
+    await page.locator('#photoLibraryDialogCancel').click();
+    assert.equal(records[0].versions.length,2,'Cancelling must preserve the version');
+    await page.locator('.photo-library-more > summary:visible').first().click();
+    await deleteVersion.click(); await page.locator('#photoLibraryDialogSave').click();
+    await page.waitForFunction(()=>!document.querySelector('.library-delete-version'));
     assert.equal(records[0].versions.length,1);assert.equal(records[0].versions[0].version_num,1);assert.equal(records[0].current_path,'/uploads/original.png');
     assert.equal(generationStarts,0); assert.deepEqual(errors,[]);
     assert.ok(calls.some(call => call.url === '/api/images/bulk' && call.body.action === 'share'));

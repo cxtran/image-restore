@@ -26,6 +26,7 @@ function createVideoController(deps = {}) {
     return { id: row.id, state: row.state, ...settings, native_fps:settings.fps,fps:settings.output_fps||settings.fps,frames:settings.output_fps?Math.round(settings.seconds*settings.output_fps):settings.frames,request_key: row.request_key, created_at: row.created_at, error: row.error || '',
       segment_count: segments?.length || 1, current_segment: Math.min(completed + 1, segments?.length || 1), completed_segments: completed,
       can_resume: ['failed','cancelled'].includes(row.state) && completed > 0 && !!segments?.length,
+      can_retry_export:['failed','cancelled'].includes(row.state)&&!!segments?.length&&completed===segments.length,
       progress: row.state === 'saved' ? 100 : row.progress ?? (segments?.length ? Math.min(96, completed / segments.length * 95) : null),
       status: row.state==='cancelling'?'Cancelling generation…':row.state==='cancelled'?'Generation cancelled.':row.status || (row.state === 'saved' ? 'Saved' : segments?.length && completed === segments.length ? 'Joining sections…' : segments?.length ? `Section ${completed + 1} of ${segments.length} · Queued` : 'Queued'),
       path: row.state === 'saved' ? `/api/videos/${row.id}/file` : null, download: row.state === 'saved' ? `/api/videos/${row.id}/download` : null };
@@ -139,7 +140,7 @@ function createVideoController(deps = {}) {
       try {
         await guard(row);
         try{await media.assemble(files,settings,temporary,{signal:signalFor(row)});}
-        catch(error){if(error.code==='GENERATION_CANCELLED')throw error;return failJob(row,'The final video could not be exported. Retry export, or regenerate with a lower output resolution or frame rate. Completed sections are retained.');}
+        catch(error){if(error.code==='GENERATION_CANCELLED')throw error;(deps.logger||console).error('[video-export]',{job_id:row.id,code:error.code||'EXPORT_FAILED',message:error.message});return failJob(row,'The generated sections are saved, but final export failed. Retry export; no new AI generation is needed.');}
         await guard(row);
         await fs.rename(temporary, path.join(directory, `${row.id}.mp4`));
         const [published]=await db.query("UPDATE video_generations SET state = 'saved', error = NULL WHERE id = ? AND user_id = ? AND state = 'queued'", [row.id, row.user_id]);if(published.affectedRows===0)throw new GenerationCancelled();

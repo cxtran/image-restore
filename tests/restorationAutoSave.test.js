@@ -80,3 +80,28 @@ test('manual saving keeps the result in the editor and marks it as already saved
   await context.run('preview');
   assert.equal(context.preview.saved, undefined, 'A new generation can be reviewed and saved normally');
 });
+
+for (const mode of ['full', 'preview-save']) {
+  test(`${mode} clears saving progress before the library refresh finishes`, async () => {
+    const { context } = harness(false);
+    await context.run('preview');
+    context.aiPreview = { ...context.preview };
+    const row = context.el('restoreProgressRow');
+    context.progress = () => { row.style.visibility = 'visible'; };
+    let busy = false, refreshed = false, release;
+    context.busy = value => { busy = value; };
+    context.window.refreshRestorationImages = () => {
+      refreshed = true;
+      return new Promise(resolve => { release = resolve; });
+    };
+    const saving = context.run(mode);
+    for (let turn = 0; !refreshed && turn < 30; turn++) await Promise.resolve();
+    assert.equal(refreshed, true);
+    assert.equal(context.preview.saved, true);
+    assert.equal(context.active, null);
+    assert.equal(row.style.visibility, 'hidden');
+    assert.equal(busy, false);
+    release();
+    await saving;
+  });
+}

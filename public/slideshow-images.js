@@ -37,7 +37,9 @@ function loadSlideshowImage(image, slide, fullQuality = false, options = {}) {
     image.dataset.preview = String(thumbnail !== original);
     image.onerror = () => {
       if (image.slideshowRequest !== request) return;
-      image.onerror = null; image.dataset.preview = 'false'; image.src = original;
+      const fallback = /^\/uploads\/[^/]+$/.test(original) ? original.replace('/uploads/', '/uploads/thumb-') : '';
+      image.onerror = null;
+      if (fallback && fallback !== thumbnail) image.src = fallback;
     };
     image.src = thumbnail;
     return Promise.resolve(true);

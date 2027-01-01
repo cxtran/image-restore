@@ -275,6 +275,25 @@
   const enhancedFrame = el('restoreAfter').closest('.rm-frame');
   const enhancedSurface = document.createElement('div'); enhancedSurface.className = 'rm-enhanced-surface';
   enhancedSurface.append(el('restoreAfter').parentElement,el('restoreCompareImage')); enhancedFrame.prepend(enhancedSurface);
+  const enhancedPhoto = el('restoreAfter').parentElement;
+  enhancedPhoto.setAttribute('role', 'button');
+  enhancedPhoto.tabIndex = 0;
+  enhancedPhoto.setAttribute('aria-label', 'Preview enhanced photo');
+  function previewEnhancedPhoto() {
+    const image = el('restoreAfter');
+    if (image.getAttribute('src') && image.naturalWidth) viewImage(image.src, 'after');
+  }
+  enhancedFrame.addEventListener('click', event => {
+    // Keep zoomed canvas gestures available for inspecting and panning the photo.
+    if (zoom > 1 || event.target.closest('button, a, input, select')) return;
+    previewEnhancedPhoto();
+  });
+  enhancedPhoto.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    event.stopPropagation();
+    previewEnhancedPhoto();
+  });
   const suggestionLayer = document.createElement('canvas'), tintLayer = document.createElement('canvas');
   function updateUndoButtons() { el('restoreUndoMask').disabled = !undoMasks.length; el('restoreRedoMask').disabled = !redoMasks.length; }
   function pushMaskUndo() {
@@ -1027,6 +1046,8 @@
             if (!isCurrent(op)) return;
             markResultSaved(op, saved);
             active = null;
+            el('restoreProgressRow').style.visibility = 'hidden';
+            busy(false);
             notice('Restore applied successfully', 'success');
             await window.refreshRestorationImages().catch(() => {});
           } else {

@@ -2,6 +2,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {createLibraryActionsController} = require('../controllers/libraryActionsController');
 const response = () => ({code:200,status(code){this.code=code;return this;},json(body){this.body=body;return this;},setHeader(){},type(){return this;},send(body){this.body=body;return this;}});
+test('Recently deleted count includes only the signed-in user’s deleted photos',async()=>{
+  const controller=createLibraryActionsController({owned:{},db:{query:async(sql,args)=>{
+    assert.match(sql,/WHERE user_id = \? AND deleted_at IS NOT NULL/);
+    assert.deepEqual(args,[9]); return [[{count:'3'}]];
+  }}}),res=response();
+  await controller.trashCount({user:{id:9}},res);
+  assert.equal(res.code,200);assert.deepEqual(res.body,{count:3});
+});
 function fixture(rows, album = {id:8}) {
   const calls=[]; const connection={beginTransaction:async()=>calls.push('begin'),commit:async()=>calls.push('commit'),rollback:async()=>calls.push('rollback'),release:()=>calls.push('release'),query:async(sql,args)=>{calls.push({sql,args});return sql.startsWith('SELECT id, deleted_at') ? [rows] : sql.startsWith('SELECT id FROM albums') ? [[album].filter(Boolean)] : [{}];}};
   return {calls,controller:createLibraryActionsController({db:{getConnection:async()=>connection},owned:{get:async()=>{throw new Error('Unused');}}})};

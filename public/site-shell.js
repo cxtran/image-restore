@@ -305,8 +305,8 @@
       const row=document.createElement('div');row.className='studio-activity-row';row.dataset.task=id;
       const title=document.createElement('div');title.className='studio-activity-title';
       const label=document.createElement('strong'),value=document.createElement('span');label.textContent=task.label;
-      const numeric=Number.isFinite(task.percent);value.textContent=numeric?(task.estimated?'Approximately ':'')+Math.round(Math.min(99,Math.max(0,task.percent)))+'%':'Working…';title.append(label,value);
-      const progress=document.createElement('progress');progress.max=100;progress.dataset.activityIgnore='';progress.setAttribute('aria-label',task.label);if(numeric)progress.value=Math.min(99,Math.max(0,task.percent));
+      const numeric=Number.isFinite(task.percent),cap=task.percentScope?100:99;value.textContent=numeric?(task.estimated?'Approximately ':'')+Math.round(Math.min(cap,Math.max(0,task.percent)))+'%'+(task.percentScope?' · '+task.percentScope:''):'Working…';title.append(label,value);
+      const progress=document.createElement('progress');progress.max=100;progress.dataset.activityIgnore='';progress.setAttribute('aria-label',task.label);if(numeric){progress.value=Math.min(cap,Math.max(0,task.percent));if(task.percentScope)progress.setAttribute('aria-valuetext',`${Math.round(progress.value)}% of ${task.percentScope}`);}
       row.append(title,progress);if(typeof task.cancel==='function'){const cancel=document.createElement('button');cancel.type='button';cancel.className='studio-activity-cancel';cancel.textContent=task.cancelling?'Cancelling…':'Cancel';cancel.disabled=!!task.cancelling;cancel.onclick=task.cancel;row.append(cancel);}
       if(task.detail){const detail=document.createElement('p');detail.textContent=task.detail;row.append(detail);}
       if(Number.isFinite(task.stagePercent)){const sub=document.createElement('progress');sub.max=100;sub.value=task.stagePercent;sub.dataset.activityIgnore='';sub.setAttribute('aria-label','Current stage progress');row.append(sub);}

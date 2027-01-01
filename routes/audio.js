@@ -22,6 +22,7 @@ router.get('/remixes/arrangement-models',arrangement.models);
 router.get('/remixes/:id/arrangement',arrangement.status);
 router.post('/remixes/:id/arrangement',arrangement.start);
 router.get('/remixes/:id/arrangement/:job/:kind',arrangement.file);
+router.get('/remixes/separation-models',separation.models);
 router.get('/remixes/:id/separation',separation.status);
 router.post('/remixes/:id/separation',separation.start);
 router.get('/remixes/:id/separation/:job/:kind',separation.file);

@@ -25,7 +25,7 @@ async function main(){
     assert.deepEqual(errors,[]);
     await page.waitForFunction(()=>!!window.ImageEnhancement);
     await page.waitForFunction(()=>document.querySelector('#libraryScanTask small'));
-    assert.equal(await page.locator('.site-nav-label').filter({hasText:/^Restore$/}).count(),1);
+    assert.equal(await page.locator('.site-nav-label').filter({hasText:/^Restore & enhance$/}).count(),1);
     assert.equal(await page.locator('#restoreModal').isVisible(),false);
     assert.equal(await page.locator('.library-task-grid > button').count(),4);
     assert.equal(await page.locator('.photo-tools-source-actions #libraryUploadTask').count(),1);
@@ -96,6 +96,16 @@ async function main(){
     await page.waitForFunction(()=>document.getElementById('restoreBefore').naturalWidth>0);
     await page.evaluate(()=>{const image=document.getElementById('restoreAfter');image.src='/uploads/result.svg';document.getElementById('restoreAfterPlaceholder').hidden=true;});
     await page.waitForFunction(()=>document.getElementById('restoreAfter').naturalWidth>0);
+    const enhancedPhoto=page.getByRole('button',{name:'Preview enhanced photo',exact:true}).filter({has:page.locator('#restoreAfter')});
+    await page.locator('#restoreAfter').click();
+    const clickPreview=page.locator('.rm-photo-dialog');
+    await clickPreview.waitFor({state:'visible'});
+    assert.match(await clickPreview.locator('img').getAttribute('src'),/\/uploads\/result.svg$/);
+    await clickPreview.locator('.rm-photo-close').click();
+    await enhancedPhoto.focus();await page.keyboard.press('Enter');
+    await clickPreview.waitFor({state:'visible'});
+    await page.keyboard.press('Escape');
+    await clickPreview.waitFor({state:'hidden'});
     const preview=page.locator('#restoreModal');
     await preview.locator('.rm-iconbar').getByRole('button',{name:'Zoom in',exact:true}).click();
     assert.match(await page.locator('.rm-enhanced-surface').getAttribute('style'),/scale\(1\.25\)/);

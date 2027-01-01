@@ -1697,11 +1697,9 @@ function renderImageList() {
 
       const img = document.createElement('img');
       img.alt = row.original_name || `image-${row.id}`;
-      img.src = getLatestDisplayPathForYourImageTile(row);
+      loadSlideshowImage(img, {path:getLatestDisplayPathForYourImageTile(row)});
       img.loading = 'lazy';
-      img.onerror = () => {
-        img.src = row.original_path || row.icon_path || row.current_path || '';
-      };
+
 
       tileBtn.addEventListener('click', (e) => {
         e.preventDefault();
@@ -1738,7 +1736,7 @@ function renderImageList() {
     if (document.body.classList.contains('page-your')) {
       loadLibraryThumbnail(iconImg, row, displayedPhotoPath);
     } else {
-      iconImg.src = row.icon_path || row.original_path || row.current_path || '';
+      loadSlideshowImage(iconImg, {path:displayedPhotoPath,thumbnail_path:photoThumbnailPath(row,displayedPhotoPath)});
       iconImg.onerror = () => {
       icon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM7 9a2 2 0 1 0 0.001 0zM6 17h12l-4-5-3 4-2-2z"/></svg>';
       };
@@ -1777,11 +1775,11 @@ function renderImageList() {
         icon.style.height='100%';iconImg.style.height='100%';
       }
       if (isYourPhoto) loadLibraryThumbnail(iconImg, row, path);
-      else iconImg.src=path;
+      else loadSlideshowImage(iconImg,{path});
     }
     function restoreCardPreview(){
       if (isYourPhoto) loadLibraryThumbnail(iconImg, row, displayedPhotoPath);
-      else iconImg.src=displayedPhotoPath;
+      else loadSlideshowImage(iconImg,{path:displayedPhotoPath});
       if(photoPreview){photoPreview.style.removeProperty('height');icon.style.removeProperty('height');iconImg.style.removeProperty('height');}
     }
     const versionTitle = document.createElement('span');
@@ -2014,14 +2012,12 @@ function renderSharedImageList() {
 
       const img = document.createElement('img');
       img.alt = row.original_name || `image-${row.id}`;
-      img.src = v.file_path;
+      loadSlideshowImage(img,{path:v.file_path,thumbnail_path:photoThumbnailPath(row,v.file_path)});
       img.loading = 'lazy';
       if (row.caption) {
         img.title = String(row.caption);
       }
-      img.onerror = () => {
-        img.src = row.icon_path || row.original_path || row.current_path || '';
-      };
+
 
       tileBtn.addEventListener('click', (e) => {
         e.preventDefault();
