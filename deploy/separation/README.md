@@ -14,7 +14,12 @@ entire directory to that machine, open PowerShell there and run:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\install-bs-roformer.ps1
 ```
 
-The installer requires an idle ComfyUI queue. It creates
+The installer requires an idle ComfyUI queue.
+The default ComfyUI endpoint is `http://127.0.0.1:8000`, matching the AI server;
+override `-ComfyUrl` for another installation. CUDA availability is checked before
+publishing the node.
+
+The installer creates
 `C:\PhotoStudio-BSRoFormer\.venv`, installs pinned audio-separator 0.49.2, downloads
 the ViperX ep317 vocal checkpoint and its config through the package's model
 registry, and validates loading the model. Its `.pth` reuses the existing CUDA
@@ -30,6 +35,22 @@ checkpoint, config and ready marker to be present. Before installation it is
 shown as unavailable; requesting it directly is rejected before accepting a job.
 
 ## Processing and validation
+
+Installed and activated on POWERSPEC (10.0.0.20) January 2, 2027 UTC:
+audio-separator 0.49.2, ViperX ep317 checkpoint (639,331,213 bytes), isolated runtime
+at `C:\PhotoStudio-BSRoFormer`. Existing CUDA PyTorch 2.9.1+cu130 is reused;
+ComfyUI and Demucs packages were not modified. The previous node is retained as
+`__init__.py.before-bs-roformer.bak`. ComfyUI was restarted using its existing
+scheduled task only after two idle-queue checks. Both Creative and Polaris report
+Demucs and BS-RoFormer available through their normal model-discovery controller.
+
+Validation included the two Python worker contract tests, both backend separation
+model tests, and real RTX 5070 Ti inference on three seconds of synthetic noise
+with a silent intro. GPU execution took 6.2 seconds including model loading;
+both stems retained all 132,300 stereo frames at 44.1 kHz, and reconstruction error
+was below 6e-11. This is a functional test, not a music quality benchmark. Optional
+ONNX CUDA-provider warnings do not affect this PyTorch-based BS-RoFormer model;
+the existing CUDA stack was retained. No user songs were processed during setup.
 
 BS-RoFormer processes the existing upload with batch size 1, overlap 8, and the
 checkpoint's segment length, using autocast on compatible hardware. It preserves

@@ -34,6 +34,7 @@ router.get('/remixes',remixes.list);
 router.post('/remixes',remixes.create);
 router.put('/remixes/:id',remixes.update);
 router.post('/remixes/:id/tracks/:slot',remixes.uploadMiddleware,remixes.upload);
+router.post('/remixes/:id/source/downloaded',remixes.importDownloaded);
 router.get('/remixes/:id/tracks/:slot',remixes.file);
 router.delete('/remixes/:id',remixes.remove);
 const voices=require('../controllers/voiceReferenceController').createVoiceReferenceController();

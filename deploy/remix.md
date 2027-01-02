@@ -82,6 +82,27 @@ The Rearrange song panel presents fixed preservation behavior as **Song guidance
 
 Version 8 keeps extracted phrases attached to their source audio times, normalizes Vietnamese diacritics without removing them, and avoids two-second blends of independently generated vocals. Use extracted lyrics to populate Project lyrics, review accents/words and keep phrase line breaks when correcting them. Matching transcripts must belong to the current source; unrelated words or old-song transcripts are not used as timing references. The Cover panel reports whether a version uses phrase times, approximate transcript-window times, or estimated manual-line placement. Long single-paragraph lyrics need extraction or phrase line breaks first. All covers now require saved project lyrics and an explicit language, including Automatic voice. These changes address verified timing defects; they do not guarantee correct Vietnamese pronunciation from the vocal model.
 
+## Downloaded songs as source audio
+
+The Source audio panel lists completed tracks from the account's existing Downloaded
+songs library, including playlist entries. Search matches title, artist and album.
+Choose a track, confirm permission to adapt it, then select **Use as source audio**.
+A new project can take its name from the song; existing projects replace only their
+source track. The original download remains intact. Audio is copied server-side,
+so later deleting a download does not remove the project's copy.
+
+`POST /api/audio/remixes/:id/source/downloaded` accepts
+`{job_id, index, consent: true}`. Existing authentication and owner checks apply to
+both the remix project and completed download. Imports reuse the normal audio
+signature, FFprobe, 100 MB/10-minute and active-processing validation. Failed imports
+preserve the previous source. No extraction, conversion or AI generation is started.
+The catalog reuses `GET /api/youtube-audio/playlists/tracks`.
+
+Checks: `node --test tests/remixDownloadedAudio.test.js tests/remixWorkspace.test.js
+tests/remixWorkspaceIsolation.test.js`, `node scripts/test-remix-downloaded-ui.cjs`,
+and the existing replacement/full Remix browser checks. Set `REMIX_UI_ORIGIN` to
+the deployed origin for public-asset checks with mocked account/media APIs.
+
 ## Karaoke video
 
 Song workspace now includes Karaoke video (`#karaoke`). Use the current song's separated instrumental and editable timestamped lyrics to export a 16:9 720p/1080p video at 6 or 12 fps, with embedded text and original-vocal on/off preview. Downloads include vocals-off, vocals-on, switchable-audio MP4s and timed SRT lyrics. See [karaoke setup and behavior](karaoke.md).

@@ -26,8 +26,22 @@ function createRemixController(deps={}){
     return {name,brief,...direction.fields,lyrics,preserve_melody:true,preserve_lyrics:true,arrangement:{model,mode,voice_choice,language,change:arrangement.change,cleanup,cleanup_version:2,mix_version:2,vocal_db:arrangement.vocal_db,backing_db:arrangement.backing_db}};
   }
   async function validateReference(s,user){const id=coverVoices.referenceId(s.arrangement.voice_choice);if(s.arrangement.mode!=='accompaniment'&&id)await voices.owned(id,user);}
-  return {
+  const imports=new Set();
+  const controller={
     uploadMiddleware:multer({storage:multer.memoryStorage(),limits:{fileSize:100*1024*1024,files:1}}).single('audio'),
+    importDownloaded:wrap(async(req,res)=>{
+      await owned(req.params.id,req.user.id);
+      if(req.body.consent!==true)throw fail(422,'Confirm ownership or permission to adapt this audio.');
+      if(imports.has(req.user.id))throw fail(429,'Wait for your current song import to finish.');
+      imports.add(req.user.id);
+      try {
+        const audio=deps.downloadedAudio||require('../services/youtubeAudio').createYoutubeAudio();
+        const source=await audio.file(req.body.job_id,req.user.id,req.body.index);
+        if((await fs.stat(source.path)).size>100*1024*1024)throw fail(413,'Cover source audio must be 100 MB or smaller. Choose a compressed version.');
+        req.params.slot='source';req.file={originalname:(source.item.title||'Downloaded song').slice(0,140)+path.extname(source.path),buffer:await fs.readFile(source.path)};req.body={consent:'true'};
+        return await controller.upload(req,res);
+      }finally{imports.delete(req.user.id);}
+    }),
     list:wrap(async(req,res)=>{const scope=workspace(req.query?.workspace);const [rows]=await db.query("SELECT * FROM audio_remix_projects WHERE user_id = ? AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(config_json, '$.workspace')), 'covers') = ? ORDER BY updated_at DESC LIMIT 50",[req.user.id,scope]);return res.json(rows.map(output));}),
     create:wrap(async(req,res)=>{const s=settings(req.body),scope=workspace(req.body?.workspace),id=crypto.randomUUID();await validateReference(s,req.user.id);const [[count]]=await db.query('SELECT COUNT(*) AS count FROM audio_remix_projects WHERE user_id = ?',[req.user.id]);if(Number(count.count)>=50)throw fail(422,'Remove a project before adding another. Maximum 50 projects.');await db.query('INSERT INTO audio_remix_projects (id,user_id,name,config_json) VALUES (?,?,?,?)',[id,req.user.id,s.name,JSON.stringify({...s,workspace:scope,tracks:{}})]);return res.status(201).json(output(await owned(id,req.user.id)));}),
     update:wrap(async(req,res)=>{const row=await owned(req.params.id,req.user.id),s=settings(req.body);if(req.body.workspace!==undefined&&workspace(req.body.workspace)!==(config(row).workspace||'covers'))throw fail(409,'This project belongs to another workspace.');await validateReference(s,req.user.id);await db.query("UPDATE audio_remix_projects SET name = ?, config_json = JSON_MERGE_PATCH(config_json, JSON_EXTRACT(?, '$')) WHERE id = ? AND user_id = ?",[s.name,JSON.stringify(s),row.id,req.user.id]);return res.json(output(await owned(row.id,req.user.id)));}),
@@ -56,5 +70,6 @@ function createRemixController(deps={}){
     file:wrap(async(req,res)=>{const row=await owned(req.params.id,req.user.id),track=config(row).tracks?.[req.params.slot];if(!track||!/^[a-f0-9-]{36}\.audio$/.test(track.file))throw fail(404,'Track not found');res.set('Cache-Control','private, no-store');res.set('X-Content-Type-Options','nosniff');res.type({wav:'audio/wav',mp3:'audio/mpeg',m4a:'audio/mp4',ogg:'audio/ogg',flac:'audio/flac'}[track.extension]||'application/octet-stream');return res.sendFile(path.join(root,row.id,track.file));}),
     remove:wrap(async(req,res)=>{const row=await owned(req.params.id,req.user.id);const[[active]]=await db.query("SELECT (SELECT COUNT(*) FROM audio_remix_arrangements WHERE project_id = ? AND state IN ('pending','queued')) + (SELECT COUNT(*) FROM audio_remix_separations WHERE project_id = ? AND state IN ('pending','queued')) + (SELECT COUNT(*) FROM audio_remix_karaokes WHERE project_id = ? AND state IN ('pending','running','cancelling')) + COUNT(*) AS count FROM audio_remix_transcriptions WHERE project_id = ? AND state IN ('pending','queued')",[row.id,row.id,row.id,row.id]);if(Number(active.count))throw fail(409,'Wait for audio processing to finish before deleting this project.');await db.query('DELETE FROM audio_remix_projects WHERE id = ? AND user_id = ?',[row.id,req.user.id]);await fs.rm(path.join(root,row.id),{recursive:true,force:true});return res.json({message:'Project removed. Your source outside this project is unchanged.'});})
   };
+  return controller;
 }
 module.exports={createRemixController};
