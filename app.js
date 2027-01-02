@@ -113,6 +113,7 @@ function getAssetVersion() {
     'video.js',
     'video.css',
     'music-video.html', 'music-video.js', 'music-video.css',
+    'youtube-audio.html', 'youtube-audio.js', 'youtube-audio.css',
     'audio.html',
     'audio.js',
     'audio.css',
@@ -167,6 +168,7 @@ app.get('/generate.html', serveTemplateWithVersion(path.join(publicDir, 'generat
 app.get('/video.html', serveTemplateWithVersion(path.join(publicDir, 'video.html'), 'Failed to load video generation'));
 app.get('/music-video.html', serveTemplateWithVersion(path.join(publicDir, 'music-video.html'), 'Failed to load Music Video Studio'));
 app.get('/audio.html', serveTemplateWithVersion(path.join(publicDir, 'audio.html'), 'Failed to load music and sound'));
+app.get('/youtube-audio.html', serveTemplateWithVersion(path.join(publicDir, 'youtube-audio.html'), 'Failed to load audio downloader'));
 app.get('/remix.html', serveTemplateWithVersion(path.join(publicDir, 'remix.html'), 'Failed to load remix workspace'));
 app.get('/photo-tools.html', serveTemplateWithVersion(yourImagesTemplatePath, 'Failed to load photo tools', html =>
   html.replace('<body class="page-your">', '<body class="page-your page-photo-tools">')
@@ -184,6 +186,7 @@ app.use('/api/generations', require('./routes/generations'));
 app.use('/api/videos', require('./routes/videos'));
 const musicVideoRouter = require('./routes/musicVideos').createMusicVideoRouter();
 app.use('/api/music-videos', musicVideoRouter);
+app.use('/api/youtube-audio', require('./routes/youtubeAudio').createYoutubeAudioRouter({studio:musicVideoRouter.studio}));
 app.use('/api/audio', require('./routes/audio'));
 app.use('/api/batches', require('./routes/batches'));
 app.use('/api/reviews', require('./routes/reviews'));
@@ -306,6 +309,10 @@ async function ensureVideoGenerationsTable() {
 
 async function bootstrap() {
   try {
+    const youtubeAudioMigration = fs.readFileSync(path.join(__dirname, 'scripts/migrations/20270101_youtube_audio.sql'), 'utf8');
+    for (const statement of youtubeAudioMigration.split(';').map(s => s.trim()).filter(Boolean)) await db.query(statement);
+    const youtubePlaylistsMigration = fs.readFileSync(path.join(__dirname, 'scripts/migrations/20270102_youtube_audio_playlists.sql'), 'utf8');
+    for (const statement of youtubePlaylistsMigration.split(';').map(s => s.trim()).filter(Boolean)) await db.query(statement);
     const musicVideoMigration = fs.readFileSync(path.join(__dirname, 'scripts/migrations/20261230_music_video.sql'), 'utf8');
     for (const statement of musicVideoMigration.replace(/^\s*--.*$/gm, '').split(';').map(s => s.trim()).filter(Boolean)) await db.query(statement);
     await db.query(`CREATE TABLE IF NOT EXISTS audio_remix_projects (

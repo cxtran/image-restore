@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>YouTube Audio · Photokia Creative</title>
+<link rel="stylesheet" href="/styles.css?v=__ASSET_VERSION__"><link rel="stylesheet" href="/studio-theme.css?v=__ASSET_VERSION__"><link rel="stylesheet" href="/site-shell.css?v=__ASSET_VERSION__"><link rel="stylesheet" href="/youtube-audio.css?v=__ASSET_VERSION__">
+<script src="/studio-theme.js?v=__ASSET_VERSION__"></script><script src="/site-shell.js?v=__ASSET_VERSION__" defer></script><script src="/youtube-audio.js?v=__ASSET_VERSION__" defer></script></head>
+<body class="page-youtube-audio"><main class="app-shell">
+<header class="hero"><h1>YouTube Audio</h1><p>Save audio you have permission to use. Make it part of your next project.</p><div class="hero-meta"><button id="heroLogout" hidden>Sign out</button></div></header>
+<nav class="section-nav"><a href="/library.html">Library</a><a href="/music-video.html">AI Music Video Studio</a><a href="/youtube-audio.html">YouTube Audio</a></nav>
+<div class="ya-layout">
+<section class="panel ya-composer" aria-labelledby="yaComposerTitle">
+<div class="ya-heading"><div><p class="ya-eyebrow">START WITH A LINK</p><h2 id="yaComposerTitle">Your next soundtrack</h2></div><span id="yaWorker" class="ya-worker" role="status">Connecting…</span></div>
+<form id="yaForm"><fieldset id="yaFields" disabled>
+<label for="yaUrl">YouTube or YouTube Music URL</label><div class="ya-source"><span aria-hidden="true" data-icon="link"></span><input id="yaUrl" type="url" required maxlength="2048" placeholder="Paste a video or playlist link" autocomplete="off" aria-describedby="yaSourceHint"></div>
+<p id="yaSourceHint" class="ya-hint">Video, Shorts, or playlist. A watch link selects one video.</p>
+<div class="ya-settings"><label>Audio format<select id="yaFormat"><option value="mp3">MP3 · widely compatible</option><option value="wav">WAV · uncompressed</option><option value="flac">FLAC · lossless</option><option value="m4a">M4A · compact AAC</option><option value="opus">OPUS · efficient audio</option></select></label>
+<label>Target bitrate<select id="yaBitrate"><option value="128">128 kbps</option><option value="192" selected>192 kbps · balanced</option><option value="256">256 kbps</option><option value="320">320 kbps · high quality</option></select></label></div>
+<p id="yaQuality" class="ya-hint">Encoding quality is limited by the original source.</p>
+<label class="ya-consent"><input id="yaConsent" type="checkbox" required checked><span>I own this content or have permission to download it and use it in my projects.</span></label>
+<div class="ya-actions ya-submit"><button id="yaDownload" type="submit"><span aria-hidden="true" data-icon="download"></span>Download audio</button><button id="yaInspect" type="button" class="ghost"><span aria-hidden="true" data-icon="search"></span>Inspect source</button></div>
+</fieldset></form>
+<div id="yaMessage" class="ya-message" role="status" aria-live="polite" hidden></div><a id="yaSignIn" href="/login.html" hidden>Sign in to download audio</a>
+</section>
+<section class="panel ya-playlist" aria-labelledby="yaPlaylistHeading">
+<div class="ya-heading"><div><p class="ya-eyebrow">YOUR LISTENING QUEUE</p><h2 id="yaPlaylistHeading">Playlist <span id="yaPlaylistCount" class="ya-count">0</span></h2></div><span class="ya-chip">PRIVATE AUDIO</span></div>
+<div class="ya-playlist-manager"><label><span class="ya-sr-only">Choose playlist</span><select id="yaPlaylistSelect" aria-label="Choose playlist"><option value="">All downloaded tracks</option></select></label><button id="yaNewPlaylist" type="button" class="ghost">New playlist</button><button id="yaEditPlaylist" type="button" class="ghost" disabled>Edit</button><button id="yaRemovePlaylist" type="button" class="ya-icon-button ghost" aria-label="Delete playlist" title="Delete playlist" data-icon="trash" disabled></button></div>
+<p id="yaQueueStatus" class="ya-queue-status" role="status">Completed tracks appear here.</p>
+<div class="ya-playlist-toolbar"><button id="yaPlayAll" type="button" disabled><span id="yaPlayAllIcon" aria-hidden="true" data-icon="play"></span><span id="yaPlayAllText">Play playlist</span></button><label class="ya-repeat"><span>Repeat</span><select id="yaRepeat" aria-label="Repeat playlist" disabled><option value="off">Off</option><option value="all">All tracks</option><option value="one">One track</option></select></label></div>
+<div id="yaPlaylist" class="ya-playlist-tracks"></div>
+<p class="ya-playlist-note">Each track plays inside its own panel below. Choose a track here to jump to its player.</p>
+</section>
+</div>
+<section class="panel ya-library" aria-labelledby="yaHistoryTitle"><div class="ya-heading"><div><p class="ya-eyebrow">YOUR AUDIO WORKSPACE</p><h2 id="yaHistoryTitle">Downloaded songs <span id="yaTaskCount" class="ya-count">0</span></h2></div><button id="yaRefresh" class="ghost" type="button"><span aria-hidden="true" data-icon="refresh"></span>Refresh</button></div>
+<div class="ya-library-tools"><div class="ya-filters" role="group" aria-label="Filter tasks"><button type="button" data-filter="all" aria-pressed="true">All tasks</button><button type="button" data-filter="active" aria-pressed="false">In progress <span id="yaActiveCount">0</span></button><button type="button" data-filter="ready" aria-pressed="false">Ready <span id="yaReadyCount">0</span></button><button type="button" data-filter="failed" aria-pressed="false">Failed</button></div><label class="ya-history-search"><span aria-hidden="true" data-icon="search"></span><span class="ya-sr-only">Search downloaded songs</span><input id="yaSearch" type="search" placeholder="Search title, artist or link" aria-label="Search downloaded songs"></label></div>
+<div class="ya-storage"><p id="yaQuota">Checking storage…</p><span>Files kept until you delete them</span></div>
+<div id="yaHistory" role="region" aria-label="Downloaded songs" tabindex="0"></div><button id="yaMore" class="ghost" type="button" hidden>Load older tasks</button>
+</section>
+<dialog id="yaDeleteDialog" class="ya-dialog" aria-labelledby="yaDeleteTitle"><form method="dialog"><span class="ya-dialog-icon" aria-hidden="true" data-icon="trash"></span><h2 id="yaDeleteTitle">Delete this task?</h2><p>This removes the task from history and deletes its audio files. Copies imported into Studio are kept.</p><div class="ya-actions"><button value="cancel" class="ghost">Keep task</button><button value="delete" class="danger">Delete task</button></div></form></dialog>
+<dialog id="yaPlaylistEditor" class="ya-dialog ya-playlist-editor" aria-labelledby="yaEditorTitle"><form id="yaPlaylistForm">
+<div class="ya-heading"><div><p class="ya-eyebrow">MAKE IT YOURS</p><h2 id="yaEditorTitle">New playlist</h2></div><button id="yaEditorClose" type="button" class="ghost" aria-label="Close playlist editor">×</button></div>
+<label class="ya-editor-name">Playlist name<input id="yaPlaylistName" type="text" required maxlength="120" placeholder="For example, Evening mix" autocomplete="off"></label>
+<div class="ya-editor-columns"><section aria-labelledby="yaSelectedHeading"><h3 id="yaSelectedHeading">Track order <span id="yaEditorCount">0</span></h3><p class="ya-editor-hint">Move tracks up or down to arrange playback.</p><ol id="yaEditorTracks" class="ya-editor-tracks"></ol></section><section aria-labelledby="yaAvailableHeading"><h3 id="yaAvailableHeading">Add downloaded tracks</h3><label class="ya-sr-only" for="yaEditorSearch">Search available tracks</label><input id="yaEditorSearch" type="search" placeholder="Search title or artist" aria-label="Search available tracks"><div id="yaAvailableTracks" class="ya-available-tracks"></div></section></div>
+<p id="yaEditorMessage" class="ya-editor-message" role="status" aria-live="polite"></p><div class="ya-actions"><button id="yaEditorCancel" type="button" class="ghost">Cancel</button><button id="yaSavePlaylist" type="submit">Create playlist</button></div></form></dialog>
+<dialog id="yaRemovePlaylistDialog" class="ya-dialog" aria-labelledby="yaRemovePlaylistTitle"><form method="dialog"><h2 id="yaRemovePlaylistTitle">Delete this playlist?</h2><p>Your downloaded tracks and their audio files will be kept.</p><div class="ya-actions"><button value="cancel" class="ghost">Keep playlist</button><button value="delete" class="danger">Delete playlist</button></div></form></dialog>
+</main></body></html>

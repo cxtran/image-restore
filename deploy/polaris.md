@@ -6,14 +6,112 @@ From PowerShell in the local project folder, deploy with:
 pwsh -NoProfile -File .\deploy-polaris.ps1
 ```
 
-This uploads the current tracked working files (including uncommitted edits),
-builds a versioned image on Polaris, and recreates only the app. Add new files
-with `git add` before deploying so they are included. Secrets, persistent media,
+This uploads tracked working files and new non-ignored files (including uncommitted edits),
+builds a versioned image on Polaris, and recreates only the app. Secrets, persistent media,
 dependencies and infrastructure reports are excluded. SSH key authentication is
 required. The existing host Compose configuration and Studio database are retained.
 An HTTP health check restores the previous image if startup fails; previous source
 and Compose files remain in the release directory. This command does not deploy
 to Hetzner. Use `-PrepareOnly` to verify packaging without remote changes.
+
+For app changes that add or change stored data, pass `-Backup` to take a private
+database/media backup before rollout without rebuilding or restarting the audio
+worker: `pwsh -NoProfile -File .\deploy-polaris.ps1 -Backup`.
+
+To install or update the dedicated YouTube Audio worker as well:
+
+```powershell
+pwsh -NoProfile -File .\deploy-polaris.ps1 -WithYoutubeAudio
+```
+
+This builds both images before replacing the app, backs up the dedicated `studio`
+database and app media in the private release directory, and installs
+`deploy/polaris-youtube-audio.compose.yml` as `compose.override.yml`. Both services
+share a separate private audio volume. The worker connects only to the `studio`
+database on the existing external database network. It has no public port. The
+worker is pinned to CPUs 0–1 because Polaris's Synology kernel does not
+support CPU CFS quotas; memory and filesystem restrictions remain enabled.
+The kernel also lacks the PIDs controller, so Docker reports that the requested
+PID limit is discarded. Processing remains sequential with two FFmpeg encoder
+threads, bounded memory/storage/time and cancellation of the child process tree.
+The deployment tests this runtime configuration and the resolved image tag before
+replacing the app. App health and worker heartbeat must pass; failure restores the previous Compose
+configuration. Existing named media volumes and the Cloudflare tunnel are retained.
+Future ordinary app-only deployments keep the worker override; use the switch when
+worker code or dependencies change. Rollback snapshots contain private user data
+and must remain on Polaris, outside the source tree and public app paths.
+
+## YouTube Audio release, January 1, 2027 (Pacific time)
+
+Initial release `release-20270102T001601Z-c3e772e3` was deployed at
+`https://studio.photokia.com/youtube-audio.html` with these images:
+
+- App: `image-restore-polaris:release-20270102T001601Z-c3e772e3`
+- Worker: `image-restore-polaris-audio:release-20270102T001601Z-c3e772e3`
+
+The app and worker are running; the worker has zero restarts and a fresh heartbeat
+visible from the app's shared private audio volume. The 14-column
+`youtube_audio_jobs` table is present in database `studio`. Public page/assets and
+`/health` return 200; unauthenticated download/history/status APIs return 401.
+The live browser check passed navigation, assets, signed-out protection and
+desktop/mobile layout. Inside the Linux worker image, all 25 targeted Node tests
+and all 5 offline Python conversion/metadata tests passed with networking disabled.
+No external media was downloaded for deployment validation.
+
+Database and media backups are retained in
+`/volume1/docker/image-restore-polaris/release-20270102T001601Z-c3e772e3/backup/`:
+`studio.sql` and `media.tgz`. Their directory is mode 700 and files are mode 600;
+the SQL completion marker and compressed media archive integrity were checked.
+Previous app configuration is in the release's `compose.before.yml`, and previous
+source is in `app.before/`. The original app image remains available. This release
+introduced `compose.override.yml`; restoring its prior base configuration requires
+stopping the audio worker and moving that override aside before recreating the app.
+The additive table and private audio volume can remain during rollback.
+
+Follow-up app release `release-20270102T002011Z-f8d5f63a` fixes duplicate empty
+history messages during polling. Release `release-20270102T002843Z-5f238be8`
+updates both app and worker with stage-specific failure messages and safe diagnostic
+codes. Its Linux-image checks passed all 11 downloader Node tests and 6 offline
+Python tests, including WebM/OPUS source conversion, WebP artwork and tagged playlist
+outputs. Existing generic history errors are retained; their discarded exception
+details cannot be recovered. During investigation, metadata and HEAD-only checks of
+the latest failed source succeeded (325 seconds, format 251, HTTP 200). No audio
+bytes were fetched by those checks and no failed download was automatically retried.
+
+App release `release-20270102T012329Z-e014f3dd` adds the polished workspace with
+track-owned mini players and replaces Audio preview with a playlist. Play playlist
+advances through the inline players, with repeat-one/all and one-at-a-time playback.
+Deleted tasks are excluded from the server history query and immediately removed
+from the UI, playlist and player cache. All 12 downloader Node tests and both the
+downloader and Music Video Studio browser suites passed. The downloader browser
+suite also passed against deployed public assets with fixture APIs and generated
+silence (no production mutations or remote media downloads). The real Studio
+database history query returned zero visible deleted tasks. The audio worker was
+left running on `release-20270102T002843Z-5f238be8` throughout the app update.
+
+App and worker release `release-20270102T013508Z-66f87a94` removes the former
+playlist count, track-duration, file-size, storage-quota and seven-day expiry caps.
+FFmpeg no longer truncates at 600 seconds; large WAV output uses RF64 with metadata
+support. The worker no longer applies a per-job duration or temporary/output-size
+cap, and completed files are retained until deleted. File indices above 99 are
+supported for larger playlists. Rate controls, authentication, cancellation, safe
+paths, temporary/orphan cleanup and the container resource configuration remain.
+All 13 downloader Node tests and 9 offline Python tests passed in the deployed
+Linux image, including 125 tracks, 601-second audio and RF64 tags. The browser suite
+also passed against deployed assets. Real Studio storage reports `quota: null` and
+`retention_days: null`, with a fresh worker heartbeat.
+
+App release `release-20270102T015318Z-ec04ec65` adds saved playlist creation and
+editing: names, searchable downloaded-track selection, ordering, removal and safe
+playlist deletion. The additive `youtube_audio_playlists` table uses UTF-8, private
+owner records, idempotent creation and optimistic revisions. `-Backup` saved the
+Studio database and matching media before app rollout; the audio worker remained
+running. All 19 targeted Node tests, the existing Studio browser suite and the
+saved-playlist browser workflow passed, including the workflow against deployed
+public assets with fixture APIs. A real MySQL transaction verified Unicode create,
+idempotency, source references, rename, stale-edit rejection and deletion; all test
+records were rolled back. The app and worker are healthy, and downloader caps remain
+removed.
 
 Public hostname: `https://studio.photokia.com`.
 The previous `creative-polaris.photokia.com` hostname remains an alias.

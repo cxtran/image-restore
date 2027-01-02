@@ -25,7 +25,7 @@ function createMusicVideoStudio(deps={}) {
     if(graph)trackers.get(row.id)?.setWorkflow?.(graph);return trackers.get(row.id);
   }
   function stopTracking(id){trackers.get(id)?.close();trackers.delete(id);}
-  const assetPath=a=>{if(!uuid(a.project_id)||!uuid(a.id)||!['wav','mp3','m4a','aac','flac','png','mp4','webm'].includes(a.extension))throw error(404,'Media not found.');return path.join(root,a.project_id,`${a.id}.${a.extension}`);};
+  const assetPath=a=>{if(!uuid(a.project_id)||!uuid(a.id)||!['wav','mp3','m4a','aac','flac','opus','png','mp4','webm'].includes(a.extension))throw error(404,'Media not found.');return path.join(root,a.project_id,`${a.id}.${a.extension}`);};
   async function project(id,user,connection=db) {
     if(!uuid(id))throw error(404,'Project not found.');
     const [[row]]=await connection.query('SELECT * FROM music_video_projects WHERE id = ? AND user_id = ?',[id,user]);
@@ -96,9 +96,9 @@ function createMusicVideoStudio(deps={}) {
       let bytes;try{bytes=await sharp(file.buffer,{limitInputPixels:40000000}).rotate().resize({width:2048,height:2048,fit:'inside',withoutEnlargement:true}).png().toBuffer();}catch(_){throw fail('Use a valid JPEG, PNG or WebP image under 40 megapixels.');}
       const m=await sharp(bytes).metadata();return assetView(await addAsset(id,user,'image',file.originalname,'png',bytes,{width:m.width,height:m.height,consent_at:new Date().toISOString()}));
     }
-    if(!['mp3','wav','flac','m4a','aac'].includes(extension))throw fail('Use MP3, WAV, FLAC, M4A, AAC, JPEG, PNG or WebP.');
+    if(!['mp3','wav','flac','m4a','aac','opus'].includes(extension))throw fail('Use MP3, WAV, FLAC, M4A, AAC, OPUS, JPEG, PNG or WebP.');
     const h=file.buffer.subarray(0,12),magic=h.toString('ascii');
-    if(!(magic.startsWith('ID3')||h[0]===255&&(h[1]&224)===224||magic.startsWith('fLaC')||magic.startsWith('RIFF')&&magic.slice(8,12)==='WAVE'||magic.slice(4,8)==='ftyp'))throw fail('The file content is not a supported audio format.');
+    if(!(magic.startsWith('OggS')||magic.startsWith('ID3')||h[0]===255&&(h[1]&224)===224||magic.startsWith('fLaC')||magic.startsWith('RIFF')&&magic.slice(8,12)==='WAVE'||magic.slice(4,8)==='ftyp'))throw fail('The file content is not a supported audio format.');
     const work=path.join(root,id,'temp');await fs.mkdir(work,{recursive:true,mode:0o700});const temp=path.join(work,crypto.randomUUID()+'.'+extension);
     try {await fs.writeFile(temp,file.buffer,{flag:'wx',mode:0o600});const metadata=await media.audio(temp);return assetView(await addAsset(id,user,'audio',file.originalname,extension,file.buffer,{...metadata,consent_at:new Date().toISOString()}));}
     finally{await fs.unlink(temp).catch(()=>{});}

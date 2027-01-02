@@ -10,6 +10,8 @@
     "test:prompt-assistant-ui": "node scripts/test-prompt-assistant-ui.cjs",
     "check:music-video": "node scripts/check-music-video-workflows.cjs",
     "start": "node app.js",
+    "worker:youtube-audio": "node scripts/youtube-audio-worker.cjs",
+    "test:youtube-audio-ui": "node scripts/test-youtube-audio-ui.cjs",
     "dev": "nodemon app.js"
   },
   "dependencies": {

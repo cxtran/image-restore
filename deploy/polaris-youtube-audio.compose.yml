@@ -1,0 +1,29 @@
+# Photokia YouTube Audio worker. Installed as compose.override.yml by deploy-polaris.ps1.
+services:
+  app:
+    volumes:
+      - youtube_audio_data:/app/data/youtube-audio
+  youtube-audio-worker:
+    image: image-restore-polaris-audio:__AUDIO_RELEASE__
+    restart: unless-stopped
+    init: true
+    # Synology's kernel lacks CPU CFS quotas; affinity is supported.
+    cpuset: "0-1"
+    mem_limit: 1536m
+    pids_limit: 96
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks:
+      - database
+    environment:
+      DB_HOST: mariadb-server
+      DB_USER: studio
+      DB_PASSWORD: ${DB_PASSWORD:?required}
+      DB_NAME: studio
+    volumes:
+      - youtube_audio_data:/app/data/youtube-audio
+volumes:
+  youtube_audio_data:

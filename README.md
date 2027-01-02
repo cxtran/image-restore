@@ -1,5 +1,10 @@
 # Photokia Creative
 
+The dedicated **YouTube Audio Downloader** at `/youtube-audio.html` supports
+permission-confirmed video/playlist inspection, private audio downloads, conversion,
+playback, history and Music Video Studio imports. It uses a separate yt-dlp/FFmpeg
+CPU worker. See [setup, architecture, limits and API](deploy/youtube-audio/README.md).
+
 Create new images from text, enhance existing photos, and restore older photographs.
 Accounts accept ordinary usernames or existing email addresses for registration,
 admin creation, and sign-in. Names are trimmed and compared case-insensitively;
