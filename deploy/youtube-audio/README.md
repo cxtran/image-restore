@@ -3,18 +3,22 @@
 Workspace: `/youtube-audio.html`. API: `/api/youtube-audio`.
 
 The Hetzner Express application authenticates users with the existing cookie/session
-middleware, coordinates jobs in MySQL and streams private results. A separate Node
-worker runs the Python yt-dlp extractor and FFmpeg. Music Video Studio continues to
+middleware, coordinates jobs in MySQL and streams private results. Creative's
+dedicated worker runs on Polaris and polls the authenticated HTTPS worker API;
+yt-dlp source requests and FFmpeg conversion execute on Polaris. Completed files
+are transferred back to Hetzner for private playback, downloads and Studio imports.
+Music Video Studio continues to
 use its existing ComfyUI/Windows AI worker. No GPU models, AI queues, public upload
 paths, or existing job tables are changed.
 
 ## Worker placement
 
-Use the **dedicated backend CPU worker** in the opt-in Compose overlay. Downloads,
+Use a **dedicated backend CPU worker**. Downloads,
 audio encoding and metadata tagging do not need a GPU. Keeping them off the Windows
 AI worker avoids CPU/disk/network contention with active image/video generation and
 does not require a new internet-facing Windows service. Sharing a private audio
-volume with Hetzner also avoids a second remote artifact-transfer protocol. The
+volume with the coordinator is supported for single-host installations. Creative
+instead uses the remote protocol documented below. The
 container has two CPUs, a 1.5 GiB memory limit, a process limit, read-only root,
 dropped capabilities and no published ports. It mounts only the audio volume.
 
@@ -26,6 +30,19 @@ at a Windows-local path that Hetzner cannot read. Do not expose a remote shell o
 ComfyUI node to run arbitrary downloader commands.
 
 ## Deployment
+
+Creative production was enabled on January 2, 2027 (UTC) at
+`https://creative.photokia.com/youtube-audio.html`. The Hetzner deployment at
+`/srv/docker/image-restore` uses the base Compose file, Docker maintenance overlay,
+and `deploy/youtube-audio.compose.yml`. Its existing `deploy_patch.sh` now includes
+the audio overlay so later automatic deployments retain the worker and shared volume.
+The worker inherits the database port and host-gateway mapping used by the app.
+The pre-change Compose file, deployment script and tagged app image are retained
+under snapshot `creative-audio-20270102T023453Z` (files in
+`/srv/docker/deployment-backups`). Runtime encoder preflight, shared heartbeat,
+public health and browser workflows passed without downloading external media.
+Run the public-asset browser checks with
+`YOUTUBE_AUDIO_UI_ORIGIN=https://creative.photokia.com node scripts/test-youtube-audio-ui.cjs --live-assets`.
 
 1. Back up MySQL, build and start the updated application using the normal deployment
    process. App bootstrap applies the additive
@@ -77,6 +94,50 @@ imports are disabled. Update the pinned extractor in a reviewed image rebuild wh
 YouTube changes, then rerun the offline tests and an operator-owned source smoke test.
 An available worker does not guarantee that YouTube will permit access from a
 particular hosting IP.
+
+## Creative remote execution on Polaris
+
+As of January 2, 2027 UTC, Creative's local worker is disabled. Its deployed
+`deploy_patch.sh` includes the base file, Docker maintenance, audio volume overlay,
+and `deploy/creative-remote-audio.compose.yml`. The last overlay injects
+`YOUTUBE_AUDIO_WORKER_TOKEN` into the app and places the former local worker behind
+an inactive profile. Do not enable that profile or run a second local consumer.
+The coordinator rollback snapshot is `creative-remote-20270102T025154Z` under
+`/srv/docker/deployment-backups`; it contains private source/config backups and a
+matching `image-restore-app:<snapshot>-before` image. Restoring the former image and
+configuration restores the prior deployment; keep the Hetzner worker stopped when
+doing so unless intentionally reverting to local execution.
+
+Polaris has an independent Compose project at
+`/volume1/docker/photokia-creative-audio`, using
+`deploy/polaris-creative-audio.compose.yml`, image `photokia-creative-audio:current`,
+and `scripts/youtube-audio-remote-worker.cjs`. Its existing Studio worker remains
+unchanged. The Creative worker has only a private scratch volume, no DB credentials,
+no published ports and no mount of Studio media. It makes outbound HTTPS requests
+to Creative. It needs no inbound tunnel, shared filesystem or exposed database.
+Both machines store the same randomly generated worker token in a mode-600 `.env`;
+never put it in public assets, logs, URLs or Git. Rotate it on both machines and
+recreate the app and remote worker together.
+
+`/internal/youtube-audio-worker` accepts constant-time checked bearer credentials.
+The additive `20270102_youtube_audio_remote.sql` table tracks 120-second attempt
+leases. `/claim` atomically claims a queued job; `/:id/heartbeat` renews the attempt
+and reports cancellation; `PUT /:id/files/:index?offset=...` accepts 4 MiB chunks
+under a separate attempt directory; `/:id/complete` validates all file sizes and
+publishes the original task; `/:id/fail` records the error and cleans staging.
+Chunks avoid reverse-proxy whole-file body limits. Output paths come only from
+validated numeric indices and configured formats. Completed files remain protected
+by the existing owner-scoped playback/download API. Expired leases fail the task
+without automatically retrying it; the existing Retry button requeues the same ID.
+Progress and cancellation run throughout extraction, conversion and artifact transfer.
+Polaris scratch and abandoned server-side uploads are cleaned automatically.
+
+Verification: 25 targeted Node tests cover the existing downloader/playlists plus
+remote authentication, concurrent claims, stale leases, chunk publication,
+cancellation, failure cleanup and inspection. Real-MySQL coordination was checked
+using isolated temporary tables and synthetic bytes; public browser checks used
+mocked media APIs. No external media was fetched during verification. The production
+heartbeat is written on Hetzner by requests originating from the Polaris worker.
 
 ## Download behavior
 

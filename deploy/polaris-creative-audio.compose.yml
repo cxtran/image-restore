@@ -1,0 +1,23 @@
+name: photokia-creative-audio
+services:
+  worker:
+    image: photokia-creative-audio:current
+    restart: unless-stopped
+    init: true
+    command: [node, scripts/youtube-audio-remote-worker.cjs]
+    cpuset: "0-1"
+    mem_limit: 1536m
+    pids_limit: 96
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      YOUTUBE_AUDIO_COORDINATOR: https://creative.photokia.com
+      YOUTUBE_AUDIO_WORKER_TOKEN: ${YOUTUBE_AUDIO_WORKER_TOKEN:?required}
+      YOUTUBE_AUDIO_SCRATCH: /scratch
+    volumes:
+      - scratch:/scratch
+volumes:
+  scratch:

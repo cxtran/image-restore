@@ -2,7 +2,7 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict'),path=require('path'),crypto=require('crypto'),fs=require('fs/promises');
 (async()=>{
- const liveAssets=process.argv.includes('--live-assets'),origin=liveAssets?'https://studio.photokia.com':'https://studio.test';
+ const liveAssets=process.argv.includes('--live-assets'),origin=liveAssets?(process.env.YOUTUBE_AUDIO_UI_ORIGIN||'https://studio.photokia.com'):'https://studio.test';
  const browser=await chromium.launch({channel:process.platform==='win32'?'chrome':undefined,headless:true});
  try {
   const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[],jobs=[],submitted=[],project=crypto.randomUUID();

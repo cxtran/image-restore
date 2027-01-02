@@ -9,6 +9,7 @@ COPY db.js ./
 COPY services ./services
 COPY utils ./utils
 COPY scripts/youtube-audio-worker.cjs ./scripts/youtube-audio-worker.cjs
+COPY scripts/youtube-audio-remote-worker.cjs ./scripts/youtube-audio-remote-worker.cjs
 COPY deploy/youtube-audio/processor.py ./deploy/youtube-audio/processor.py
 ENV YOUTUBE_AUDIO_PYTHON=/opt/audio/bin/python YOUTUBE_AUDIO_STORAGE=/app/data/youtube-audio
 CMD ["node","scripts/youtube-audio-worker.cjs"]

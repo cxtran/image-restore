@@ -1,0 +1,12 @@
+# Creative coordinates jobs; extraction and conversion run only on Polaris.
+services:
+  app:
+    environment:
+      YOUTUBE_AUDIO_WORKER_TOKEN: ${YOUTUBE_AUDIO_WORKER_TOKEN:?required}
+    volumes:
+      - youtube_audio_data:/app/data/youtube-audio
+  youtube-audio-worker:
+    profiles: [local-audio-disabled]
+    restart: "no"
+volumes:
+  youtube_audio_data:

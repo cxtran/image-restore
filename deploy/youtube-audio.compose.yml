@@ -4,6 +4,8 @@ services:
     volumes:
       - youtube_audio_data:/app/data/youtube-audio
   youtube-audio-worker:
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     build:
       context: .
       dockerfile: deploy/youtube-audio/Dockerfile
@@ -19,6 +21,7 @@ services:
     security_opt: [no-new-privileges:true]
     environment:
       DB_HOST: ${DB_HOST}
+      DB_PORT: ${DB_PORT:-3306}
       DB_USER: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}
       DB_NAME: ${DB_NAME:-image_restore}

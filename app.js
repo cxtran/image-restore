@@ -187,6 +187,7 @@ app.use('/api/videos', require('./routes/videos'));
 const musicVideoRouter = require('./routes/musicVideos').createMusicVideoRouter();
 app.use('/api/music-videos', musicVideoRouter);
 app.use('/api/youtube-audio', require('./routes/youtubeAudio').createYoutubeAudioRouter({studio:musicVideoRouter.studio}));
+app.use('/internal/youtube-audio-worker', require('./routes/youtubeAudioRemote').createYoutubeAudioRemoteRouter());
 app.use('/api/audio', require('./routes/audio'));
 app.use('/api/batches', require('./routes/batches'));
 app.use('/api/reviews', require('./routes/reviews'));
@@ -311,6 +312,8 @@ async function bootstrap() {
   try {
     const youtubeAudioMigration = fs.readFileSync(path.join(__dirname, 'scripts/migrations/20270101_youtube_audio.sql'), 'utf8');
     for (const statement of youtubeAudioMigration.split(';').map(s => s.trim()).filter(Boolean)) await db.query(statement);
+    const youtubeRemoteMigration = fs.readFileSync(path.join(__dirname, 'scripts/migrations/20270102_youtube_audio_remote.sql'), 'utf8');
+    for (const statement of youtubeRemoteMigration.split(';').map(s => s.trim()).filter(Boolean)) await db.query(statement);
     const youtubePlaylistsMigration = fs.readFileSync(path.join(__dirname, 'scripts/migrations/20270102_youtube_audio_playlists.sql'), 'utf8');
     for (const statement of youtubePlaylistsMigration.split(';').map(s => s.trim()).filter(Boolean)) await db.query(statement);
     const musicVideoMigration = fs.readFileSync(path.join(__dirname, 'scripts/migrations/20261230_music_video.sql'), 'utf8');
